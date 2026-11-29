@@ -7,6 +7,8 @@ import UIKit
 /// sincronizzazione e le azioni sull'account; senza account BCW, l'invito ad accedere o a crearne uno.
 struct CloudAccountSection: View {
     @Environment(AppModel.self) private var model
+    /// "Esci da BCW": non nel foglio dell'introduzione, dove si esce dalla pagina che lo apre.
+    var showsSignOut = true
     @State private var signingIn = false
     @State private var registering = false
     @State private var editingServer = false
@@ -65,7 +67,9 @@ struct CloudAccountSection: View {
             .disabled(sync.status == .syncing)
             ButtonRow("Cambia password…", icon: "key") { changingPassword = true }
             serverRow
-            ButtonRow("Esci da BCW", icon: "logout", destructive: true) { confirmingSignOut = true }
+            if showsSignOut {
+                ButtonRow("Esci da BCW", icon: "logout", destructive: true) { confirmingSignOut = true }
+            }
             ButtonRow("Elimina l'account BCW…", icon: "trash", destructive: true) { deleting = true }
         }
         CloudSyncChoicesSection()
@@ -119,6 +123,31 @@ private struct CloudSyncChoicesSection: View {
             model.preferences.setSyncs(category, enabled)
             model.cloudSync.categoryChanged(category, enabled: enabled)
         }
+    }
+}
+
+/// "Rivedi impostazioni" dell'introduzione (con l'account BCW): le sezioni "Account BCW" e "Da
+/// sincronizzare" di Impostazioni › Account, in un foglio.
+struct CloudReviewSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 24) {
+                    // Uscire si può già dalla pagina dell'introduzione sotto il foglio (richiesta dell'utente).
+                    CloudAccountSection(showsSignOut: false)
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 4)
+                .padding(.bottom, 24)
+            }
+            .sheetChrome("Account BCW", leading: .close { dismiss() })
+        }
+        .m3Sheet()
+        // Uscendo dall'account BCW il foglio non serve più.
+        .onChange(of: model.isCloud) { _, cloud in if !cloud { dismiss() } }
     }
 }
 

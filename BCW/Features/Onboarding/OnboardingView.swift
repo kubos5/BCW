@@ -2,17 +2,19 @@ import SwiftUI
 import UIKit
 
 /// I passaggi dell'introduzione, con la forma e l'icona in cima a ognuno.
+/// "Forme e movimento" non c'è più (richiesta dell'utente, 4.1: si sceglie in Impostazioni › Aspetto);
+/// le notifiche hanno un passaggio tutto loro, dopo "Cosa ti serve?".
 enum OnboardingStep: Int, CaseIterable {
-    case welcome, colors, interface, feel, dashboard, features, classeviva, bcw, timetable, done
+    case welcome, colors, interface, dashboard, features, notifications, classeviva, bcw, timetable, done
 
     var shape: MaterialShapeName {
         switch self {
         case .welcome: .cookie12Sided
         case .colors: .flower
         case .interface: .softBurst
-        case .feel: .clover8Leaf
         case .dashboard: .gem
         case .features: .puffy
+        case .notifications: .clover8Leaf
         case .classeviva: .cookie9Sided
         case .bcw: .sunny
         case .timetable: .cookie7Sided
@@ -25,9 +27,9 @@ enum OnboardingStep: Int, CaseIterable {
         case .welcome: nil
         case .colors: "palette"
         case .interface: "sparkles"
-        case .feel: "corners"
         case .dashboard: "dashboard"
         case .features: "tune"
+        case .notifications: "bellActive"
         case .classeviva: "graduationCap"
         case .bcw: "cloud"
         case .timetable: "wand"
@@ -53,12 +55,13 @@ struct OnboardingView: View {
     /// Verso del passaggio, fissato un giro prima del cambio (vedi `DaySwipe.go`).
     @State private var forward = true
     @State private var keyboardVisible = false
-    @State private var skipFrame = CGRect.zero
     /// C'è già un orario (sul dispositivo o nell'account BCW appena aperto): il passaggio dell'orario non
     /// serve. Si decide andando avanti dall'account BCW, così applicando la bozza il passaggio non sparisce.
     @State private var hasTimetable = false
     /// Controllo dell'orario in corso (andando avanti dall'account BCW).
     @State private var checkingTimetable = false
+    /// Conferma di "Salta" (richiesta dell'utente, 4.1).
+    @State private var confirmingSkip = false
 
     init() {
         var initial = OnboardingStep.welcome
@@ -99,6 +102,13 @@ struct OnboardingView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
             withAnimation(Motion.spatial) { keyboardVisible = false }
         }
+        .m3Dialog("Saltare l'introduzione?", isPresented: $confirmingSkip,
+                  message: Onboarding.shared.isReplay
+                  ? "Le scelte fatte finora restano."
+                  : "Le scelte fatte finora restano. Potrai rivederla quando vuoi da Impostazioni › Generale.") {
+            // Il cerchio dei colori parte dal pulsante "Salta" del dialogo (richiesta dell'utente).
+            [.cancel(), DialogAction(title: "Salta", style: .strong, locatedAction: { Onboarding.shared.finish(from: $0) })]
+        }
     }
 
     // MARK: Barra in alto
@@ -111,9 +121,8 @@ struct OnboardingView: View {
                 WavyProgress(value: Double(steps.firstIndex(of: step) ?? step.rawValue), total: Double(max(1, steps.count - 1)))
                     .animation(Motion.spatial, value: step)
                     .padding(.horizontal, 4)
-                Button("Salta") { skip(from: skipFrame) }
+                Button("Salta", action: skip)
                     .buttonStyle(.m3(.text, size: .xs))
-                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { skipFrame = $0 }
             }
             .padding(.horizontal, 12)
             .frame(height: 52)
@@ -131,9 +140,9 @@ struct OnboardingView: View {
         case .welcome: OnboardingWelcomePage(next: { go(by: 1) }, skip: skip)
         case .colors: OnboardingColorsPage(next: { go(by: 1) })
         case .interface: OnboardingInterfacePage(next: { go(by: 1) })
-        case .feel: OnboardingFeelPage(next: { go(by: 1) })
         case .dashboard: OnboardingDashboardPage(next: { go(by: 1) })
         case .features: OnboardingFeaturesPage(next: { go(by: 1) })
+        case .notifications: OnboardingNotificationsPage(next: { go(by: 1) })
         case .classeviva: OnboardingClassevivaPage(next: { go(by: 1) })
         case .bcw: OnboardingBCWPage(next: { go(by: 1) })
         case .timetable: OnboardingTimetablePage(next: { go(by: 1) })
@@ -180,9 +189,10 @@ struct OnboardingView: View {
         }
     }
 
-    private func skip(from frame: CGRect) {
+    /// "Salta" (in alto) e "Salta introduzione" (accoglienza) chiedono prima conferma.
+    private func skip() {
         hideKeyboard()
-        Onboarding.shared.finish(from: frame == .zero ? nil : CGPoint(x: frame.midX, y: frame.midY))
+        confirmingSkip = true
     }
 
     private func hideKeyboard() {
@@ -285,7 +295,8 @@ private struct OnboardingPage<Content: View, Actions: View>: View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    VStack(alignment: .leading, spacing: 8) {
+                    // Titolo e spiegazione centrati, sotto la forma (richiesta dell'utente, 4.1).
+                    VStack(spacing: 8) {
                         Text(title)
                             .font(.m3(32, weight: 500, rounded: true))
                             .tracking(-0.3)
@@ -297,6 +308,8 @@ private struct OnboardingPage<Content: View, Actions: View>: View {
                             .foregroundStyle(Theme.secondaryInk)
                             .fixedSize(horizontal: false, vertical: true)
                     }
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
                     .staggered(0)
                     content()
                 }
@@ -344,8 +357,7 @@ private struct NextButton: View {
 
 private struct OnboardingWelcomePage: View {
     let next: () -> Void
-    let skip: (CGRect) -> Void
-    @State private var skipFrame = CGRect.zero
+    let skip: () -> Void
 
     var body: some View {
         VStack(spacing: 0) {
@@ -372,9 +384,8 @@ private struct OnboardingWelcomePage: View {
             VStack(spacing: 8) {
                 NextButton(title: "Inizia", action: next)
                     .staggered(2)
-                Button("Salta introduzione") { skip(skipFrame) }
+                Button("Salta introduzione", action: skip)
                     .buttonStyle(.m3(.text, size: .m, wide: true))
-                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { skipFrame = $0 }
                     .staggered(3)
             }
             .padding(.horizontal, 24)
@@ -400,6 +411,7 @@ private struct OnboardingColorsPage: View {
     @State private var pickingColor = false
     @State private var customColor: Color = .blue
     @State private var customFrame = CGRect.zero
+    @State private var nextFrame = CGRect.zero
 
     static func prepare() {
         for preset in accentPresets {
@@ -413,27 +425,37 @@ private struct OnboardingColorsPage: View {
         let theme = ThemeStore.shared
         let accent = ThemeStore.normalize(theme.accentColor) ?? defaultAccent
         let isCustom = !accentPresets.contains { $0.hex == accent }
+        // Rivedendo l'introduzione: il colore di prima ha un bordo attorno alla sua forma.
+        let previous = Onboarding.shared.previousAccent
+        let previousIsCustom = previous.map { hex in !accentPresets.contains { $0.hex == hex } } ?? false
         OnboardingPage(title: "Scegli i tuoi colori",
-                       subtitle: "Da qui comincia tutto: l'app prende il colore che tocchi. Potrai cambiarlo quando vuoi in Impostazioni › Aspetto.") {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 58), spacing: 6)], alignment: .center, spacing: 14) {
+                       subtitle: previous == nil
+                       ? "Da qui comincia tutto: l'app prende il colore che tocchi. Potrai cambiarlo quando vuoi in Impostazioni › Aspetto."
+                       : "Da qui comincia tutto: l'app prende il colore che tocchi. Quello con il bordo è il colore che hai ora.") {
+            // Quattro per riga, ognuna distribuita con lo stesso spazio (come BCW per Android): l'ultima,
+            // più corta, resta centrata invece di lasciare un campione da solo a sinistra.
+            EvenRows(perRow: 4, rowSpacing: 16) {
                 ForEach(Array(accentPresets.enumerated()), id: \.element.hex) { index, preset in
                     ThemeSwatchButton(title: preset.name.replacingOccurrences(of: " (BCW)", with: ""),
                                       shape: Self.shapes[index % Self.shapes.count],
                                       colors: theme.swatch(preset.hex, dark: colorScheme == .dark),
-                                      selected: chosen && preset.hex == accent) { frame in
+                                      selected: chosen && preset.hex == accent,
+                                      previous: preset.hex == previous) { frame in
                         choose(preset.hex, from: frame)
                     }
                     .staggered(index + 1)
                 }
-                ThemeSwatchButton(title: "Altro", shape: .arch, colors: nil, selected: chosen && isCustom) { frame in
+                ThemeSwatchButton(title: "Altro", shape: .arch, colors: nil, selected: chosen && isCustom,
+                                  previous: previousIsCustom) { frame in
                     customFrame = frame
                     pickingColor = true
                 }
                 .staggered(accentPresets.count + 1)
             }
         } actions: {
-            NextButton(action: next)
-                .disabled(!chosen)
+            NextButton(action: proceed)
+                .disabled(!chosen && previous == nil)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { nextFrame = $0 }
         }
         .sheet(isPresented: $pickingColor, onDismiss: chooseCustom) {
             SystemColorPicker(color: $customColor)
@@ -452,9 +474,55 @@ private struct OnboardingColorsPage: View {
         }
     }
 
+    /// "Continua": rivedendo l'introduzione senza scegliere un colore si tiene quello di prima, che
+    /// torna con il cerchio dal pulsante.
+    private func proceed() {
+        if !chosen, let previous = Onboarding.shared.previousAccent {
+            ThemeReveal.perform(from: nextFrame == .zero ? nil : CGPoint(x: nextFrame.midX, y: nextFrame.midY)) {
+                ThemeStore.shared.isMonochrome = false
+                ThemeStore.shared.accentColor = previous
+                chosen = true
+            }
+        }
+        next()
+    }
+
     private func chooseCustom() {
         guard let hex = customColor.hexString else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { choose(hex, from: customFrame) }
+    }
+}
+
+/// Righe di al massimo `perRow` elementi, ognuna con lo stesso spazio prima, tra e dopo gli elementi
+/// (come `FlowRow` con `Arrangement.SpaceEvenly` nell'introduzione di BCW per Android): l'ultima riga,
+/// più corta, resta centrata.
+private struct EvenRows: Layout {
+    var perRow: Int
+    var rowSpacing: CGFloat
+
+    private func rows(_ subviews: Subviews) -> [Subviews.SubSequence] {
+        stride(from: 0, to: subviews.count, by: perRow).map { subviews[$0..<min($0 + perRow, subviews.count)] }
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        let width = proposal.width ?? (sizes.map(\.width).max() ?? 0) * CGFloat(perRow)
+        let heights = rows(subviews).map { row in row.map { $0.sizeThatFits(.unspecified).height }.max() ?? 0 }
+        return CGSize(width: width, height: heights.reduce(0, +) + rowSpacing * CGFloat(max(0, heights.count - 1)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for row in rows(subviews) {
+            let sizes = row.map { $0.sizeThatFits(.unspecified) }
+            let gap = max(0, (bounds.width - sizes.reduce(0) { $0 + $1.width }) / CGFloat(sizes.count + 1))
+            var x = bounds.minX + gap
+            for (subview, size) in zip(row, sizes) {
+                subview.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
+                x += size.width + gap
+            }
+            y += (sizes.map(\.height).max() ?? 0) + rowSpacing
+        }
     }
 }
 
@@ -466,18 +534,28 @@ private struct ThemeSwatchButton: View {
     /// Primario, secondario, terziario; `nil` = arcobaleno (un colore qualsiasi).
     let colors: [Color]?
     let selected: Bool
+    /// Il colore di prima (rivedendo l'introduzione): un contorno leggero che segue la forma del campione,
+    /// a 4 punti dal bordo anche quando il campione si ingrandisce.
+    var previous = false
     let action: (CGRect) -> Void
     @State private var frame = CGRect.zero
 
     var body: some View {
+        let side: CGFloat = selected ? 60 : 54
         Button {
             action(frame)
         } label: {
             VStack(spacing: 6) {
                 ZStack {
+                    if previous {
+                        MaterialShapeOutline(shape, distance: 5)
+                            .stroke(Theme.outline, style: StrokeStyle(lineWidth: 2, lineJoin: .round))
+                            .frame(width: side + 10, height: side + 10)
+                            .transition(.scale(scale: 0.8).combined(with: .opacity))
+                    }
                     swatch
                         .clipShape(MaterialShape(shape))
-                        .frame(width: selected ? 60 : 54, height: selected ? 60 : 54)
+                        .frame(width: side, height: side)
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0 }
                     if selected {
                         Icon("check", size: 20)
@@ -487,18 +565,20 @@ private struct ThemeSwatchButton: View {
                             .transition(.scale(scale: 0.3).combined(with: .opacity))
                     }
                 }
-                .frame(width: 62, height: 62)
+                .frame(width: 74, height: 74)
                 Text(title)
-                    .font(.m3(12, weight: selected ? 700 : 500))
-                    .foregroundStyle(selected ? Theme.ink : Theme.secondaryInk)
+                    .font(.m3(12, weight: selected || previous ? 700 : 500))
+                    .foregroundStyle(selected || previous ? Theme.ink : Theme.secondaryInk)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
+            .frame(width: 76)
             .contentShape(.rect)
         }
         .buttonStyle(SwatchPressStyle())
         .animation(Motion.spatial, value: selected)
         .accessibilityLabel(title)
+        .accessibilityValue(previous ? "Colore attuale" : "")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
@@ -535,7 +615,9 @@ private struct OnboardingInterfacePage: View {
 
     var body: some View {
         OnboardingPage(title: "Com'è la tua app?",
-                       subtitle: "Chiara o scura, e con quale stile. Si cambia anche dopo, in Impostazioni › Aspetto.") {
+                       subtitle: WindowClass.isPad
+                       ? "Chiara o scura, con quale stile e quanto spazio nella barra laterale. Si cambia anche dopo, in Impostazioni › Aspetto."
+                       : "Chiara o scura, e con quale stile. Si cambia anche dopo, in Impostazioni › Aspetto.") {
             VStack(alignment: .leading, spacing: 8) {
                 ListHeader("Tema")
                 ConnectedButtonGroup(selection: appearance, values: AppearanceMode.allCases, height: 64) { mode, _ in
@@ -569,9 +651,35 @@ private struct OnboardingInterfacePage: View {
                 }
             }
             .staggered(2)
+
+            // Sull'iPad, con Material 3 (con Liquid Glass la barra laterale è quella di sistema), la
+            // spaziatura della barra di navigazione, come nell'introduzione della versione web.
+            if WindowClass.isPad && !ThemeStore.shared.liquidGlass {
+                VStack(alignment: .leading, spacing: 8) {
+                    ListHeader("Barra laterale")
+                    HStack(spacing: 10) {
+                        ForEach(RailDensity.allCases) { density in
+                            PreviewChoice(title: density.title, subtitle: density.subtitle,
+                                          selected: ThemeStore.shared.railDensity == density) {
+                                setRailDensity(density)
+                            } preview: {
+                                RailDensityPreview(density: density)
+                            }
+                        }
+                    }
+                }
+                .staggered(3)
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
         } actions: {
             NextButton(action: next)
         }
+    }
+
+    private func setRailDensity(_ density: RailDensity) {
+        guard ThemeStore.shared.railDensity != density else { return }
+        Haptics.selection()
+        withAnimation(Motion.spatial) { ThemeStore.shared.railDensity = density }
     }
 
     private func icon(_ mode: AppearanceMode) -> String {
@@ -700,37 +808,67 @@ private struct InterfaceStylePreview: View {
     }
 }
 
-// MARK: - Forme e movimento
+/// La barra laterale in piccolo con il pannello della pagina accanto (come `railPreview` della versione
+/// web): le voci, la prima scelta, e i titoli dei gruppi alla distanza della spaziatura, a metà misura.
+struct RailDensityPreview: View {
+    let density: RailDensity
 
-private struct OnboardingFeelPage: View {
-    let next: () -> Void
+    private enum Row { case item(width: CGFloat, selected: Bool), header }
+    private static let rows: [Row] = [.item(width: 0.62, selected: true), .item(width: 0.44, selected: false),
+                                      .item(width: 0.36, selected: false), .header, .item(width: 0.58, selected: false),
+                                      .item(width: 0.7, selected: false), .header, .item(width: 0.52, selected: false),
+                                      .item(width: 0.4, selected: false), .header, .item(width: 0.46, selected: false),
+                                      .item(width: 0.6, selected: false), .item(width: 0.38, selected: false),
+                                      .item(width: 0.54, selected: false)]
 
     var body: some View {
-        @Bindable var theme = ThemeStore.shared
-        OnboardingPage(title: "Forme e movimento",
-                       subtitle: "Quanto arrotondare, come muovere e con che accostamenti di colore. L'anteprima cambia mentre scegli.") {
-            ListGroup {
-                ThemePreview()
+        let height = density.itemHeight / 2
+        HStack(alignment: .top, spacing: 6) {
+            VStack(alignment: .leading, spacing: density.itemSpacing / 2) {
+                ForEach(Array(Self.rows.enumerated()), id: \.offset) { _, row in
+                    switch row {
+                    case let .item(width, selected):
+                        HStack(spacing: 6) {
+                            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                .fill(selected ? Theme.onSecondaryContainer : Theme.onSurfaceVariant.opacity(0.6))
+                                .frame(width: 9, height: 9)
+                            GeometryReader { proxy in
+                                Capsule()
+                                    .fill(selected ? Theme.onSecondaryContainer : Theme.onSurfaceVariant.opacity(0.35))
+                                    .frame(width: proxy.size.width * width, height: 4)
+                                    .frame(maxHeight: .infinity)
+                            }
+                        }
+                        .padding(.horizontal, 7)
+                        .frame(height: height)
+                        .background(selected ? Theme.secondaryContainer : .clear, in: .capsule)
+                    case .header:
+                        Capsule()
+                            .fill(Theme.onSurfaceVariant.opacity(0.28))
+                            .frame(width: 26, height: 3)
+                            .padding(.leading, 7)
+                            .padding(.top, density.headerInsets.top / 2)
+                            .padding(.bottom, density.headerInsets.bottom / 2)
+                    }
+                }
             }
-            .staggered(1)
-            ListGroup {
-                SelectRow("Angoli", icon: "corners", selection: animated($theme.corners),
-                          options: CornerStyle.allCases.map { ($0, $0.title, nil) })
-                SelectRow("Animazioni", icon: "motion", selection: $theme.motion,
-                          options: MotionStyle.allCases.map { ($0, $0.title, nil) })
-                SelectRow("Stile dei colori", subtitle: theme.colorStyle.subtitle, icon: "colorStyle",
-                          selection: animated($theme.colorStyle), options: ColorStyle.allCases.map { ($0, $0.title, nil) })
-                SelectRow("Caratteri arrotondati", icon: "textStyle", selection: $theme.roundedText,
-                          options: RoundedText.allCases.map { ($0, $0.title, nil) })
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            VStack(alignment: .leading, spacing: 5) {
+                Capsule().fill(Theme.onSurfaceVariant.opacity(0.35)).frame(width: 26, height: 5)
+                ForEach(0..<4, id: \.self) { _ in
+                    RoundedRectangle(cornerRadius: 3, style: .continuous).fill(Theme.surfaceContainerHighest).frame(height: 10)
+                }
             }
-            .staggered(2)
-        } actions: {
-            NextButton(action: next)
+            .padding(7)
+            .frame(width: 48, alignment: .top)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .background(Theme.surface, in: UnevenRoundedRectangle(topLeadingRadius: 8, style: .continuous))
         }
-    }
-
-    private func animated<Value>(_ binding: Binding<Value>) -> Binding<Value> {
-        binding.animation(Motion.spatial)
+        .padding(.top, 8)
+        .padding(.leading, 5)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Theme.surfaceContainer)
+        .clipped()
     }
 }
 
@@ -819,7 +957,6 @@ private struct DashboardModePreview: View {
 private struct OnboardingFeaturesPage: View {
     @Environment(AppModel.self) private var model
     let next: () -> Void
-    @State private var notificationsDenied = false
 
     var body: some View {
         @Bindable var preferences = model.preferences
@@ -836,25 +973,83 @@ private struct OnboardingFeaturesPage: View {
                           isOn: $preferences.timetableShowsTests)
             }
             .staggered(1)
-            ListGroup("Notifiche") {
-                ToggleRow("Promemoria", subtitle: "La sera prima di compiti e verifiche", icon: "bell",
-                          isOn: permission($preferences.homeworkReminders))
-                ToggleRow("Novità", subtitle: "Voti, comunicazioni, note e assenze", icon: "bellActive", isOn: newsBinding)
-            }
-            .staggered(2)
             ListGroup("Sicurezza") {
                 ToggleRow("Blocca con \(BiometricLock.biometryName)", subtitle: "Ogni volta che torni nell'app", icon: "lock",
                           isOn: $preferences.useBiometrics)
+            }
+            .staggered(2)
+        } actions: {
+            NextButton(action: next)
+        }
+        .onChange(of: model.preferences.liveActivities) { model.liveActivities.sync() }
+    }
+}
+
+// MARK: - Notifiche
+
+/// "Non perderti le cose importanti" (4.1, prima le notifiche stavano in "Cosa ti serve?"): l'anteprima
+/// delle notifiche, che cambia con le scelte, poi le novità, con sotto "Scegli le novità" (i tipi uno per
+/// uno e i dettagli da nascondere, in un foglio), e a parte i promemoria (richiesta dell'utente).
+private struct OnboardingNotificationsPage: View {
+    @Environment(AppModel.self) private var model
+    let next: () -> Void
+    @State private var notificationsDenied = false
+    @State private var choosingNews = false
+
+    var body: some View {
+        @Bindable var preferences = model.preferences
+        OnboardingPage(title: "Non perderti le cose importanti",
+                       subtitle: "Nuovi voti, comunicazioni e compiti ti raggiungono anche con BCW chiusa. Si cambia anche dopo, in Impostazioni › Notifiche.") {
+            NotificationsOverviewPreview(news: !preferences.newsNotifications.isEmpty,
+                                         reminders: preferences.homeworkReminders,
+                                         hidingDetails: preferences.notificationsHideDetails,
+                                         reminderHour: preferences.reminderHour)
+                .staggered(1)
+            ListGroup {
+                ToggleRow("Novità", subtitle: "Voti, comunicazioni, note, assenze e compiti", icon: "bellActive", isOn: newsBinding)
+                Button {
+                    choosingNews = true
+                } label: {
+                    // L'icona come quella dell'interruttore sopra (`NavigationRow` la mette in un cerchio).
+                    ListRow("Scegli le novità", subtitle: newsSummary) {
+                        FormIcon("tune")
+                    } trailing: {
+                        Icon("chevronRight", size: 20)
+                            .foregroundStyle(Theme.onSurfaceVariant)
+                    }
+                }
+                .buttonStyle(.listRow)
+            }
+            .staggered(2)
+            ListGroup {
+                ToggleRow("Promemoria", subtitle: "La sera prima di compiti e verifiche", icon: "bell",
+                          isOn: permission($preferences.homeworkReminders))
             }
             .staggered(3)
         } actions: {
             NextButton(action: next)
         }
-        .onChange(of: model.preferences.liveActivities) { model.liveActivities.sync() }
+        .sheet(isPresented: $choosingNews) { NewsChoicesSheet() }
+        .onChange(of: model.preferences.homeworkReminders) { Task { await model.rescheduleReminders() } }
+        .onChange(of: model.preferences.notificationsHideDetails) { Task { await model.rescheduleReminders() } }
+        .onChange(of: model.preferences.newsNotifications) { NewsNotifications.scheduleBackgroundRefresh(model: model) }
         .m3Dialog("Notifiche disattivate", isPresented: $notificationsDenied,
                   message: "Per ricevere le notifiche consentile a BCW nelle Impostazioni di iOS.") {
             [.cancel("OK"), DialogAction(title: "Apri Impostazioni", style: .strong) { Platform.openNotificationSettings() }]
         }
+    }
+
+    /// Quanti tipi di novità sono accesi e se i dettagli sono nascosti.
+    private var newsSummary: String {
+        let count = model.preferences.newsNotifications.count
+        let total = NewsKind.allCases.count
+        let kinds = switch count {
+        case total: "Tutti i tipi"
+        case 0: "Nessun tipo"
+        case 1: "1 tipo su \(total)"
+        default: "\(count) tipi su \(total)"
+        }
+        return model.preferences.notificationsHideDetails ? "\(kinds), senza dettagli" : kinds
     }
 
     /// Accendendo una notifica iOS chiede il permesso; se viene negato, si rispegne.
@@ -882,7 +1077,11 @@ private struct OnboardingFeaturesPage: View {
 
 // MARK: - Classeviva
 
-/// L'accesso a Classeviva, spiegato. Chi ha già un account vede chi è e può aggiungerne un altro.
+/// L'accesso a Classeviva, spiegato. Chi ha già un account vede "Sei già dentro" (schema dell'utente,
+/// 4.1): un account in una card grande, più account in card una sotto l'altra, e può aggiungerne un
+/// altro o uscire. Con più account "Esci da Classeviva…" fa scorrere le card e mostra "Esci" accanto a
+/// ognuna, con "Esci da tutti" e "Annulla"; finché si sceglie, "Continua" è spento. Con l'account BCW
+/// uscire vuol dire scollegare dall'account BCW, quindi si conferma sempre.
 private struct OnboardingClassevivaPage: View {
     @Environment(AppModel.self) private var model
     let next: () -> Void
@@ -890,20 +1089,54 @@ private struct OnboardingClassevivaPage: View {
     @State private var password = ""
     @State private var isLoading = false
     @State private var errorMessage: String?
+    @State private var errorHelp: SupportTopic?
     @State private var choices: [LoginChoice] = []
     @State private var addingAccount = false
+    /// "Esci da Classeviva…" con più account: le card scorrono e compare "Esci" accanto a ognuna.
+    @State private var exiting = false
+    @State private var pendingExit: PendingExit?
+    @State private var unlinking = false
     @FocusState private var focused: Field?
+    #if DEBUG
+    /// Per le prove (solo l'aspetto, niente accesso né rete): `-BCWOnboardingAccounts N` mostra "Sei già
+    /// dentro" con N account finti; "Esci" li toglie da questo elenco.
+    @State private var previewAccounts: [SavedAccount]? = OnboardingDebug.accounts()
+    #endif
 
     private enum Field { case username, password }
 
-    private var isSignedIn: Bool { model.phase == .signedIn && !model.isDemo }
+    /// Uscita da confermare: da un account o da tutti.
+    private enum PendingExit: Identifiable {
+        case account(SavedAccount)
+        case all
+        var id: String {
+            switch self {
+            case let .account(account): account.id
+            case .all: "all"
+            }
+        }
+    }
+
+    private var isSignedIn: Bool {
+        #if DEBUG
+        if previewAccounts != nil { return true }
+        #endif
+        return model.phase == .signedIn && !model.isDemo
+    }
+
+    private var accounts: [SavedAccount] {
+        #if DEBUG
+        if let previewAccounts { return previewAccounts }
+        #endif
+        return model.accounts
+    }
 
     var body: some View {
-        OnboardingPage(title: isSignedIn ? "Hai già effettuato l'accesso" : "Accedi a Classeviva",
-                       subtitle: isSignedIn ? "Puoi aggiungere altri account, per esempio quello di un fratello o di una sorella."
+        OnboardingPage(title: isSignedIn ? "Sei già dentro" : "Accedi a Classeviva",
+                       subtitle: isSignedIn ? (model.isCloud ? "Account Classeviva abbinati all'account BCW" : "Account Classeviva")
                            : "Usa le stesse credenziali del registro: codice utente (o email) e password. Restano solo su questo dispositivo, nel Portachiavi, e vanno soltanto ai server di Classeviva.") {
             if isSignedIn {
-                accountSummary
+                signedInContent
                     .staggered(1)
             } else {
                 form
@@ -912,6 +1145,7 @@ private struct OnboardingClassevivaPage: View {
         } actions: {
             if isSignedIn {
                 NextButton(action: next)
+                    .disabled(exiting || unlinking)
             } else {
                 NextButton(title: model.isCloud ? "Abbina" : "Accedi", isLoading: isLoading, action: signIn)
                     .disabled(username.isEmpty || password.isEmpty || isLoading)
@@ -931,6 +1165,8 @@ private struct OnboardingClassevivaPage: View {
             }
         }
         .animation(Motion.spatial, value: errorMessage)
+        .animation(Motion.spatial, value: exiting)
+        .animation(Motion.spatial, value: model.accounts.map(\.id))
         .sheet(isPresented: Binding(get: { !choices.isEmpty }, set: { if !$0 { choices = [] } })) {
             ProfileChoiceSheet(choices: choices) { choice in
                 choices = []
@@ -940,6 +1176,23 @@ private struct OnboardingClassevivaPage: View {
         }
         .sheet(isPresented: $addingAccount) {
             AddAccountSheet { addingAccount = false }
+        }
+        // Con un account solo non si sceglie più niente.
+        .onChange(of: accounts.count) { _, count in if count < 2 { exiting = false } }
+        #if DEBUG
+        .onAppear {
+            if let injected = OnboardingDebug.loginError() {
+                errorMessage = injected.message
+                errorHelp = injected.help
+            }
+        }
+        #endif
+        .m3Dialog(exitTitle, isPresented: Binding(get: { pendingExit != nil }, set: { if !$0 { pendingExit = nil } }),
+                  message: exitMessage) {
+            let request = pendingExit
+            return [.cancel(), DialogAction(title: model.isCloud ? "Scollega" : "Esci", style: .destructive) {
+                if let request { perform(request) }
+            }]
         }
     }
 
@@ -965,7 +1218,7 @@ private struct OnboardingClassevivaPage: View {
                     .onSubmit(signIn)
             }
             if let errorMessage {
-                OnboardingError(message: errorMessage)
+                LoginErrorBox(message: errorMessage, help: errorHelp)
             }
             Text("BCW non è affiliata a Gruppo Spaggiari Parma.")
                 .font(.m3(12))
@@ -975,29 +1228,174 @@ private struct OnboardingClassevivaPage: View {
         }
     }
 
-    private var accountSummary: some View {
+    // MARK: Già dentro
+
+    @ViewBuilder
+    private var signedInContent: some View {
+        let accounts = self.accounts
+        let cloud = model.isCloud
         VStack(spacing: 12) {
-            HStack(spacing: 14) {
-                Avatar(initials: model.card?.initials ?? String(model.displayName.prefix(1)), size: 56, shape: .cookie9Sided)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(model.displayName)
-                        .font(.m3(18, weight: 600))
-                        .foregroundStyle(Theme.ink)
-                    Text(model.accounts.count == 1 ? "1 account" : "\(model.accounts.count) account")
-                        .font(.m3(14))
-                        .foregroundStyle(Theme.secondaryInk)
+            if accounts.count <= 1 {
+                OnboardingAccountHero(initials: model.card?.initials ?? accounts.first?.initials ?? String(model.displayName.prefix(1)),
+                                      name: model.card == nil ? accounts.first?.name ?? model.displayName : model.displayName,
+                                      detail: model.card?.schoolDescription ?? accounts.first?.school)
+            } else {
+                VStack(spacing: 8) {
+                    ForEach(Array(accounts.enumerated()), id: \.element.id) { index, account in
+                        accountRow(account, index: index)
+                    }
                 }
-                Spacer(minLength: 0)
             }
-            .card(padding: 14, color: Theme.surfaceContainerLow, radius: Theme.radii.xl)
-            Button {
-                addingAccount = true
-            } label: {
-                Label { Text(model.isCloud ? "Abbina un altro account" : "Aggiungi un altro account") } icon: { Icon("userPlus") }
+            if let errorMessage {
+                LoginErrorBox(message: errorMessage, help: errorHelp)
             }
-            .buttonStyle(.m3(.tonal, size: .s, wide: true))
+            if exiting {
+                Button(role: .destructive) {
+                    pendingExit = .all
+                } label: {
+                    Text(cloud ? "Scollega tutti" : "Esci da tutti")
+                }
+                .buttonStyle(.m3(.danger, size: .s, wide: true))
+                .transition(.opacity)
+                Button("Annulla") {
+                    Haptics.selection()
+                    exiting = false
+                }
+                .buttonStyle(.m3(.outlined, size: .s, wide: true))
+                .transition(.opacity)
+            } else {
+                Button {
+                    addingAccount = true
+                } label: {
+                    Label { Text(cloud ? "Abbina un altro account" : "Aggiungi account") } icon: { Icon("plus") }
+                }
+                .buttonStyle(.m3(.tonal, size: .s, wide: true))
+                .transition(.opacity)
+                Button {
+                    Haptics.selection()
+                    if accounts.count > 1 {
+                        exiting = true
+                    } else if let account = accounts.first(where: { $0.id == model.activeAccountID }) ?? accounts.first {
+                        pendingExit = .account(account)
+                    }
+                } label: {
+                    Label {
+                        Text(cloud ? (accounts.count > 1 ? "Scollega da BCW…" : "Scollega da BCW")
+                             : (accounts.count > 1 ? "Esci da Classeviva…" : "Esci da Classeviva"))
+                    } icon: {
+                        Icon(cloud ? "minusCircle" : "logout")
+                    }
+                }
+                .buttonStyle(.m3(.outlined, size: .s, wide: true))
+                .disabled(unlinking)
+                .transition(.opacity)
+            }
         }
     }
+
+    /// Un account tra più: la card e, scegliendo da quale uscire, "Esci" accanto (la card scorre a
+    /// sinistra come una voce da eliminare).
+    private func accountRow(_ account: SavedAccount, index: Int) -> some View {
+        let isActive = account.id == model.activeAccountID
+        return HStack(spacing: 10) {
+            // La card esce dal bordo sinistro quanto basta a tagliare a metà l'avatar (come nello schema):
+            // il nome resta intero.
+            OnboardingAccountCard(account: account, isActive: isActive, index: index)
+                .padding(.leading, exiting ? -Self.slide : 0)
+            if exiting {
+                Button(model.isCloud ? "Scollega" : "Esci") {
+                    if model.isCloud {
+                        pendingExit = .account(account)
+                    } else {
+                        Haptics.success()
+                        withAnimation(Motion.spatial) { remove([account]) }
+                    }
+                }
+                .buttonStyle(.m3(.danger, size: .s))
+                .frame(width: Self.exitWidth)
+                .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
+        }
+    }
+
+    private static let exitWidth: CGFloat = 84
+    /// Quanto la card esce a sinistra scegliendo da quale account uscire.
+    private static let slide: CGFloat = 46
+
+    private var exitTitle: String {
+        switch pendingExit {
+        case let .account(account): model.isCloud ? "Scollegare \(account.name)?" : "Vuoi uscire da \(account.name)?"
+        case .all: model.isCloud ? "Scollegare tutti gli account?" : "Vuoi uscire da tutti gli account?"
+        case nil: ""
+        }
+    }
+
+    private var exitMessage: String {
+        let bcw = model.cloud?.user.username ?? ""
+        switch pendingExit {
+        case let .account(account):
+            return model.isCloud
+                ? "\(account.name) non sarà più disponibile con l'account BCW \(bcw), su nessun dispositivo, e il suo orario verrà eliminato dal server. Il registro su Classeviva non cambia."
+                : "Le credenziali di questo account verranno rimosse da questo dispositivo."
+        case .all:
+            return model.isCloud
+                ? "Gli account non saranno più disponibili con l'account BCW \(bcw), su nessun dispositivo, e i loro orari verranno eliminati dal server. Il registro su Classeviva non cambia."
+                : "Le credenziali di tutti gli account verranno rimosse da questo dispositivo."
+        case nil:
+            return ""
+        }
+    }
+
+    /// Toglie account dal dispositivo (senza account BCW).
+    private func remove(_ removed: [SavedAccount]) {
+        #if DEBUG
+        if previewAccounts != nil {
+            previewAccounts?.removeAll { account in removed.contains { $0.id == account.id } }
+            if previewAccounts?.isEmpty == true { previewAccounts = nil }
+            return
+        }
+        #endif
+        if removed.count == model.accounts.count {
+            model.removeAllAccounts()
+        } else {
+            for account in removed { model.removeAccount(account.id) }
+        }
+    }
+
+    private func perform(_ request: PendingExit) {
+        errorMessage = nil
+        if !model.isCloud {
+            Haptics.success()
+            switch request {
+            case let .account(account): withAnimation(Motion.spatial) { remove([account]) }
+            case .all:
+                exiting = false
+                remove(accounts)
+            }
+            return
+        }
+        // Con l'account BCW si scollega sul server, un account alla volta.
+        let ids: [String] = switch request {
+        case let .account(account): [account.id]
+        case .all: model.accounts.map(\.id)
+        }
+        unlinking = true
+        Task {
+            defer { unlinking = false }
+            for id in ids {
+                do {
+                    try await model.unlinkAccount(id)
+                } catch {
+                    errorMessage = error.localizedDescription
+                    errorHelp = SupportTopic.forCloud(error)
+                    return
+                }
+            }
+            Haptics.success()
+        }
+    }
+
+    // MARK: Accesso
 
     private func signIn() {
         signIn(ident: nil)
@@ -1020,10 +1418,121 @@ private struct OnboardingClassevivaPage: View {
                 errorMessage = error.code == .notConnectedToInternet
                     ? "Nessuna connessione a Internet."
                     : "Impossibile contattare Classeviva."
+                errorHelp = .classevivaErrors
             } catch {
                 errorMessage = error.localizedDescription
+                errorHelp = SupportTopic.forClassevivaLogin(error)
             }
         }
+    }
+}
+
+/// Un account in grande (introduzione, "Sei già dentro"): l'avatar e il nome in una card con forme di
+/// M3 Expressive negli angoli. L'account BCW ha la nuvola al posto delle iniziali (richiesta dell'utente).
+private struct OnboardingAccountHero: View {
+    var initials: String?
+    var icon: String?
+    let name: String
+    var detail: String?
+    var shape: MaterialShapeName = .cookie12Sided
+
+    var body: some View {
+        VStack(spacing: 10) {
+            if let icon {
+                Shaped(shape: shape, fill: Theme.secondaryContainer, size: 96) {
+                    Icon(icon, size: 44)
+                        .foregroundStyle(Theme.onSecondaryContainer)
+                }
+            } else {
+                Avatar(initials: initials ?? "", size: 96, shape: shape)
+            }
+            VStack(spacing: 2) {
+                Text(name)
+                    .font(.m3(22, weight: 550, rounded: true))
+                    .foregroundStyle(Theme.ink)
+                if let detail {
+                    Text(detail)
+                        .font(.m3(14))
+                        .foregroundStyle(Theme.secondaryInk)
+                        .lineLimit(2)
+                }
+            }
+            .multilineTextAlignment(.center)
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 28)
+        .frame(maxWidth: .infinity)
+        .background { OnboardingCardDecoration(index: 0, large: true) }
+        .clipShape(.rect(cornerRadius: Theme.radii.xl, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Un account tra più (introduzione, "Sei già dentro"): avatar, nome e scuola in una card.
+private struct OnboardingAccountCard: View {
+    let account: SavedAccount
+    let isActive: Bool
+    let index: Int
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Avatar(initials: account.initials, size: 44, shape: .cookie9Sided,
+                   tint: Theme.subjectColor(StableID.make(account.id)))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(account.name)
+                    .font(.m3(17, weight: 600))
+                    .foregroundStyle(Theme.ink)
+                    .lineLimit(1)
+                Text(account.school ?? account.credentials.username)
+                    .font(.m3(13))
+                    .foregroundStyle(Theme.secondaryInk)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            if isActive {
+                Icon("check")
+                    .foregroundStyle(Theme.primary)
+                    .accessibilityLabel("In uso")
+            }
+        }
+        .padding(.horizontal, 16)
+        .frame(minHeight: 76)
+        .background { OnboardingCardDecoration(index: index, large: false) }
+        .clipShape(.rect(cornerRadius: Theme.radii.xl, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Lo sfondo delle card degli account: il contenitore con due forme di M3 Expressive negli angoli,
+/// tagliate dai bordi (come nello schema).
+private struct OnboardingCardDecoration: View {
+    let index: Int
+    let large: Bool
+
+    private static let pairs: [(MaterialShapeName, MaterialShapeName)] = [
+        (.softBurst, .arch), (.flower, .pill), (.sunny, .clover4Leaf), (.puffy, .gem),
+    ]
+
+    var body: some View {
+        let pair = Self.pairs[index % Self.pairs.count]
+        let size: CGFloat = large ? 130 : 64
+        ZStack {
+            Theme.surfaceContainerLow
+            MaterialShape(pair.0)
+                .fill(Theme.primaryContainer.opacity(0.55))
+                .frame(width: size, height: size)
+                .rotationEffect(.degrees(18))
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                .offset(x: size * 0.3, y: -size * 0.32)
+            MaterialShape(pair.1)
+                .fill(Theme.tertiaryContainer.opacity(0.5))
+                .frame(width: size * 0.8, height: size * 0.8)
+                .rotationEffect(.degrees(-24))
+                // Nella card grande in basso a sinistra; in quelle piccole in basso, lontano dall'avatar.
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: large ? .bottomLeading : .bottom)
+                .offset(x: large ? -size * 0.28 : size * 0.9, y: size * 0.4)
+        }
+        .accessibilityHidden(true)
     }
 }
 
@@ -1048,7 +1557,9 @@ private struct OnboardingError: View {
 
 // MARK: - Account BCW
 
-/// L'account BCW, facoltativo: a cosa serve, e crearlo o accedere.
+/// L'account BCW, facoltativo: a cosa serve, e crearlo o accedere. Chi è già dentro (schema
+/// dell'utente, 4.1) vede l'account in grande, "Rivedi impostazioni" (account e voci da sincronizzare,
+/// come in Impostazioni › Account) e l'uscita.
 private struct OnboardingBCWPage: View {
     @Environment(AppModel.self) private var model
     let next: () -> Void
@@ -1061,34 +1572,32 @@ private struct OnboardingBCWPage: View {
     @State private var confirm = ""
     @State private var isLoading = false
     @State private var errorMessage: String?
+    @State private var errorHelp: SupportTopic?
     @State private var editingServer = false
+    @State private var reviewingSettings = false
+    @State private var confirmingSignOut = false
     @FocusState private var focused: Field?
 
     private enum Field { case username, password, confirm }
 
+    /// La sessione dell'account BCW (in DEBUG anche quella finta di `-BCWOnboardingBCWUser nome`, solo
+    /// per vedere "Sei già dentro" senza rete).
+    private var session: BCWSession? {
+        #if DEBUG
+        if let name = UserDefaults.standard.string(forKey: "BCWOnboardingBCWUser") {
+            return BCWSession(token: "", user: BCWUser(id: "debug", username: name))
+        }
+        #endif
+        return model.cloud
+    }
+
     var body: some View {
-        OnboardingPage(title: model.isCloud ? "Sei nel tuo account BCW" : "Vuoi un account BCW?",
-                       subtitle: model.isCloud ? "Impostazioni, orario e account abbinati ti seguono su ogni dispositivo."
+        OnboardingPage(title: session != nil ? "Sei già dentro" : "Vuoi un account BCW?",
+                       subtitle: session != nil ? "Account BCW"
                            : "È facoltativo. Con un nome utente e una password ritrovi tutto su ogni dispositivo.") {
-            if model.isCloud {
-                HStack(spacing: 14) {
-                    Shaped(shape: .cookie9Sided, fill: Theme.secondaryContainer, size: 52) {
-                        Icon("cloud")
-                            .foregroundStyle(Theme.onSecondaryContainer)
-                    }
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(model.cloud?.user.username ?? "")
-                            .font(.m3(18, weight: 600))
-                            .foregroundStyle(Theme.ink)
-                        Text(BCWServer.host)
-                            .font(.m3(13))
-                            .foregroundStyle(Theme.secondaryInk)
-                            .lineLimit(1)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .card(padding: 14, color: Theme.surfaceContainerLow, radius: Theme.radii.xl)
-                .staggered(1)
+            if let session {
+                signedIn(session)
+                    .staggered(1)
             } else {
                 if choice == .none {
                     benefits
@@ -1099,7 +1608,7 @@ private struct OnboardingBCWPage: View {
                 }
             }
         } actions: {
-            if model.isCloud {
+            if session != nil {
                 NextButton(action: next)
             } else if choice == .none {
                 Button {
@@ -1131,9 +1640,33 @@ private struct OnboardingBCWPage: View {
             }
         }
         .animation(Motion.spatial, value: errorMessage)
+        .animation(Motion.spatial, value: model.isCloud)
         .sheet(isPresented: $editingServer) { CloudServerSheet() }
+        .sheet(isPresented: $reviewingSettings) { CloudReviewSheet() }
+        .m3Dialog("Vuoi uscire dall'account BCW \(model.cloud?.user.username ?? "")?", isPresented: $confirmingSignOut,
+                  message: "Gli account Classeviva abbinati e i loro dati verranno rimossi da questo dispositivo. Restano nel tuo account BCW: li ritroverai accedendo di nuovo.") {
+            [.cancel(), DialogAction(title: "Esci", style: .destructive) { Task { await model.cloudSignOut() } }]
+        }
         .onAppear {
             if username.isEmpty { username = model.lastCloudUsername ?? "" }
+        }
+    }
+
+    private func signedIn(_ session: BCWSession) -> some View {
+        VStack(spacing: 12) {
+            OnboardingAccountHero(icon: "cloud", name: session.user.username, detail: BCWServer.host, shape: .cookie9Sided)
+            Button {
+                reviewingSettings = true
+            } label: {
+                Label { Text("Rivedi impostazioni") } icon: { Icon("tune") }
+            }
+            .buttonStyle(.m3(.tonal, size: .s, wide: true))
+            Button {
+                confirmingSignOut = true
+            } label: {
+                Label { Text("Esci da BCW") } icon: { Icon("logout") }
+            }
+            .buttonStyle(.m3(.outlined, size: .s, wide: true))
         }
     }
 
@@ -1186,7 +1719,7 @@ private struct OnboardingBCWPage: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let errorMessage {
-                OnboardingError(message: errorMessage)
+                LoginErrorBox(message: errorMessage, help: errorHelp)
             }
             HStack(spacing: 6) {
                 Icon("cloud", size: 16)
@@ -1210,10 +1743,12 @@ private struct OnboardingBCWPage: View {
         if choice == .create {
             guard password.count >= 8 else {
                 errorMessage = "La password deve avere almeno 8 caratteri."
+                errorHelp = .bcwLocked
                 return
             }
             guard password == confirm else {
                 errorMessage = "Le due password non coincidono."
+                errorHelp = .bcwLocked
                 return
             }
         }
@@ -1230,6 +1765,7 @@ private struct OnboardingBCWPage: View {
                 next()
             } catch {
                 errorMessage = error.localizedDescription
+                errorHelp = SupportTopic.forCloud(error)
             }
         }
     }
@@ -1391,7 +1927,7 @@ private struct OnboardingTimetablePage: View {
 
 /// La settimana dell'anteprima: una colonna per giorno, con le lezioni come pillole nella loro tinta e
 /// l'onda di luce dell'anteprima dell'orario.
-private struct DraftWeekGlance: View {
+struct DraftWeekGlance: View {
     @Environment(AppModel.self) private var model
     let draft: TimetableDraft
 
@@ -1422,7 +1958,9 @@ private struct DraftWeekGlance: View {
     }
 
     private func dayColumn(_ entries: [TimetableEntry], column: Int, first: Int) -> some View {
-        let layout = TimetableLayout(entries: entries)
+        // Come nella vista Lista: un intervallo sul passaggio tra due ore uguali le divide, così il
+        // titolo non finisce sotto l'intervallo.
+        let layout = TimetableLayout(entries: entries, splitAtBreaks: true)
         let lanes = layout.clusters.flatMap { cluster in cluster.blocks.map { (block: $0.block, lane: $0.column, lanes: cluster.columns) } }
         return GeometryReader { proxy in
             ZStack(alignment: .topLeading) {
@@ -1432,6 +1970,16 @@ private struct DraftWeekGlance: View {
                         .frame(width: width - 2, height: max(14, CGFloat(item.block.end - item.block.start) / 60 * Self.hourHeight - 3))
                         .offset(x: width * CGFloat(item.lane), y: CGFloat(item.block.start - first) / 60 * Self.hourHeight)
                         .staggered(column + row)
+                }
+                // Gli intervalli sopra le lezioni, come nella vista Giorno: una pillola nel loro colore,
+                // staccata dalle lezioni da un filo dello sfondo (generazione e Class Timetable, 4.1).
+                ForEach(layout.breaks) { entry in
+                    Capsule()
+                        .fill(Theme.timetableColor(entry, store: model.timetable))
+                        .overlay(Capsule().stroke(Theme.surfaceContainerLow, lineWidth: 1.5))
+                        .frame(width: proxy.size.width - 2, height: max(5, CGFloat(entry.duration) / 60 * Self.hourHeight - 1))
+                        .offset(y: CGFloat(entry.start - first) / 60 * Self.hourHeight)
+                        .staggered(column + lanes.count)
                 }
             }
         }
@@ -1470,7 +2018,8 @@ private struct OnboardingDonePage: View {
         VStack(spacing: 0) {
             Spacer(minLength: 16)
             VStack(spacing: 12) {
-                Text(isSignedIn && !model.isDemo ? "Tutto pronto, \(firstName)!" : "Tutto pronto!")
+                // Niente nome con un account genitore: sulla tessera c'è quello dello studente.
+                Text(isSignedIn && !model.isDemo && !model.isParentAccount ? "Tutto pronto, \(firstName)!" : "Tutto pronto!")
                     .font(.m3(40, weight: 500, rounded: true))
                     .tracking(-0.5)
                     .foregroundStyle(Theme.ink)
@@ -1561,3 +2110,35 @@ private struct ShapeBurst: View {
         [Theme.primary, Theme.tertiary, Theme.secondary, Theme.primaryContainer, Theme.tertiaryContainer][index % 5]
     }
 }
+
+#if DEBUG
+/// Prove dell'introduzione senza account né rete (solo l'aspetto).
+enum OnboardingDebug {
+    /// `-BCWOnboardingAccounts N`: N account finti in "Sei già dentro".
+    static func accounts() -> [SavedAccount]? {
+        let count = UserDefaults.standard.integer(forKey: "BCWOnboardingAccounts")
+        guard count > 0 else { return nil }
+        let people = [("Giulia Bianchi", "Liceo Scientifico Galileo Galilei"), ("Marco Bianchi", "Istituto Comprensivo Dante"),
+                      ("Sara Bianchi", "Liceo Classico Manzoni")]
+        return (0..<min(count, people.count)).map { index in
+            SavedAccount(id: "debug-\(index)", credentials: Credentials(username: "S000000\(index)X", password: ""),
+                         name: people[index].0, school: people[index].1)
+        }
+    }
+
+    /// `-BCWLoginError credenziali|sessione|classeviva-errori|…`: l'errore dell'accesso con quella domanda
+    /// del sito di supporto (anche nella schermata di accesso).
+    static func loginError() -> (message: String, help: SupportTopic)? {
+        guard let value = UserDefaults.standard.string(forKey: "BCWLoginError"), let topic = SupportTopic(rawValue: value) else {
+            return nil
+        }
+        let message = switch topic {
+        case .credentials: "Nome utente o password non validi."
+        case .session: "Sessione scaduta. Accedi di nuovo."
+        case .bcwForgotPassword: "Nome utente o password dell'account BCW non validi."
+        default: "Impossibile contattare Classeviva."
+        }
+        return (message, topic)
+    }
+}
+#endif

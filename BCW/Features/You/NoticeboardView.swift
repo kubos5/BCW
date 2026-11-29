@@ -78,9 +78,17 @@ struct NoticeboardView: View {
             }
         }
         .pageChrome("Bacheca", subtitle: subtitle, style: .inline) {
-            BarTextButton(title: "Leggi tutto", icon: "doneAll") { confirmingReadAll = true }
-                .disabled(model.unreadNoticesCount == 0 || readingAll)
-                .accessibilityHint("Segna come lette tutte le comunicazioni")
+            if ThemeStore.shared.liquidGlass {
+                BarTextButton(title: "Leggi tutto", icon: "doneAll") { confirmingReadAll = true }
+                    .disabled(model.unreadNoticesCount == 0 || readingAll)
+                    .accessibilityHint("Segna come lette tutte le comunicazioni")
+            } else {
+                // Come BCW per Android (richiesta dell'utente, 4.1): solo le due spunte, nel colore primario.
+                BarButton("Leggi tutto", icon: "doneAll") { confirmingReadAll = true }
+                    .buttonStyle(.m3Icon(.primary))
+                    .disabled(model.unreadNoticesCount == 0 || readingAll)
+                    .accessibilityHint("Segna come lette tutte le comunicazioni")
+            }
         }
         .localSearchable(text: $search, prompt: Self.searchPrompt)
         .m3Dialog("Segnare tutto come letto?", isPresented: $confirmingReadAll, message: readAllMessage) {

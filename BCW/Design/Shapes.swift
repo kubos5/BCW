@@ -21,6 +21,56 @@ struct Shaped<Content: View>: View {
     }
 }
 
+// MARK: - Contorno
+
+/// Il contorno di una forma di Material a distanza fissa, che ne segue la sagoma anche nelle rientranze
+/// (petali, biscotti): la forma è gonfiata di `distance` punti, non ingrandita. La stessa forma più grande
+/// si allontana dove la forma rientra e si avvicina sulle punte (segnalato dall'utente, 4.1). Il tracciato
+/// è il bordo della forma gonfiata, da disegnare con `stroke`: nel riquadro la forma sta a `distance` dai
+/// lati e il tracciato li tocca.
+struct MaterialShapeOutline: Shape {
+    var name: MaterialShapeName
+    var distance: CGFloat
+
+    init(_ name: MaterialShapeName, distance: CGFloat) {
+        self.name = name
+        self.distance = distance
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let inner = rect.insetBy(dx: distance, dy: distance)
+        guard distance > 0, inner.width > 0, inner.height > 0 else { return MaterialShape(name).path(in: rect) }
+        let shape = MaterialShape(name).path(in: inner)
+        // La forma più il suo tratto largo il doppio della distanza, con le giunzioni tonde.
+        return shape.union(shape.strokedPath(StrokeStyle(lineWidth: 2 * distance, lineCap: .round, lineJoin: .round)))
+    }
+
+    /// Il punto del tracciato visto dal centro nella direzione `angle` (0 = a destra, in senso orario come
+    /// sullo schermo), con il contorno ruotato di `rotation` attorno al centro come da `rotationEffect`.
+    func point(towards angle: Angle, in rect: CGRect, rotation: Angle = .zero) -> CGPoint {
+        let region = path(in: rect)
+        let center = CGPoint(x: rect.midX, y: rect.midY)
+        // Nella forma non ruotata la direzione gira al contrario.
+        let local = (angle - rotation).radians
+        func inside(_ t: CGFloat) -> Bool {
+            region.contains(CGPoint(x: center.x + cos(local) * t, y: center.y + sin(local) * t))
+        }
+        // Dall'esterno verso il centro fino al primo punto dentro (il bordo più esterno), poi per bisezione.
+        var outside = hypot(rect.width, rect.height) / 2 + 1
+        var within = outside - 1
+        while within > 0, !inside(within) {
+            outside = within
+            within -= 1
+        }
+        for _ in 0..<12 {
+            let middle = (within + outside) / 2
+            if inside(middle) { within = middle } else { outside = middle }
+        }
+        let t = (within + outside) / 2
+        return CGPoint(x: center.x + cos(angle.radians) * t, y: center.y + sin(angle.radians) * t)
+    }
+}
+
 // MARK: - Indicatore di caricamento
 
 /// Indicatore di caricamento di M3 Expressive: una forma che si trasforma e ruota.

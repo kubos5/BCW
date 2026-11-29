@@ -9,12 +9,19 @@ struct AccountSwitcherSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var addingAccount = false
     @State private var confirmingSignOut = false
+    @State private var confirmingDemoExit = false
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
                     AccountsSection(showsHeader: false) { addingAccount = true }
+                    // Nella demo: l'uscita, come in Impostazioni › Account (richiesta dell'utente, 4.1).
+                    if model.isDemo {
+                        ListGroup(footer: model.demoExitMessage) {
+                            ButtonRow("Esci dalla demo", icon: "logout", destructive: true) { confirmingDemoExit = true }
+                        }
+                    }
                     // Con l'account BCW: l'uscita, come in Impostazioni › Account › Account BCW.
                     if let session = model.cloud {
                         ListGroup(footer: "Hai effettuato l'accesso con l'account BCW \(session.user.username).") {
@@ -31,6 +38,9 @@ struct AccountSwitcherSheet: View {
             .m3Dialog("Vuoi uscire dall'account BCW \(model.cloud?.user.username ?? "")?", isPresented: $confirmingSignOut,
                       message: "Gli account Classeviva abbinati e i loro dati verranno rimossi da questo dispositivo. Restano nel tuo account BCW: li ritroverai accedendo di nuovo.") {
                 [.cancel(), DialogAction(title: "Esci", style: .destructive) { Task { await model.cloudSignOut() } }]
+            }
+            .m3Dialog("Vuoi uscire dalla demo?", isPresented: $confirmingDemoExit, message: model.demoExitMessage) {
+                [.cancel(), DialogAction(title: "Esci", style: .destructive) { model.signOut() }]
             }
         }
         .m3Sheet()

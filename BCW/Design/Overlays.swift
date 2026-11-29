@@ -89,6 +89,21 @@ struct DialogAction: Identifiable {
     let title: String
     var style: Style = .normal
     var action: () -> Void = {}
+    /// Al posto di `action`, con il centro del pulsante toccato in coordinate globali (se misurato): per
+    /// le animazioni che partono dal pulsante, come il cerchio dei colori di "Salta" nell'introduzione.
+    var locatedAction: ((CGPoint?) -> Void)?
+
+    init(title: String, style: Style = .normal, action: @escaping () -> Void = {}) {
+        self.title = title
+        self.style = style
+        self.action = action
+    }
+
+    init(title: String, style: Style = .normal, locatedAction: @escaping (CGPoint?) -> Void) {
+        self.title = title
+        self.style = style
+        self.locatedAction = locatedAction
+    }
 
     static func cancel(_ title: String = "Annulla", action: @escaping () -> Void = {}) -> DialogAction {
         DialogAction(title: title, style: .cancel, action: action)
@@ -475,11 +490,14 @@ private struct MenuPanel: View {
                     }
                 }
                 .frame(width: width, height: height)
-                .background(colorScheme == .dark ? Theme.surfaceContainerHigh : Theme.surfaceContainerLow,
-                            in: .rect(cornerRadius: Theme.radii.l, style: .continuous))
                 .clipShape(.rect(cornerRadius: Theme.radii.l, style: .continuous))
-                .shadow(color: Theme.shadow.opacity(0.22), radius: 2, y: 1)
-                .shadow(color: Theme.shadow.opacity(0.12), radius: 8, y: 3)
+                // L'ombra solo sulla forma: sull'intero menu finirebbe anche sotto i testi.
+                .background {
+                    RoundedRectangle(cornerRadius: Theme.radii.l, style: .continuous)
+                        .fill(colorScheme == .dark ? Theme.surfaceContainerHigh : Theme.surfaceContainerLow)
+                        .shadow(color: Theme.shadow.opacity(0.22), radius: 2, y: 1)
+                        .shadow(color: Theme.shadow.opacity(0.12), radius: 8, y: 3)
+                }
                 .offset(x: min(max(8, x), container.width - width - 8), y: max(8, y))
                 .transition(.scale(scale: 0.85, anchor: menu.alignment == .leading ? .topLeading : .topTrailing)
                     .combined(with: .opacity))
@@ -503,6 +521,8 @@ private struct MenuPanel: View {
 private struct DialogPanel: View {
     let dialog: OverlayHost.DialogPresentation
     let close: () -> Void
+    /// Dove stanno i pulsanti con `locatedAction`.
+    @State private var frames: [UUID: CGRect] = [:]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -522,9 +542,13 @@ private struct DialogPanel: View {
         }
         .padding(24)
         .frame(maxWidth: 400, alignment: .leading)
-        .background(Theme.surfaceContainerHigh, in: .rect(cornerRadius: Theme.radii.xl, style: .continuous))
-        .shadow(color: Theme.shadow.opacity(0.22), radius: 3, y: 1)
-        .shadow(color: Theme.shadow.opacity(0.1), radius: 10, y: 4)
+        // L'ombra solo sulla forma del dialogo, non sotto i testi (segnalato dall'utente, 4.1).
+        .background {
+            RoundedRectangle(cornerRadius: Theme.radii.xl, style: .continuous)
+                .fill(Theme.surfaceContainerHigh)
+                .shadow(color: Theme.shadow.opacity(0.22), radius: 3, y: 1)
+                .shadow(color: Theme.shadow.opacity(0.1), radius: 10, y: 4)
+        }
     }
 
     @ViewBuilder private var actions: some View {
@@ -543,12 +567,23 @@ private struct DialogPanel: View {
 
     private func button(_ action: DialogAction) -> some View {
         Button {
+            let frame = frames[action.id]
             close()
-            action.action()
+            if let located = action.locatedAction {
+                located(frame.map { CGPoint(x: $0.midX, y: $0.midY) })
+            } else {
+                action.action()
+            }
         } label: {
             Text(action.title)
                 .fontWeight(action.style == .strong ? .bold : nil)
                 .multilineTextAlignment(.trailing)
+        }
+        .background {
+            if action.locatedAction != nil {
+                Color.clear
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frames[action.id] = $0 }
+            }
         }
         .buttonStyle(.m3(action.style == .destructive ? .dangerText : .text))
         .keyboardShortcut(action.style == .cancel ? .cancelAction : (action.style == .strong || action.style == .destructive ? .defaultAction : nil))
@@ -575,8 +610,14 @@ private struct DialogModifier: ViewModifier {
         content
             .onChange(of: isPresented) { _, presented in
                 guard presented, let host else { return }
-                let wrapped = actions().map { action in
-                    DialogAction(title: action.title, style: action.style) {
+                let wrapped = actions().map { action -> DialogAction in
+                    if let located = action.locatedAction {
+                        return DialogAction(title: action.title, style: action.style, locatedAction: { point in
+                            isPresented = false
+                            located(point)
+                        })
+                    }
+                    return DialogAction(title: action.title, style: action.style) {
                         isPresented = false
                         action.action()
                     }
@@ -611,7 +652,10 @@ private struct ToastView: View {
         .padding(.vertical, 12)
         .frame(minHeight: 48)
         .frame(maxWidth: 600)
-        .background(Theme.inverseSurface, in: .rect(cornerRadius: Theme.radii.m, style: .continuous))
-        .shadow(color: Theme.shadow.opacity(0.2), radius: 8, y: 3)
+        .background {
+            RoundedRectangle(cornerRadius: Theme.radii.m, style: .continuous)
+                .fill(Theme.inverseSurface)
+                .shadow(color: Theme.shadow.opacity(0.2), radius: 8, y: 3)
+        }
     }
 }

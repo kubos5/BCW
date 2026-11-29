@@ -238,95 +238,6 @@ struct GradeSettingsSection: View {
     }
 }
 
-struct NotificationSettingsSection: View {
-    @Environment(AppModel.self) private var model
-    @State private var notificationsDenied = false
-    /// "Aggiorna app in background" spento (o limitato) per BCW: le novità arrivano solo aprendola.
-    @State private var backgroundRefreshUnavailable = false
-
-    var body: some View {
-        @Bindable var preferences = model.preferences
-
-        ListGroup("Promemoria", footer: "Ricevi una notifica la sera prima di ogni compito o verifica. I compiti segnati come fatti vengono saltati.") {
-            ToggleRow("Promemoria compiti e verifiche", icon: "bell", isOn: $preferences.homeworkReminders)
-                .onChange(of: preferences.homeworkReminders) { _, enabled in
-                    Task {
-                        if enabled {
-                            let granted = await Reminders.requestAuthorization()
-                            if !granted {
-                                notificationsDenied = true
-                                model.preferences.homeworkReminders = false
-                            }
-                        }
-                        await model.rescheduleReminders()
-                    }
-                }
-            if preferences.homeworkReminders {
-                SelectRow("Orario", icon: "clock", selection: $preferences.reminderHour,
-                          options: (14...22).map { ($0, "\($0):00", nil) })
-                    .onChange(of: preferences.reminderHour) { Task { await model.rescheduleReminders() } }
-            }
-            ShareLink(item: AgendaCalendarFile(events: model.agenda.filter { $0.begin >= Date().startOfDay },
-                                               reminderHour: preferences.homeworkReminders ? preferences.reminderHour : nil),
-                      preview: SharePreview("Agenda di BCW")) {
-                ListRow("Esporta l'agenda nel Calendario", titleColor: Theme.primary, leading: {
-                    FormIcon("calendarPlus", color: Theme.primary)
-                }, trailing: { EmptyView() })
-            }
-            .buttonStyle(.listRow)
-        }
-        .m3Dialog("Notifiche disattivate", isPresented: $notificationsDenied,
-                  message: "Per ricevere i promemoria consenti le notifiche a BCW nelle Impostazioni di iOS.") {
-            [.cancel("OK"), DialogAction(title: "Apri Impostazioni", style: .strong) {
-                Platform.openNotificationSettings()
-            }]
-        }
-
-        ListGroup("Novità", footer: "Una notifica per ogni novità, anche con BCW in secondo piano. È iOS a decidere quando aggiornare: possono arrivare in ritardo, e non arrivano se chiudi BCW dal selettore delle app.") {
-            if !preferences.newsNotifications.isEmpty && backgroundRefreshUnavailable {
-                Button {
-                    Platform.openNotificationSettings()
-                } label: {
-                    ListRow("Aggiornamento in background spento",
-                            subtitle: "Le notifiche arrivano solo aprendo BCW. Tocca per attivarlo nelle Impostazioni di iOS.",
-                            titleColor: Theme.error) {
-                        FormIcon("alertTriangle", color: Theme.error)
-                    } trailing: {
-                        Icon("externalLink", size: 18)
-                            .foregroundStyle(Theme.onSurfaceVariant)
-                    }
-                }
-                .buttonStyle(.listRow)
-            }
-            ForEach(NewsKind.allCases) { kind in
-                ToggleRow(kind.title, icon: kind.icon, isOn: Binding {
-                    preferences.newsNotifications.contains(kind)
-                } set: { isOn in
-                    if isOn { enableNews(kind) } else { preferences.newsNotifications.remove(kind) }
-                })
-            }
-        }
-        .onChange(of: preferences.newsNotifications) {
-            NewsNotifications.scheduleBackgroundRefresh(model: model)
-        }
-        .onAppear { backgroundRefreshUnavailable = BackgroundRefresh.isUnavailable }
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.backgroundRefreshStatusDidChangeNotification)) { _ in
-            backgroundRefreshUnavailable = BackgroundRefresh.isUnavailable
-        }
-    }
-
-    /// Attiva un tipo di novità chiedendo prima il permesso per le notifiche.
-    private func enableNews(_ kind: NewsKind) {
-        model.preferences.newsNotifications.insert(kind)
-        Task {
-            if !(await Reminders.requestAuthorization()) {
-                notificationsDenied = true
-                model.preferences.newsNotifications.remove(kind)
-            }
-        }
-    }
-}
-
 struct DashboardSettingsSection: View {
     @Environment(AppModel.self) private var model
 
@@ -501,6 +412,17 @@ struct AppearanceSettingsSection: View {
 
         ListGroup("Interfaccia", footer: "Con Liquid Glass barre e menu sono quelli di sistema, in vetro. Senza, tutta l'interfaccia è in Material 3 Expressive, come BCW per il web.") {
             ToggleRow("Liquid Glass", subtitle: theme.liquidGlass ? "Sì" : "No", icon: "sparkles", isOn: $theme.liquidGlass)
+        }
+
+        // Sull'iPad: la spaziatura della barra di navigazione laterale, come nella versione web (4.0.1).
+        if WindowClass.isPad {
+            ListGroup("Barra laterale", footer: theme.liquidGlass
+                      ? "Quanto sono vicine le sezioni nella barra a sinistra. Con Liquid Glass la barra è quella di sistema: la spaziatura vale senza."
+                      : "Quanto sono vicine le sezioni nella barra a sinistra, con la finestra larga. Vale solo per questo iPad.") {
+                SelectRow("Spaziatura", subtitle: theme.railDensity.subtitle, icon: "densityMedium",
+                          selection: $theme.railDensity.animation(Motion.spatial),
+                          options: RailDensity.allCases.map { ($0, $0.title, nil) })
+            }
         }
 
         ListGroup("Colore d'accento", footer: "Tutti i colori di BCW nascono da quello scelto, con i colori dinamici di Material 3. Materie, voti e assenze tengono i loro colori.") {

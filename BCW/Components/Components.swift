@@ -471,6 +471,73 @@ struct Avatar: View {
     }
 }
 
+// MARK: - BCW+ sull'avatar
+
+extension PlusStore {
+    /// Ha acquistato BCW+ (solo la build dell'App Store: in quella GitHub è tutto sbloccato senza acquisto).
+    var isSupporter: Bool { BuildVariant.isAppStore && isPurchased }
+}
+
+/// Con BCW+ acquistato: un bordo nel colore primario attorno all'avatar, che ne segue la forma
+/// (`MaterialShapeOutline`), e se richiesto il marchio di BCW+ (il "+" in un biscotto) in alto a destra,
+/// con il centro sul bordo (richiesta dell'utente, 4.1: in Tu il marchio, sull'iPad in alto a destra solo
+/// il bordo). Senza BCW+ l'avatar non cambia.
+struct PlusAvatarRing: ViewModifier {
+    let shape: MaterialShapeName
+    let size: CGFloat
+    var rotation: Angle = .zero
+    var showsBadge = false
+    var enabled = true
+
+    func body(content: Content) -> some View {
+        if enabled && PlusStore.shared.isSupporter {
+            let line = max(2, (size * 0.022).rounded())
+            let gap = max(2.5, (size * 0.04).rounded())
+            let outer = size + 2 * (gap + line)
+            // Il tracciato sta a metà del tratto: a `gap` dall'avatar comincia il bordo.
+            let outline = MaterialShapeOutline(shape, distance: gap + line / 2)
+            content
+                .frame(width: outer, height: outer)
+                .overlay {
+                    outline
+                        .stroke(Theme.primary, style: StrokeStyle(lineWidth: line, lineJoin: .round))
+                        .padding(line / 2)
+                        .rotationEffect(rotation)
+                }
+                .overlay {
+                    if showsBadge {
+                        // Il centro del marchio sul bordo, a 45 gradi in alto a destra.
+                        let ring = CGRect(x: line / 2, y: line / 2, width: outer - line, height: outer - line)
+                        PlusBadge(size: (size * 0.3).rounded())
+                            .position(outline.point(towards: .degrees(-45), in: ring, rotation: rotation))
+                    }
+                }
+                .transition(.opacity)
+        } else {
+            content
+        }
+    }
+}
+
+/// Il marchio di BCW+ senza la scritta: il "+" in un biscotto pieno, staccato dallo sfondo da un alone.
+struct PlusBadge: View {
+    let size: CGFloat
+
+    var body: some View {
+        ZStack {
+            MaterialShape(.cookie9Sided)
+                .fill(Theme.background)
+                .frame(width: size + 6, height: size + 6)
+            Shaped(shape: .cookie9Sided, fill: Theme.primary, size: size) {
+                Icon("plus", size: size * 0.64)
+                    .foregroundStyle(Theme.onPrimary)
+            }
+        }
+        .accessibilityElement()
+        .accessibilityLabel("BCW+")
+    }
+}
+
 // MARK: - Righe comuni
 
 struct AbsenceRow: View {
@@ -508,6 +575,11 @@ struct AbsenceRow: View {
                 Icon("checkSealFill")
                     .foregroundStyle(Theme.good)
                     .accessibilityLabel("Giustificata")
+            } else if absence.isAwaitingApproval {
+                // Giustificata online: manca l'approvazione della scuola.
+                Pill(text: "In approvazione", short: "In appr.", color: Theme.fair)
+            } else if absence.isRejected {
+                Pill(text: "Respinta", short: "Resp.", color: Theme.poor)
             } else {
                 Pill(text: "Da giustificare", short: "Da giust.", color: Theme.poor)
             }

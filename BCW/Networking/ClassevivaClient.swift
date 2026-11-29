@@ -361,6 +361,24 @@ final class ClassevivaClient {
 
     private static let homeworkLog = Logger(subsystem: "com.bcw-classeviva.app", category: "Homework")
 
+    // MARK: Giustificazioni online
+
+    /// Configurazione delle giustificazioni online ("libretto web") della scuola.
+    func justificationConfig() async throws -> JustificationConfig {
+        let result = try await raw(.get, "absences/librettowebconf")
+        do {
+            return try JSONDecoder().decode(JustificationConfig.self, from: result.data)
+        } catch {
+            throw APIError.decoding
+        }
+    }
+
+    /// Invia una giustificazione (account genitore): POST JSON su `absences/librettoweb`, come il sito.
+    func justify(_ request: JustificationRequest) async throws {
+        let body = try JSONEncoder().encode(request)
+        _ = try await raw(.post, "absences/librettoweb", body: body)
+    }
+
     /// Ultima risposta salvata, per mostrare subito i dati all'avvio.
     func cached<T: Decodable>(_ type: T.Type, _ studentPath: String) -> T? {
         guard let data = cache.load(studentPath) else { return nil }

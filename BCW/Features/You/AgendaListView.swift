@@ -94,7 +94,7 @@ struct AgendaListView: View {
         ForEach(grouped, id: \.0) { day, events in
             ListGroup(day.relativeDayName) {
                 ForEach(events) { event in
-                    SegmentCell { AgendaEventRow(event: event) }
+                    SegmentCell { AgendaEventRow(event: event).equatable() }
                 }
             }
         }

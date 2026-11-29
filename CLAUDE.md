@@ -1109,3 +1109,46 @@ Nome: **BCW** = Better ClasseViVa (W al posto di VV). Ispirata a https://github.
   4.0: le descrizioni delle Impostazioni sono state accorciate tutte). I dettagli tecnici vanno qui, non nell'app.
 - README: niente trattini lunghi, niente grassetto/corsivo nelle parti aggiunte, tabelle solo se indispensabili.
 - Non usare nero/bianco puri come sfondo; usare sempre i colori di `Theme`.
+
+## 4.1 (build 3, novembre 2026)
+- Introduzione: niente "Forme e movimento"; nuovo passaggio "Non perderti le cose importanti" (`OnboardingNotificationsPage`,
+  anteprima `NotificationsOverviewPreview`): Novità con sotto "Scegli le novità" (foglio `NewsChoicesSheet`: i tipi uno per uno e
+  "Nascondi i dettagli") e i Promemoria in un gruppo a parte. Titoli e spiegazioni dei passaggi centrati. Colori quattro per riga
+  (`EvenRows`, come Android); rivedendola il colore di prima ha un contorno tenue (`Theme.outline`) che segue la forma
+  (`MaterialShapeOutline`: la forma gonfiata, non ingrandita) e "Continua" lo tiene. "Salta" chiede conferma e il cerchio dei
+  colori parte dal pulsante "Salta" del dialogo (`DialogAction(locatedAction:)`, che riceve il centro del pulsante). "Sei già
+  dentro" per Classeviva e account BCW (schema dell'utente; `OnboardingAccountHero/Card`, uscita da più account con le card che
+  scorrono; l'account BCW ha la nuvola al posto delle iniziali; "Rivedi impostazioni" = `CloudReviewSheet`, senza "Esci da BCW",
+  che sta già nella pagina: `CloudAccountSection(showsSignOut:)`). Fine senza nome per gli account genitore
+  (`AppModel.isParentAccount`). Sull'iPad la spaziatura della barra laterale (`RailDensity`, di serie Spaziosa). Prove:
+  `-BCWOnboardingAccounts N`, `-BCWOnboardingBCWUser nome`, `-BCWLoginError credenziali|sessione|…` (solo aspetto, niente rete).
+- "Hai bisogno di aiuto?" sotto gli errori di accesso (`LoginErrorBox`, `SupportTopic`: ancore di bcw.kubos5.com/support, in Safari).
+- Notifiche: Novità in alto, "Nascondi i dettagli" (`Preferences.notificationsHideDetails`, anche nei promemoria), Promemoria in una
+  sottopagina con l'anteprima (`ReminderSettingsView`). Affidabilità: `refreshAll` aspetta quello in corso invece di tornare
+  subito, le notifiche partono per tipo appena arrivano i dati (`loadThenNotify`), `BackgroundRefresh.run` fa l'avvio prima di
+  programmare il successivo, un aggiornamento in corso finisce anche andando in secondo piano (`BackgroundActivity`).
+- Liquid Glass che riportava alla pagina principale di Tu: `tabReselection` valeva 0 con il vetro e N senza, quindi cambiando
+  interruttore sembrava un nuovo tocco sulla scheda. Ora è sempre N e chi lo legge ignora i cambi con il vetro (verificato).
+- Menu contestuali: `cellContextMenu` solleva tutta la cella (le righe vanno usate con `.equatable()`: senza, `Group(subviews:)`
+  ne calcolava il corpo prima dell'ambiente di `ListGroup`); nell'Orario ogni ora ha la sua forma per l'anteprima. La voce disegna
+  da sé lo sfondo e lo dice a `ListGroup` (`CellDrawsBackgroundKey`), che non ne mette un altro sotto: trascinando l'anteprima
+  sollevata nella Dashboard si vedeva una seconda forma al suo posto (segnalato dall'utente).
+- Dialoghi, menu e avvisi di Material: l'ombra sta solo sulla forma di sfondo (sull'intera vista finiva anche sotto i testi).
+- Fogli (`sheetChrome`): i pulsanti della barra chiamano le azioni dell'ultimo aggiornamento (`SheetActionBox`, con `revision`
+  che rifà il corpo a ogni aggiornamento). Prima SwiftUI teneva la barra di prima quando cambiava solo l'azione: "Sposta gli
+  orari" applicava i minuti scelti prima (+5 invece di +15, con e senza Liquid Glass) e l'importazione da Class Timetable perdeva
+  gli intervalli appena aggiunti (verificato sul simulatore, anche dopo la correzione).
+- Accesso: "Rivedi l'introduzione" non salta più passando da Account BCW a Classeviva (`FooterLinksLayout` al posto di
+  `ViewThatFits`, che con i due moduli usava rami diversi e quindi viste diverse; verificato fotogramma per fotogramma).
+- `TestHidingRules.unmatched` di serie acceso ("Elimina tutte le regole" usa `.none`). `PageJump`: con Liquid Glass "Domani"/"Oggi"
+  in un vetro suo (`ToolbarSpacer`). Bacheca senza vetro: solo l'icona delle due spunte (`.m3Icon(.primary)`).
+- Class Timetable: `ClassTimetableFile` (ZIP con `Events.xml` o property list, lettore ZIP minimo con Compression), foglio
+  `ClassTimetableImportSheet`, da Impostazioni › Orario (non dal FAB, richiesta dell'utente) e da "Apri con BCW" (tipo importato
+  in `Info-iOS.plist`). Intervalli da aggiungere come nella generazione (`TimetableBreaksGroup`, `TimetableGenerator.breaks`:
+  nei giorni con lezione a quell'ora); `DraftWeekGlance` (anche nell'introduzione) disegna gli intervalli come pillole e divide
+  le ore uguali dove c'è un intervallo. Autotest dell'orario con il file d'esempio dell'utente; `-BCWOpenFile percorso` lo apre
+  (un file in Download non si legge dal simulatore: copiarlo altrove).
+- Giustificazioni (account genitore): `absences/librettowebconf` e POST `absences/librettoweb` (campi da BetterViva), `JustificationSheet`;
+  provate solo con la demo (`-BCWDemoParent YES`). BCW+ in Tu: `PlusAvatarRing` (contorno vero, `MaterialShapeOutline`) con
+  `PlusBadge` centrato sul contorno a 45 gradi (`MaterialShapeOutline.point(towards:in:rotation:)`); sull'iPad solo il bordo in
+  alto a destra.

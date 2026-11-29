@@ -39,6 +39,9 @@ struct RootView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
     @State private var lock = BiometricLock()
+    /// Orario di Class Timetable aperto da un'altra app ("Apri con BCW").
+    @State private var openedTimetable: ClassTimetableImportRequest?
+    @State private var openedFileError: String?
     #if DEBUG
     /// Galleria di prova dei widget (`-BCWWidgetGallery YES`).
     @State private var showsWidgetGallery = UserDefaults.standard.bool(forKey: "BCWWidgetGallery")
@@ -138,6 +141,11 @@ struct RootView: View {
             #if DEBUG
             // Per le prove: `-BCWPaywall YES` apre la schermata di BCW+ (build dell'App Store).
             if UserDefaults.standard.bool(forKey: "BCWPaywall") { PlusStore.shared.presentPaywall() }
+            // `-BCWOpenFile /percorso/Orario.timetable` fa come "Apri con BCW" da un'altra app.
+            if let path = UserDefaults.standard.string(forKey: "BCWOpenFile") {
+                try? await Task.sleep(for: .seconds(1))
+                openFile(URL(fileURLWithPath: path))
+            }
             PlusPromoImage.generateIfRequested()
             StoreAssets.generateIfRequested()
             #endif
@@ -156,12 +164,25 @@ struct RootView: View {
         .onChange(of: lock.isLocked) { _, locked in
             if !locked { Task { await presentReleaseSheetIfNeeded() } }
         }
-        // Collegamenti `bcw://` dei widget (scheda e giorno).
-        .onOpenURL { model.open($0) }
+        // Collegamenti `bcw://` dei widget (scheda e giorno) e file `.timetable` aperti da un'altra app.
+        .onOpenURL { url in
+            if url.isFileURL { openFile(url) } else { model.open(url) }
+        }
+        .sheet(item: $openedTimetable) { request in
+            ClassTimetableImportSheet(request: request)
+                .environment(model)
+                .appTheme()
+        }
+        .m3Dialog("Importazione non riuscita", isPresented: Binding(get: { openedFileError != nil },
+                                                                    set: { if !$0 { openedFileError = nil } }),
+                  message: openedFileError) {
+            [.cancel("OK")]
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background {
                 NewsNotifications.scheduleBackgroundRefresh(model: model)
                 model.widgets.flush()
+                finishRefreshInBackground()
             }
             if phase == .active {
                 AppIconController.shared.sceneBecameActive()
@@ -206,6 +227,37 @@ extension RootView {
         await UpdateChecker.shared.presentIfNeeded(updateAlerts: model.preferences.updateAlerts)
     }
 
+    /// Un aggiornamento in corso quando l'app va in secondo piano finisce lo stesso (iOS concede circa
+    /// 30 secondi): senza, l'app veniva sospesa a metà e le notifiche delle novità arrivavano solo alla
+    /// riapertura.
+    private func finishRefreshInBackground() {
+        guard model.isRefreshing else { return }
+        let activity = BackgroundActivity(name: "BCW-refresh")
+        Task {
+            await model.refreshAll()
+            activity.end()
+        }
+    }
+
+    /// Un orario di Class Timetable aperto da un'altra app (Condividi › BCW): si importa nell'account attivo,
+    /// con l'anteprima. Serve un account (e, nella build dell'App Store, BCW+).
+    private func openFile(_ url: URL) {
+        guard url.pathExtension.lowercased() == "timetable" else { return }
+        guard model.phase == .signedIn, model.timetable.owner != nil else {
+            openedFileError = "Accedi a un account per importare l'orario."
+            return
+        }
+        guard PlusStore.shared.isUnlocked else {
+            PlusStore.shared.presentPaywall()
+            return
+        }
+        do {
+            openedTimetable = try ClassTimetableImportRequest.read(url)
+        } catch {
+            openedFileError = error.localizedDescription
+        }
+    }
+
     /// Invia le modifiche in attesa per l'account BCW anche se l'app va in secondo piano.
     private func flushCloudChanges() {
         let task = UIApplication.shared.beginBackgroundTask(withName: "BCW-sync", expirationHandler: nil)
@@ -213,6 +265,22 @@ extension RootView {
             await model.cloudSync.flush()
             UIApplication.shared.endBackgroundTask(task)
         }
+    }
+}
+
+/// Tempo in più chiesto a iOS andando in secondo piano: finisce con `end()` o, allo scadere, da sé
+/// (senza, iOS chiuderebbe l'app).
+final class BackgroundActivity {
+    private var id: UIBackgroundTaskIdentifier = .invalid
+
+    init(name: String) {
+        id = UIApplication.shared.beginBackgroundTask(withName: name) { [weak self] in self?.end() }
+    }
+
+    func end() {
+        guard id != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(id)
+        id = .invalid
     }
 }
 

@@ -104,18 +104,10 @@ struct DashboardView: View {
                 if windowClass == .regular && searching { searching = false }
             }
             .modifier(DashboardChrome(title: windowClass == .regular ? "Dashboard" : title, regular: windowClass == .regular,
-                                      query: $searchQuery, searching: $searching, focus: $searchFocused) {
+                                      query: $searchQuery, searching: $searching, focus: $searchFocused,
+                                      jump: tomorrowJump) {
                 let glass = ThemeStore.shared.liquidGlass
                 let regular = windowClass == .regular
-                // Con Liquid Glass sul telefono il giorno è il titolo della barra e "Domani" sta accanto;
-                // altrimenti "Domani" è accanto al giorno in grande.
-                if showsTomorrow && glass && !regular {
-                    BarTextButton(title: "Domani") {
-                        select(Date().adding(days: 1).startOfDay)
-                    }
-                    .help("Vai a domani")
-                    .transition(.scale(scale: 0.6).combined(with: .opacity))
-                }
                 viewMenu
                 // L'avatar: nella barra di ricerca (Material sul telefono) e, sull'iPad largo con
                 // Liquid Glass, tra le azioni (senza Liquid Glass è nella barra superiore della finestra).
@@ -130,6 +122,13 @@ struct DashboardView: View {
                 M3DatePickerSheet(selection: selectedDay) { select($0.startOfDay) }
             }
         }
+    }
+
+    /// Con Liquid Glass sul telefono il giorno è il titolo della barra e "Domani" sta accanto, in un vetro
+    /// suo (`PageJump`); altrimenti "Domani" è accanto al giorno in grande.
+    private var tomorrowJump: PageJump? {
+        guard showsTomorrow, ThemeStore.shared.liquidGlass, windowClass == .compact else { return nil }
+        return PageJump(title: "Domani", help: "Vai a domani") { select(Date().adding(days: 1).startOfDay) }
     }
 
     /// Vista (lista o calendario) e filtri.
@@ -455,12 +454,14 @@ private struct DashboardChrome<Actions: View>: ViewModifier {
     @Binding var query: String
     @Binding var searching: Bool
     var focus: FocusState<Bool>.Binding
+    /// "Domani" nella barra (solo con Liquid Glass sul telefono).
+    var jump: PageJump?
     @ViewBuilder let actions: () -> Actions
     @Environment(\.bottomBarInset) private var bottomBarInset
 
     func body(content: Content) -> some View {
         if ThemeStore.shared.liquidGlass || regular {
-            content.pageChrome(title, style: .inline, actions: actions)
+            content.pageChrome(title, style: .inline, jump: jump, actions: actions)
         } else {
             content
                 .toolbar(.hidden, for: .navigationBar)

@@ -645,6 +645,31 @@ final class TimetableStore {
         removeUnreferencedFiles()
     }
 
+    /// Importa gli eventi di un altro orario (Class Timetable): sostituisce gli eventi o aggiunge solo
+    /// quelli che non si sovrappongono, come la bozza. Con orari fuori dalle mezz'ore passa da sé
+    /// all'allineamento libero, che li tiene esatti. Colori, palette e regole delle verifiche restano.
+    func importEntries(_ entries: [TimetableEntry], replacing: Bool) {
+        // Fuori da `mutate`: lì dentro non si legge `timetable`.
+        let current = timetable.entries
+        let added = replacing ? entries : entries.filter { new in
+            !current.contains { old in
+                old.weekday == new.weekday && old.isBreak == new.isBreak && old.start < new.end && new.start < old.end
+            }
+        }
+        let needsFree = alignment == .automatic && added.contains { !$0.isAutoAligned }
+        mutate { table in
+            if needsFree { table.alignment = .free }
+            if replacing {
+                table.entries = added
+                table.occurrences = [:]
+            } else {
+                table.entries.append(contentsOf: added)
+            }
+        }
+        draft = nil
+        removeUnreferencedFiles()
+    }
+
     /// La bozza ha lezioni che l'allineamento automatico sposterebbe (gli intervalli sono sempre liberi).
     var draftNeedsFreeAlignment: Bool {
         guard alignment == .automatic, let draft else { return false }

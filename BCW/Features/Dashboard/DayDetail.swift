@@ -154,7 +154,7 @@ struct DayDetail: View {
             SegmentedSection(section: .testsAndEvents, title: "Verifiche ed eventi", icon: "test", tint: Theme.tertiary,
                              trailing: "\(testsAndEvents.count)") {
                 ForEach(testsAndEvents) { event in
-                    SegmentCell { AgendaEventRow(event: event) }
+                    SegmentCell { AgendaEventRow(event: event).equatable() }
                 }
             }
         }
@@ -165,7 +165,7 @@ struct DayDetail: View {
                              trailing: "\(content.completedHomework)/\(homework.count)",
                              progress: Double(content.completedHomework) / Double(homework.count)) {
                 ForEach(homework) { event in
-                    SegmentCell { AgendaEventRow(event: event) }
+                    SegmentCell { AgendaEventRow(event: event).equatable() }
                 }
             }
         }

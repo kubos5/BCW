@@ -93,18 +93,30 @@ struct TimetableGenerationFields: View {
                                 (10, "Ultime 10 settimane", nil), (0, "Tutto l'anno", nil)])
         }
 
+        TimetableBreaksGroup(breaks: $settings.breaks,
+                             suggestedStart: settings.firstHourStart + settings.hourLength * 3 - 10)
+    }
+}
+
+/// Gli intervalli fissi da aggiungere ogni giorno di scuola: nella generazione dalle lezioni e
+/// nell'importazione da Class Timetable (richiesta dell'utente, 4.1).
+struct TimetableBreaksGroup: View {
+    @Binding var breaks: [GenerationSettings.BreakRule]
+    /// Inizio proposto per il primo intervallo; i successivi due ore dopo il precedente.
+    let suggestedStart: Int
+
+    var body: some View {
         ListGroup("Intervalli", footer: "Facoltativi: compaiono sopra le lezioni nei giorni in cui c'è scuola a quell'ora, senza cambiarne la durata. Per toglierne uno usa il pulsante rosso accanto.") {
-            ForEach($settings.breaks) { $rule in
+            ForEach($breaks) { $rule in
                 breakRow($rule)
             }
             ButtonRow("Aggiungi intervallo", icon: "coffee") {
-                let after = settings.breaks.last.map { $0.start + 120 }
-                    ?? (settings.firstHourStart + settings.hourLength * 3 - 10)
-                withAnimation(Motion.spatial) { settings.breaks.append(.init(start: min(after, 23 * 60), duration: 10)) }
+                let after = breaks.last.map { $0.start + 120 } ?? suggestedStart
+                withAnimation(Motion.spatial) { breaks.append(.init(start: min(max(0, after), 23 * 60), duration: 10)) }
             }
-            if !settings.breaks.isEmpty {
+            if !breaks.isEmpty {
                 ButtonRow("Rimuovi gli intervalli", icon: "trash", destructive: true) {
-                    withAnimation(Motion.spatial) { settings.breaks = [] }
+                    withAnimation(Motion.spatial) { breaks = [] }
                 }
             }
         }
@@ -113,7 +125,7 @@ struct TimetableGenerationFields: View {
     /// Un intervallo: inizio, durata e il pulsante per toglierlo.
     private func breakRow(_ rule: Binding<GenerationSettings.BreakRule>) -> some View {
         let id = rule.wrappedValue.id
-        let number = (settings.breaks.firstIndex { $0.id == id } ?? 0) + 1
+        let number = (breaks.firstIndex { $0.id == id } ?? 0) + 1
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 16) {
                 FormIcon("coffee")
@@ -122,7 +134,7 @@ struct TimetableGenerationFields: View {
                     .foregroundStyle(Theme.ink)
                 Spacer(minLength: 0)
                 IconButton("minusCircle", label: "Rimuovi l'intervallo", kind: .danger, size: 32) {
-                    withAnimation(Motion.spatial) { settings.breaks.removeAll { $0.id == id } }
+                    withAnimation(Motion.spatial) { breaks.removeAll { $0.id == id } }
                 }
                 .help("Rimuovi questo intervallo")
             }
@@ -181,6 +193,7 @@ struct TimetableSettingsSection: View {
     @State private var confirmingDeleteAll = false
     @State private var result: (title: String, message: String)?
     @State private var signingIn = false
+    @State private var importingClassTimetable = false
 
     private var store: TimetableStore { model.timetable }
 
@@ -281,6 +294,13 @@ struct TimetableSettingsSection: View {
                   message: "Verranno eliminati tutti gli eventi con note, file e verifiche segnate. Colori e palette salvati restano.") {
             [.cancel(), DialogAction(title: "Elimina l'orario", style: .destructive) { store.deleteAll() }]
         }
+
+        // Da un'altra app (richiesta dell'utente, 4.1): gli orari esportati da Class Timetable.
+        ListGroup("Da un'altra app", footer: "Gli orari esportati da Class Timetable (file .timetable), con i loro colori se vuoi. Prima di importarlo vedi un'anteprima.") {
+            ButtonRow("Importa da Class Timetable…", icon: "download") { importingClassTimetable = true }
+                .disabled(store.owner == nil)
+        }
+        .classTimetableImporter(isPresented: $importingClassTimetable)
 
         if model.isCloud {
             ListGroup("Sincronizzazione", footer: model.isDemo

@@ -34,6 +34,9 @@ final class Onboarding {
     private(set) var isPresented = Onboarding.isFirstRun
     /// Riaperta dalle Impostazioni: "Salta" chiude e basta.
     private(set) var isReplay = false
+    /// Colore d'accento di prima, rivedendo l'introduzione: nella scelta dei colori il suo campione ha un
+    /// bordo (richiesta dell'utente, 4.1), e "Continua" senza sceglierne un altro lo tiene.
+    private(set) var previousAccent: String?
 
     private init() {}
 
@@ -41,6 +44,7 @@ final class Onboarding {
     func present() {
         guard !isPresented else { return }
         isReplay = true
+        previousAccent = ThemeStore.normalize(ThemeStore.shared.accentColor) ?? defaultAccent
         ThemeReveal.perform {
             ThemeStore.shared.isMonochrome = true
             isPresented = true

@@ -182,6 +182,12 @@ final class Preferences {
     var newsNotifications: Set<NewsKind> {
         didSet { defaults.set(newsNotifications.map(\.rawValue), forKey: "newsNotifications") }
     }
+    /// Notifiche senza i dettagli (voti, testi, docenti): dicono solo cosa c'è di nuovo, per la privacy
+    /// o per non rovinarsi la sorpresa (richiesta dell'utente, 4.1). Solo su questo dispositivo, come le
+    /// notifiche.
+    var notificationsHideDetails: Bool {
+        didSet { defaults.set(notificationsHideDetails, forKey: "notificationsHideDetails") }
+    }
     /// La scheda Orario nella barra delle schede (Impostazioni › Orario). Nascosta, l'orario resta
     /// per widget e attività in diretta.
     var showsTimetableTab: Bool {
@@ -219,6 +225,7 @@ final class Preferences {
         titleAbbreviation = TitleAbbreviation(rawValue: defaults.string(forKey: "titleAbbreviation") ?? "") ?? .automatic
         collapsedSections = Set(defaults.stringArray(forKey: "collapsedSections") ?? [])
         newsNotifications = Set((defaults.stringArray(forKey: "newsNotifications") ?? []).compactMap(NewsKind.init(rawValue:)))
+        notificationsHideDetails = defaults.bool(forKey: "notificationsHideDetails")
         // `bool(forKey:)` legge anche i valori passati come argomenti di avvio (`-liveActivities NO`).
         liveActivities = defaults.object(forKey: "liveActivities") == nil || defaults.bool(forKey: "liveActivities")
         liveActivityCompactTime = defaults.bool(forKey: "liveActivityCompactTime")

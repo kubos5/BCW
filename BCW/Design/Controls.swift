@@ -130,7 +130,8 @@ extension ButtonStyle where Self == M3ButtonStyle {
 // MARK: - Pulsanti a icona
 
 enum M3IconButtonKind {
-    case standard, filled, tonal, outlined, selected, danger
+    /// `primary`: l'icona nel colore primario, senza contenitore (come "Leggi tutto" di BCW per Android).
+    case standard, filled, tonal, outlined, selected, danger, primary
 }
 
 /// Pulsante a icona di Material 3 (40 punti): alla pressione il cerchio diventa un quadrato
@@ -178,6 +179,7 @@ private struct M3IconButtonBody: View {
         case .filled: return Theme.onPrimary
         case .tonal, .selected: return Theme.onSecondaryContainer
         case .danger: return Theme.error
+        case .primary: return Theme.primary
         default: return Theme.onSurfaceVariant
         }
     }

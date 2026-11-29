@@ -260,11 +260,21 @@ struct EntryBlockCard: View {
         VStack(spacing: 0) {
             ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
                 let tint = Theme.timetableColor(entry, store: model.timetable)
+                // La forma vera dell'ora nella card (angoli della card solo in cima alla prima e in fondo
+                // all'ultima): con questa l'anteprima del menu contestuale tiene gli angoli giusti per
+                // tutta l'animazione. Prima era un rettangolo, che iOS mostrava a spigoli vivi per un
+                // istante e poi arrotondava a modo suo.
+                let shape = UnevenRoundedRectangle(topLeadingRadius: index == 0 ? corners.top : 0,
+                                                   bottomLeadingRadius: index == entries.count - 1 ? corners.bottom : 0,
+                                                   bottomTrailingRadius: index == entries.count - 1 ? corners.bottom : 0,
+                                                   topTrailingRadius: index == 0 ? corners.top : 0, style: .continuous)
                 EntryRow(entry: entry, badges: badges(for: entry), compact: compact,
                          showsTitle: index == 0 || !compact, tint: tint, isDraft: content.isDraft,
                          isToday: content.day.isToday, joinsAbove: index > 0, joinsBelow: index < entries.count - 1)
                     .modifier(EntryFill(tint: tint, isDraft: content.isDraft))
-                    .contentShape(.rect)
+                    .clipShape(shape)
+                    .contentShape(.interaction, .rect)
+                    .contentShape(.contextMenuPreview, shape)
                     .onTapGesture { actions.open(entry, content.day) }
                     .contextMenu { EntryContextMenu(entry: entry, isDraft: content.isDraft, actions: actions) }
                     .accessibilityElement(children: .combine)
@@ -427,7 +437,8 @@ struct BreakRow: View {
         .opacity(isDraft ? 0.6 : 1)
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
-        .contentShape(.rect)
+        .contentShape(.interaction, .rect)
+        .contentShape(.contextMenuPreview, .capsule)
         .onTapGesture { actions.open(entry, day) }
         .contextMenu { EntryContextMenu(entry: entry, isDraft: isDraft, actions: actions) }
         .accessibilityElement(children: .combine)

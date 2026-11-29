@@ -251,6 +251,9 @@ struct ProfileHero: View {
             } label: {
                 Avatar(initials: model.card?.initials ?? String(model.displayName.prefix(1)), size: 112,
                        shape: .cookie12Sided, rotation: .degrees(turns * 60))
+                    // Con BCW+ il bordo e il marchio di BCW+ (il bordo gira con la forma, il marchio no).
+                    .modifier(PlusAvatarRing(shape: .cookie12Sided, size: 112, rotation: .degrees(turns * 60),
+                                             showsBadge: true))
             }
             .buttonStyle(.plain)
             .accessibilityHidden(true)

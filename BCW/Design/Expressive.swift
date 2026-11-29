@@ -93,6 +93,8 @@ struct AccountAvatarButton: View {
     var body: some View {
         Button(action: action) {
             Avatar(initials: model.card?.initials ?? String(model.displayName.prefix(1)), size: size, shape: .cookie9Sided)
+                // Sull'iPad, con BCW+, il bordo (senza il marchio, che sta in Tu).
+                .modifier(PlusAvatarRing(shape: .cookie9Sided, size: size, enabled: WindowClass.isPad))
                 .frame(width: 48, height: 48)
                 .contentShape(.circle)
         }
@@ -600,9 +602,11 @@ struct SegmentCell<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     var body: some View {
+        let insets = EdgeInsets(top: padding - 2, leading: padding, bottom: padding - 2, trailing: padding)
         content()
-            .padding(.horizontal, padding)
-            .padding(.vertical, padding - 2)
+            // Per `cellContextMenu`: l'anteprima del menu è tutta la cella.
+            .environment(\.segmentCellInsets, insets)
+            .padding(insets)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

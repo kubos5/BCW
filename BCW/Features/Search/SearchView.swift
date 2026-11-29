@@ -142,6 +142,7 @@ struct SearchView: View {
                 ForEach(agenda.prefix(15)) { event in
                     SegmentCell {
                         AgendaEventRow(event: event, showsDate: true)
+                            .equatable()
                     }
                 }
             }

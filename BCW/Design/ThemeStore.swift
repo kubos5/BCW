@@ -85,6 +85,60 @@ enum MotionStyle: String, CaseIterable, Identifiable {
     }
 }
 
+/// Spaziatura delle voci della barra di navigazione laterale (iPad con la finestra larga, senza Liquid
+/// Glass), come Impostazioni › Aspetto › Barra laterale della versione web (4.0.1). Di serie la più
+/// ampia, quella di sempre (sul web di serie è Normale): sull'iPad si tocca con le dita.
+enum RailDensity: String, CaseIterable, Identifiable {
+    case spacious, normal, compact
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .spacious: "Spaziosa"
+        case .normal: "Normale"
+        case .compact: "Compatta"
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .spacious: "Più adatta al tocco"
+        case .normal: "Più raccolta"
+        case .compact: "Tutto a colpo d'occhio"
+        }
+    }
+
+    /// Altezza delle voci della barra espansa (56, 44 e 36 punti, come sul web).
+    var itemHeight: CGFloat {
+        switch self {
+        case .spacious: 56
+        case .normal: 44
+        case .compact: 36
+        }
+    }
+
+    /// Spazio tra le voci della barra espansa.
+    var itemSpacing: CGFloat { self == .spacious ? 2 : 0 }
+
+    /// Spazio sopra e sotto il titolo di un gruppo della barra espansa.
+    var headerInsets: (top: CGFloat, bottom: CGFloat) {
+        switch self {
+        case .spacious: (16, 6)
+        case .normal: (12, 6)
+        case .compact: (8, 4)
+        }
+    }
+
+    /// Barra ridotta (solo icone): spazio sopra e sotto ogni voce e tra icona ed etichetta.
+    var collapsedInsets: (top: CGFloat, bottom: CGFloat, gap: CGFloat) {
+        switch self {
+        case .spacious: (4, 6, 4)
+        case .normal: (2, 4, 4)
+        case .compact: (1, 3, 2)
+        }
+    }
+}
+
 enum RoundedText: String, CaseIterable, Identifiable {
     case titles, all, none
     var id: String { rawValue }
@@ -247,6 +301,10 @@ final class ThemeStore {
     var liquidGlass: Bool {
         didSet { defaults.set(liquidGlass, forKey: "liquidGlass") }
     }
+    /// Spaziatura della barra di navigazione laterale dell'iPad (solo su questo dispositivo, come sul web).
+    var railDensity: RailDensity {
+        didSet { defaults.set(railDensity.rawValue, forKey: "railDensity") }
+    }
     /// L'app in bianco e nero, nell'introduzione finché non si sceglie un colore. Non si salva e
     /// tocca solo l'interfaccia: i widget (`values`) e le scelte salvate restano quelli veri.
     var isMonochrome: Bool {
@@ -304,6 +362,7 @@ final class ThemeStore {
         motion = MotionStyle(rawValue: defaults.string(forKey: "motion") ?? "") ?? .expressive
         roundedText = RoundedText(rawValue: defaults.string(forKey: "roundedText") ?? "") ?? .titles
         liquidGlass = defaults.object(forKey: "liquidGlass") as? Bool ?? false
+        railDensity = RailDensity(rawValue: defaults.string(forKey: "railDensity") ?? "") ?? .spacious
         isMonochrome = Onboarding.isFirstRun
         // Icona: un colore sconosciuto torna al tema. L'aspetto ("Sempre scuro", fino alla 3.2), la
         // forma e lo sfondo scuro (fino alla 3.1) non ci sono più: lo sfondo segue le icone di iOS.
@@ -375,10 +434,12 @@ final class ThemeStore {
         corners = .standard
         motion = .expressive
         roundedText = .titles
+        railDensity = .spacious
     }
 
     var isDefault: Bool {
         signature == Self.defaultSignature && corners == .standard && motion == .expressive && roundedText == .titles
+            && railDensity == .spacious
     }
 
     private func regenerate(configuringBars: Bool = true) {

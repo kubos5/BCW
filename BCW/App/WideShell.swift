@@ -150,21 +150,25 @@ struct NavigationRail: View {
     }
 
     var body: some View {
+        // Spaziatura scelta in Impostazioni › Aspetto › Barra laterale (come la versione web).
+        let density = ThemeStore.shared.railDensity
+        let spacing = expanded ? density.itemSpacing : 2
         ScrollView {
             VStack(alignment: .leading, spacing: 4) {
-                VStack(spacing: 2) {
+                VStack(spacing: spacing) {
                     ForEach(mainTabs, id: \.self) { tab in
                         item(tab, badge: 0)
                     }
                 }
                 ForEach(AppSection.Group.allCases) { group in
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: spacing) {
                         if expanded {
                             Text(group.title)
                                 .font(.m3(14, weight: 600))
                                 .foregroundStyle(Theme.onSurfaceVariant)
                                 .lineLimit(1)
-                                .padding(EdgeInsets(top: 16, leading: 16, bottom: 6, trailing: 16))
+                                .padding(EdgeInsets(top: density.headerInsets.top, leading: 16,
+                                                    bottom: density.headerInsets.bottom, trailing: 16))
                                 .accessibilityAddTraits(.isHeader)
                         } else {
                             Rectangle()
@@ -262,7 +266,7 @@ private struct RailItem: View {
         .foregroundStyle(selected ? Theme.onSecondaryContainer : Theme.onSurfaceVariant)
         .padding(.leading, 4)
         .padding(.trailing, 8)
-        .frame(height: 56)
+        .frame(height: ThemeStore.shared.railDensity.itemHeight)
         .background {
             ZStack {
                 Capsule(style: .continuous)
@@ -277,7 +281,8 @@ private struct RailItem: View {
     }
 
     private var collapsedLabel: some View {
-        VStack(spacing: 4) {
+        let insets = ThemeStore.shared.railDensity.collapsedInsets
+        return VStack(spacing: insets.gap) {
             ZStack {
                 Capsule(style: .continuous)
                     .fill(Theme.secondaryContainer)
@@ -301,8 +306,8 @@ private struct RailItem: View {
                 .minimumScaleFactor(0.8)
                 .padding(.horizontal, 2)
         }
-        .padding(.top, 4)
-        .padding(.bottom, 6)
+        .padding(.top, insets.top)
+        .padding(.bottom, insets.bottom)
         .frame(maxWidth: .infinity)
         .contentShape(.rect)
     }

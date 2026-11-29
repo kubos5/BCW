@@ -86,20 +86,26 @@ enum TimetableGenerator {
             }
         }
 
-        // Intervalli fissi, solo nei giorni in cui c'è lezione a quell'ora.
-        let lessonDays = Set(entries.map(\.weekday))
-        for weekday in lessonDays.sorted() {
-            let dayEntries = entries.filter { $0.weekday == weekday }
-            for rule in settings.breaks where rule.duration > 0 {
-                let end = min(24 * 60, rule.start + rule.duration)
-                guard dayEntries.contains(where: { $0.start < end && rule.start < $0.end }) else { continue }
-                entries.append(TimetableEntry(weekday: weekday, start: rule.start, end: end, kind: .breakTime,
-                                              title: "Intervallo"))
-            }
-        }
+        entries += breaks(settings.breaks, over: entries)
 
         return Result(entries: entries.sorted { ($0.weekday, $0.start, $0.title) < ($1.weekday, $1.start, $1.title) },
                       analyzedDays: byDay.count)
+    }
+
+    /// Gli intervalli fissi come eventi, solo nei giorni in cui c'è lezione a quell'ora (generazione e
+    /// importazione da Class Timetable).
+    static func breaks(_ rules: [GenerationSettings.BreakRule], over lessons: [TimetableEntry]) -> [TimetableEntry] {
+        var result: [TimetableEntry] = []
+        for weekday in Set(lessons.map(\.weekday)).sorted() {
+            let dayLessons = lessons.filter { $0.weekday == weekday && !$0.isBreak }
+            for rule in rules where rule.duration > 0 {
+                let end = min(24 * 60, rule.start + rule.duration)
+                guard dayLessons.contains(where: { $0.start < end && rule.start < $0.end }) else { continue }
+                result.append(TimetableEntry(weekday: weekday, start: rule.start, end: end, kind: .breakTime,
+                                             title: "Intervallo"))
+            }
+        }
+        return result
     }
 
     /// Intervallo di date da esaminare secondo le impostazioni.

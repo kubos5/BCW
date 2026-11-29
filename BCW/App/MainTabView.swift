@@ -516,7 +516,11 @@ private struct MaterialTab: ViewModifier {
         // vieta la barra degli strumenti insieme alla barra in basso, non insieme a quella laterale.
         let hidden = (chrome?.hidesBar ?? false) && !regular
         content
-            .environment(\.tabReselection, glass ? 0 : reselection)
+            // Sempre il numero dei tocchi, anche con Liquid Glass (dove lo ignora chi lo legge: ci pensa il
+            // sistema). Prima con Liquid Glass valeva 0: cambiando Liquid Glass il valore saltava (0 ↔ N),
+            // sembrava un nuovo tocco sulla scheda e Tu tornava alla pagina principale (segnalato
+            // dall'utente, 4.1: dopo aver ritoccato Tu, l'interruttore in Aspetto riportava indietro).
+            .environment(\.tabReselection, reselection)
             .toolbarVisibility(glass && !hidden ? .automatic : .hidden, for: .tabBar)
             // Le pagine (dentro le loro pile di navigazione) lasciano lo spazio della barra.
             .environment(\.bottomBarInset, glass || hidden || regular ? 0 : M3NavigationBar.height)

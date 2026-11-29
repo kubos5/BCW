@@ -110,7 +110,7 @@ struct TimetableView: View {
                     }
                 }
                 .pageChrome(isEditing ? "Modifica orario" : "Orario",
-                            subtitle: nil, style: .inline) {
+                            subtitle: nil, style: .inline, jump: barJump) {
                     barActions
                 }
                 .sheet(item: $editor) { request in
@@ -295,20 +295,24 @@ struct TimetableView: View {
 
     // MARK: Barra
 
+    /// Il pulsante del giorno predefinito ("Oggi", "Domani"…) c'è solo se il giorno scelto è un altro, come
+    /// "Domani" nella Dashboard. Senza Liquid Glass (e sull'iPad largo) sta accanto al giorno in grande,
+    /// come nella Dashboard; nella settimana dell'iPad, che non ha il giorno in grande, sta nella barra.
+    /// Con Liquid Glass ha un vetro suo (`PageJump`).
+    private var barJump: PageJump? {
+        let regular = windowClass == .regular
+        guard showsJump && ((ThemeStore.shared.liquidGlass && !regular) || isEditing || (regular && mode == .day)) else {
+            return nil
+        }
+        let target = defaultDay
+        return PageJump(title: jumpTitle(target), help: "Vai a \(jumpTitle(target).lowercased())", shortcut: "t") {
+            select(target)
+        }
+    }
+
     @ViewBuilder
     private var barActions: some View {
-        // Il pulsante del giorno predefinito ("Oggi", "Domani"…) c'è solo se il giorno scelto è un
-        // altro, come "Domani" nella Dashboard. Senza Liquid Glass (e sull'iPad largo) sta accanto
-        // al giorno in grande, come nella Dashboard; nella settimana dell'iPad, che non ha il giorno
-        // in grande, sta nella barra.
         let regular = windowClass == .regular
-        if showsJump && ((ThemeStore.shared.liquidGlass && !regular) || isEditing || (regular && mode == .day)) {
-            let target = defaultDay
-            BarTextButton(title: jumpTitle(target)) { select(target) }
-                .keyboardShortcut("t")
-                .help("Vai a \(jumpTitle(target).lowercased())")
-                .transition(.scale(scale: 0.6).combined(with: .opacity))
-        }
         if !isEditing {
             // Passa all'altra vista: l'icona è quella della vista in cui si va.
             // Sull'iPad largo la vista Giorno mostra la settimana intera.
@@ -978,9 +982,67 @@ enum TimetableSelfTest {
             failures.append("verifiche di prova non decodificate")
         }
 
+        classTimetableChecks(check: check, failures: &failures)
+
         print(failures.isEmpty ? "BCW-SELFTEST PASS" : "BCW-SELFTEST FAIL\n- " + failures.joined(separator: "\n- "))
         exit(failures.isEmpty ? 0 : 1)
     }
+
+    /// Orari di Class Timetable (4.1): il file d'esempio dell'utente (ZIP con `Events.xml`), una property
+    /// list senza ZIP, un file che non è un orario e l'importazione (con l'allineamento libero se serve).
+    private static func classTimetableChecks(check: (Bool, String) -> Void, failures: inout [String]) {
+        guard let sample = Data(base64Encoded: classTimetableSample),
+              let file = try? ClassTimetableFile.read(sample) else {
+            failures.append("file di Class Timetable d'esempio non letto")
+            return
+        }
+        check(file.events.count == 30 && file.weeks == 1, "Class Timetable: lezioni o settimane sbagliate")
+        check(file.colors.count == 13, "Class Timetable: colori mancanti")
+        check(file.color(for: "Informatica") == 0xEB5049, "Class Timetable: colore di Informatica sbagliato")
+        let monday = file.entries(week: 0, includingColors: true).filter { $0.weekday == 1 }
+        check(monday.map(\.title) == ["Scienze", "Fisica", "Fisica", "Epica", "Grammatica", "Matematica"]
+              && monday.map(\.start) == [480, 540, 600, 660, 720, 780] && monday.allSatisfy { $0.duration == 60 },
+              "Class Timetable: lunedì sbagliato")
+        let friday = file.entries(week: 0, includingColors: false).filter { $0.weekday == 5 }
+        check(friday.last?.title == "Religione" && friday.last?.start == 13 * 60 && friday.allSatisfy { $0.color == nil },
+              "Class Timetable: venerdì sbagliato o colori non ignorati")
+        check(file.entries(week: 0, includingColors: true).allSatisfy { if case .custom = $0.color { true } else { false } },
+              "Class Timetable: colori non importati")
+
+        // Le versioni vecchie salvano la property list senza ZIP, anche con orari non allineati.
+        let plain: [String: Any] = [
+            "Settings": ["NumberOfWeeks": 2, "ColorSettings": ["Storia": [1.0, 0.5, 0.0]]],
+            "WeekEvents": [["dayNum": 5, "weekNum": 1, "time": 8 * 3600 + 600, "endTime": 9 * 3600, "title": "Storia",
+                            "info": "Aula 12"]],
+        ]
+        if let data = try? PropertyListSerialization.data(fromPropertyList: plain, format: .xml, options: 0),
+           let old = try? ClassTimetableFile.read(data) {
+            let entries = old.entries(week: 1, includingColors: true)
+            check(old.weeks == 2 && entries.count == 1 && entries.first?.weekday == 6 && entries.first?.start == 8 * 60 + 10
+                  && entries.first?.note == "Aula 12" && entries.first?.color == .custom(0xFF8000),
+                  "Class Timetable: property list senza ZIP letta male")
+            let owner = "selftest-ct-\(UUID().uuidString)"
+            defer { TimetableStore.removeData(owner: owner) }
+            let store = TimetableStore()
+            store.load(owner: owner)
+            store.importEntries(file.entries(week: 0, includingColors: true), replacing: true)
+            check(store.timetable.entries.count == 30 && store.alignment == .automatic, "Class Timetable: importazione")
+            // Un evento sovrapposto non entra e non cambia l'allineamento; uno libero (sabato, alle 8:10) sì.
+            var overlapping = entries[0]
+            overlapping.weekday = 1
+            store.importEntries([overlapping], replacing: false)
+            check(store.timetable.entries.count == 30 && store.alignment == .automatic, "Class Timetable: sovrapposto aggiunto")
+            store.importEntries(entries, replacing: false)
+            check(store.timetable.entries.count == 31 && store.alignment == .free,
+                  "Class Timetable: evento non aggiunto o allineamento non libero")
+        } else {
+            failures.append("property list di Class Timetable non letta")
+        }
+        check((try? ClassTimetableFile.read(Data("non è un orario".utf8))) == nil, "Class Timetable: accettato un file qualsiasi")
+    }
+
+    /// `Timetable.timetable` esportato da Class Timetable (dall'utente, 4.1): 30 lezioni dal lunedì al venerdì.
+    private static let classTimetableSample = "UEsDBBQAAAgIAIcNfV2yE3K3zAMAAD4mAAAKAAAARXZlbnRzLnhtbOVa23LaMBB9Tr6C+j3IF/lCxyFDgXSYSROmkOn00QWFeGJsRlaS0q+vzM0SEcZqK5tJeQJ7rT1nz2p3beNf/ZxHjReE0zCJLzWjqWsNFE+SaRjPLrX78fWFp121z/0Pvbvu+Puw31hEYUoaw/tPN4NuQ7sAoLNYRAiA3rjXGN4MRuMGXQOA/q3W0B4JWXwE4PX1tRlkVs1JMs8MUzDEyQJhsryhi13QC5pTMtWom/XqHBx6dBpOSPv8zH9Cy3aHkGDyOEcxSX2QHaDHA4yDJdhajBAhFH1+enP5+mw3iRK8b5LbbJxggnbnNuuvvp75GAVRW2/qpgttveXpVss0bMdzTB+sTnFWlqO7HrQMyzVt2NKNlsjIza7OV2MX8kHuegWsvwgnQTEyx9VtzzMt22xBw3AdIS4Gd+bZExl5GWCGQBGu6zA9Cszk4+VCkVO4jlPuVoiMoQcpXacI2mcczOcBOQrP5WNiCNFxShm2ILhGEZZB/JDgMmBYcTJnwlgxebWOl8jI3INcKOMgnkUoPZL6EPIZdiCpeSuhjnv5wOfhG3BfAoLKxA5y6Q8dMb4Sant7obMK0SUkwWEhNLETnf8Ileb2IRW8sEYME5QWA8kKAFuVHCEy2+YLkxBZaw9ZYYy+oiic0cJ+JMH2/BpCx39t9AbdaBKi+NdRbAeFyCXla76wAvMFjCZsMTIcEvKMT7PAjv4s8V2+u0Bx4h/epgwOH3At/vZ5/gPhu4dvCD0xLT6MCZohnKHZft1ekVmieNoLlmkHo86EhC95HvgPQZSi1XgB2ElkHKRPXVqTZpQ+OjSMZEb9l4JpJXMtMlh55qeSabCk1JhAb2lYHKO1MaUzDudsNq8iZ9GY62wUs9NEZEjtBIYkYi1TgukYle+cze+d/SslJ4as8yLkApakrNdMeTvwVMfYLM/Y1mE5xtDxSjNez8TV8ZVJarFwAkNTGBgh311Dr44ylKAsZvLW0PTKSzyqnLGEyEqSuvptLKOxirTejfgnSRlaZknK4qJ+Ku1JgrKS9lQDZYn+pERl9vbwJFm/k5ItMXkdqMSlE0LImH2eUx1rozxrJRu6nuyWYK1E6+2jjOoYSxRuJQMJ84ikOtIyMqso3TXMJBJ1W0lmV303JcFXydhZfZ+S2MlKFK6nYkvcUCmZR2q4a5aoXkoocy91qqMtofR/WLTf0RCmS7BWkd813EtKbGklUxjzwqU60jIbWkXDqn7YlslsFUNJ9U//JBgrKdqb/49UR1hiJyuRuKbmLKGzkgL2TzvV7k3r9ogPVv/Tap//BlBLAQIVAxQAAAgIAIcNfV2yE3K3zAMAAD4mAAAKAAAAAAAAAAAAAACkgQAAAABFdmVudHMueG1sUEsFBgAAAAABAAEAOAAAAPQDAAAAAA=="
 }
 #endif
 

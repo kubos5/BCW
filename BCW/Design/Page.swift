@@ -80,19 +80,31 @@ enum PageTitleStyle {
     case inline
 }
 
+/// Pulsante del giorno predefinito ("Domani" nella Dashboard, "Oggi", "Lunedì"… nell'Orario) nella barra.
+/// Con Liquid Glass ha un vetro tutto suo, staccato dagli altri pulsanti della barra (richiesta
+/// dell'utente, 4.1: prima stava nello stesso gruppo di vetro); senza, è un pulsante tonale accanto agli
+/// altri.
+struct PageJump {
+    let title: String
+    let help: String
+    var shortcut: KeyEquivalent?
+    let action: () -> Void
+}
+
 extension View {
     /// Titolo e pulsanti della pagina. Con Liquid Glass sono la barra di navigazione di
     /// sistema; altrimenti la barra superiore di Material 3 (piccola, 64 punti, con il titolo
     /// grande nel contenuto e lo sfondo che cambia scorrendo).
     func pageChrome<Actions: View>(_ title: String, subtitle: String? = nil, style: PageTitleStyle = .large,
-                                   showsBack: Bool? = nil,
+                                   showsBack: Bool? = nil, jump: PageJump? = nil,
                                    @ViewBuilder actions: @escaping () -> Actions) -> some View {
-        modifier(PageChrome(title: title, subtitle: subtitle, style: style, showsBack: showsBack, actions: actions))
+        modifier(PageChrome(title: title, subtitle: subtitle, style: style, showsBack: showsBack, jump: jump, actions: actions))
     }
 
     func pageChrome(_ title: String, subtitle: String? = nil, style: PageTitleStyle = .large,
                     showsBack: Bool? = nil) -> some View {
-        modifier(PageChrome(title: title, subtitle: subtitle, style: style, showsBack: showsBack, actions: { EmptyView() }))
+        modifier(PageChrome(title: title, subtitle: subtitle, style: style, showsBack: showsBack, jump: nil,
+                            actions: { EmptyView() }))
     }
 }
 
@@ -101,6 +113,7 @@ private struct PageChrome<Actions: View>: ViewModifier {
     let subtitle: String?
     let style: PageTitleStyle
     let showsBack: Bool?
+    let jump: PageJump?
     @ViewBuilder let actions: () -> Actions
 
     @State private var scroll = PageScrollState()
@@ -125,9 +138,7 @@ private struct PageChrome<Actions: View>: ViewModifier {
                     .navigationTitle(title)
                     .toolbarTitleDisplayMode(.inline)
                     .toolbar(removing: .title)
-                    .toolbar {
-                        ToolbarItemGroup(placement: .topBarTrailing) { actions() }
-                    }
+                    .toolbar { glassItems }
                     .safeAreaInset(edge: .top, spacing: 0) {
                         GlassPageTitle(title: title, subtitle: subtitle)
                     }
@@ -135,9 +146,7 @@ private struct PageChrome<Actions: View>: ViewModifier {
                 content
                     .navigationTitle(title)
                     .toolbarTitleDisplayMode(pushed ? .inline : .inlineLarge)
-                    .toolbar {
-                        ToolbarItemGroup(placement: .topBarTrailing) { actions() }
-                    }
+                    .toolbar { glassItems }
             }
         } else {
             let back = showsBack ?? !isRootPage
@@ -155,9 +164,44 @@ private struct PageChrome<Actions: View>: ViewModifier {
                               titleShown: style == .inline || !back || scroll.titleShown,
                               scrolled: scroll.scrolled,
                               large: !back,
-                              back: back ? { dismiss() } : nil,
-                              actions: actions)
+                              back: back ? { dismiss() } : nil) {
+                        if let jump {
+                            BarTextButton(title: jump.title, action: jump.action)
+                                .modifier(JumpShortcut(key: jump.shortcut))
+                                .help(jump.help)
+                                .transition(.scale(scale: 0.6).combined(with: .opacity))
+                        }
+                        actions()
+                    }
                 }
+        }
+    }
+
+    /// Pulsanti della barra di sistema: il giorno predefinito in un vetro suo, staccato dagli altri con
+    /// uno spazio fisso (iOS anima da sé la comparsa del vetro), poi gli altri pulsanti in un gruppo.
+    @ToolbarContentBuilder
+    private var glassItems: some ToolbarContent {
+        if let jump {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(action: jump.action) { Text(jump.title) }
+                    .modifier(JumpShortcut(key: jump.shortcut))
+                    .help(jump.help)
+            }
+            ToolbarSpacer(.fixed, placement: .topBarTrailing)
+        }
+        ToolbarItemGroup(placement: .topBarTrailing) { actions() }
+    }
+}
+
+/// Scorciatoia da tastiera del pulsante del giorno predefinito (⌘T nell'Orario).
+private struct JumpShortcut: ViewModifier {
+    let key: KeyEquivalent?
+
+    func body(content: Content) -> some View {
+        if let key {
+            content.keyboardShortcut(key)
+        } else {
+            content
         }
     }
 }
@@ -333,7 +377,7 @@ struct SheetAction {
     var icon: String?
     var role: Role = .plain
     var disabled = false
-    let action: () -> Void
+    var action: () -> Void
 
     static func close(_ action: @escaping () -> Void) -> SheetAction {
         SheetAction(title: "Chiudi", icon: "x", role: .close, action: action)
@@ -416,8 +460,19 @@ private struct SheetChrome: ViewModifier {
     let title: String
     let leading: SheetAction?
     let trailing: [SheetAction]
+    /// Nuovo a ogni aggiornamento della pagina. SwiftUI considerava uguali due barre con le stesse
+    /// scritte e teneva le azioni di prima, con i valori di allora: "Sposta gli orari" spostava dei
+    /// minuti scelti prima (+5 invece di +15) e l'importazione da Class Timetable perdeva gli intervalli
+    /// appena aggiunti (visto sul simulatore, 4.1). Così il corpo si rifà sempre e aggiorna `actions`.
+    private let revision = UUID()
+    /// Le azioni di quest'ultimo aggiornamento: i pulsanti le chiamano da qui, quindi valgono anche se la
+    /// barra (o un pulsante della barra di sistema) è rimasta quella di prima.
+    @State private var actions = SheetActionBox()
 
     func body(content: Content) -> some View {
+        let _ = actions.update(leading: self.leading, trailing: self.trailing)
+        let leading = self.leading.map { actions.bound($0, slot: -1) }
+        let trailing = self.trailing.enumerated().map { actions.bound($1, slot: $0) }
         if ThemeStore.shared.liquidGlass {
             content
                 .navigationTitle(title)
@@ -466,6 +521,24 @@ private struct SheetChrome: ViewModifier {
             }
             .disabled(action.disabled)
         }
+    }
+}
+
+/// Le azioni più recenti dei pulsanti di un foglio (`SheetChrome`), per posizione: -1 quella a sinistra.
+private final class SheetActionBox {
+    private var latest: [Int: () -> Void] = [:]
+
+    func update(leading: SheetAction?, trailing: [SheetAction]) {
+        latest = [:]
+        if let leading { latest[-1] = leading.action }
+        for (index, action) in trailing.enumerated() { latest[index] = action.action }
+    }
+
+    /// La stessa azione, che però al tocco esegue quella dell'ultimo aggiornamento.
+    func bound(_ action: SheetAction, slot: Int) -> SheetAction {
+        var copy = action
+        copy.action = { [weak self] in (self?.latest[slot] ?? action.action)() }
+        return copy
     }
 }
 
@@ -660,6 +733,8 @@ private struct ScrollToTopOnReselect: ViewModifier {
         content
             .scrollPosition($position)
             .onChange(of: reselection) {
+                // Con Liquid Glass in cima ci porta il sistema.
+                guard !ThemeStore.shared.liquidGlass else { return }
                 withAnimation(Motion.spatialSlow) { position.scrollTo(edge: .top) }
             }
     }
@@ -684,7 +759,11 @@ private struct StackReselection: ViewModifier {
     func body(content: Content) -> some View {
         content
             .background { StackAnchorView(anchor: anchor).allowsHitTesting(false).accessibilityHidden(true) }
-            .onChange(of: reselection) { anchor.reselect() }
+            .onChange(of: reselection) {
+                // Con Liquid Glass ci pensa il sistema (prima alla pagina principale, poi in cima).
+                guard !ThemeStore.shared.liquidGlass else { return }
+                anchor.reselect()
+            }
     }
 }
 

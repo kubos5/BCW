@@ -358,8 +358,11 @@ private struct TimelineSegment: View {
                         .foregroundStyle(Theme.onPrimary)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 2)
-                        .background(Theme.primary, in: .capsule)
-                        .shadow(color: Theme.shadow.opacity(0.2), radius: 4, y: 2)
+                        .background {
+                            Capsule()
+                                .fill(Theme.primary)
+                                .shadow(color: Theme.shadow.opacity(0.2), radius: 4, y: 2)
+                        }
                         .fixedSize()
                         .offset(x: 4, y: -24)
                 }

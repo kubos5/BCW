@@ -21,6 +21,8 @@ struct LoginView: View {
     @State private var bcwConfirm = ""
     @State private var isLoading = false
     @State private var errorMessage: String?
+    /// La domanda del sito di supporto per l'errore mostrato ("Hai bisogno di aiuto?").
+    @State private var errorHelp: SupportTopic?
     @State private var choices: [LoginChoice] = []
     @State private var editingServer = false
     @State private var confirmingCloudSignOut = false
@@ -114,6 +116,13 @@ struct LoginView: View {
             // Dopo una sessione BCW scaduta si riparte dall'accesso con l'account BCW.
             if showsModePicker, model.cloudNotice != nil { mode = .bcw }
             if bcwUsername.isEmpty { bcwUsername = model.lastCloudUsername ?? "" }
+            #if DEBUG
+            // Per le prove: `-BCWLoginError credenziali` mostra quell'errore con "Hai bisogno di aiuto?".
+            if let injected = OnboardingDebug.loginError() {
+                errorMessage = injected.message
+                errorHelp = injected.help
+            }
+            #endif
         }
         .onChange(of: mode) { _, mode in
             errorMessage = nil
@@ -502,18 +511,8 @@ struct LoginView: View {
     @ViewBuilder
     private var errorBox: some View {
         if let errorMessage {
-            HStack(spacing: 10) {
-                Icon("alertTriangleFill", size: 20)
-                Text(errorMessage)
-                    .font(.m3(14))
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .foregroundStyle(Theme.onPoorContainer)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.poorContainer, in: .rect(cornerRadius: Theme.radii.l, style: .continuous))
-            .transition(.move(edge: .top).combined(with: .opacity))
+            // Con "Hai bisogno di aiuto?": la domanda giusta del sito di supporto, dentro l'app.
+            LoginErrorBox(message: errorMessage, help: errorHelp)
         }
     }
 
@@ -611,16 +610,12 @@ struct LoginView: View {
     private func footer(for mode: Mode) -> some View {
         VStack(spacing: 8) {
             Text("BCW non è affiliata a Gruppo Spaggiari Parma.")
-            // Uno accanto all'altro, uno sotto l'altro se non ci stanno.
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 20) {
-                    introLine
-                    if mode == .bcw { serverLine }
-                }
-                VStack(spacing: 8) {
-                    introLine
-                    if mode == .bcw { serverLine }
-                }
+            // Uno accanto all'altro, uno sotto l'altro se non ci stanno. Con `ViewThatFits` i due moduli
+            // usavano rami diversi e "Rivedi l'introduzione", che cambiava vista, saltava passando da
+            // Account BCW a Classeviva (segnalato dall'utente, 4.1): qui resta la stessa vista, ferma.
+            FooterLinksLayout {
+                introLine
+                if mode == .bcw { serverLine }
             }
         }
         .font(.m3(12))
@@ -652,8 +647,10 @@ struct LoginView: View {
                 errorMessage = error.code == .notConnectedToInternet
                     ? "Nessuna connessione a Internet."
                     : "Impossibile contattare Classeviva."
+                errorHelp = .classevivaErrors
             } catch {
                 errorMessage = error.localizedDescription
+                errorHelp = SupportTopic.forClassevivaLogin(error)
             }
         }
     }
@@ -664,10 +661,12 @@ struct LoginView: View {
         if registering {
             guard bcwPassword.count >= 8 else {
                 errorMessage = "La password deve avere almeno 8 caratteri."
+                errorHelp = .bcwLocked
                 return
             }
             guard bcwPassword == bcwConfirm else {
                 errorMessage = "Le due password non coincidono."
+                errorHelp = .bcwLocked
                 return
             }
         }
@@ -683,6 +682,7 @@ struct LoginView: View {
                 if cloudOnly { dismiss() }
             } catch {
                 errorMessage = error.localizedDescription
+                errorHelp = SupportTopic.forCloud(error)
             }
         }
     }
@@ -892,5 +892,48 @@ struct ProfileChoiceSheet: View {
             .sheetChrome("Scegli il profilo", leading: .cancel { dismiss() })
         }
         .m3Sheet()
+    }
+}
+
+/// I collegamenti sotto l'accesso: affiancati e centrati se ci stanno, altrimenti uno sotto l'altro,
+/// centrati. A differenza di `ViewThatFits` le viste sono sempre le stesse, quindi aggiungendo o
+/// togliendo un collegamento gli altri restano dove sono (o scorrono con l'animazione).
+private struct FooterLinksLayout: Layout {
+    var spacing: CGFloat = 20
+    var lineSpacing: CGFloat = 8
+
+    private func arrange(_ subviews: Subviews, width: CGFloat?) -> (frames: [CGRect], size: CGSize) {
+        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        let rowWidth = sizes.map(\.width).reduce(0, +) + spacing * CGFloat(max(0, sizes.count - 1))
+        var frames: [CGRect] = []
+        if rowWidth <= (width ?? .infinity) + 0.5 {
+            let height = sizes.map(\.height).max() ?? 0
+            var x: CGFloat = 0
+            for size in sizes {
+                frames.append(CGRect(origin: CGPoint(x: x, y: (height - size.height) / 2), size: size))
+                x += size.width + spacing
+            }
+            return (frames, CGSize(width: rowWidth, height: height))
+        }
+        let columnWidth = sizes.map(\.width).max() ?? 0
+        var y: CGFloat = 0
+        for size in sizes {
+            frames.append(CGRect(origin: CGPoint(x: (columnWidth - size.width) / 2, y: y), size: size))
+            y += size.height + lineSpacing
+        }
+        return (frames, CGSize(width: columnWidth, height: max(0, y - lineSpacing)))
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        arrange(subviews, width: proposal.width).size
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let layout = arrange(subviews, width: proposal.width ?? bounds.width)
+        // Centrati nello spazio ricevuto.
+        let origin = CGPoint(x: bounds.midX - layout.size.width / 2, y: bounds.minY)
+        for (view, frame) in zip(subviews, layout.frames) {
+            view.place(at: CGPoint(x: origin.x + frame.minX, y: origin.y + frame.minY), proposal: ProposedViewSize(frame.size))
+        }
     }
 }
