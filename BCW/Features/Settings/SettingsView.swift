@@ -122,13 +122,7 @@ struct SettingsView: View {
                             link(.notifications)
                         }
                         ListGroup {
-                            NavigationLink {
-                                AccountView()
-                            } label: {
-                                NavigationRow(SettingsPane.accounts.title, icon: SettingsPane.accounts.icon,
-                                              tint: SettingsPane.accounts.tint)
-                            }
-                            .buttonStyle(.listRow)
+                            link(.accounts)
                         }
                     }
                     .pagePadding()
@@ -147,7 +141,7 @@ struct SettingsView: View {
             }
             .dismissesWhenSplit()
         }
-        // Sull'iPhone la pagina non si affianca mai, quindi questo non scatta.
+        // Anche ruotando l'iPhone dall'orizzontale al verticale.
         .onChange(of: isSplit) { _, split in
             // Di nuovo affiancata il pannello aperto nella pila si chiude da sé (`dismissesWhenSplit`)
             // e `pane` è ancora quello: ricompare accanto all'elenco.
@@ -166,9 +160,13 @@ struct SettingsView: View {
         }
     }
 
+    /// Voce dell'elenco in colonna: apre il pannello nella pila e lo sceglie, così ruotando l'iPhone (o
+    /// allargando la finestra) passa accanto all'elenco quello aperto per ultimo, non una scelta vecchia.
     private func link(_ pane: SettingsPane) -> some View {
-        NavigationLink {
-            SettingsPaneView(pane: pane)
+        Button {
+            self.pane = pane
+            paneChosen = true
+            collapsedPane = pane
         } label: {
             NavigationRow(pane.title, icon: pane.icon, tint: pane.tint)
         }
@@ -281,6 +279,16 @@ struct AboutSettingsSection: View {
                   : "BCW (Better ClasseViVa) è un'app non ufficiale, non affiliata a Gruppo Spaggiari Parma S.p.A. Le credenziali restano nel Portachiavi e vanno solo ai server di Classeviva.") {
             ValueRow("Versione", value: AppVersion.installed, monospaced: true)
             ValueRow("Build", value: BuildVariant.current.title, monospaced: true)
+            // Senza un App Group in comune con i widget (IPA installati con alcune app, build con un altro
+            // team) i widget non ricevono i dati: lo dicono loro e lo dice anche questa voce (4.1).
+            if !WidgetExporter.isSharedStorageAvailable {
+                ListRow("Widget non disponibili",
+                        subtitle: "Questa installazione di BCW non ha un App Group in comune con i widget.") {
+                    FormIcon("widgets")
+                } trailing: {
+                    EmptyView()
+                }
+            }
             // Le note della release su GitHub (richiesta dell'utente, 4.0), nello stesso foglio che si apre
             // dopo un aggiornamento.
             Button(action: showReleaseNotes) {
@@ -889,6 +897,10 @@ struct AccountsSection: View {
 
     private var footer: String {
         let tap = "Tocca un account per passare ad esso."
+        // Nella demo si esce toccando un account (il popup non ha più "Esci dalla demo").
+        if model.isDemo, !model.accounts.isEmpty {
+            return "Stai usando la demo: tocca un account per uscire e tornare ai tuoi dati."
+        }
         if model.isCloud {
             let base = "Gli account Classeviva abbinati all'account BCW \(model.cloud?.user.username ?? ""): li ritrovi accedendo con l'account BCW su qualsiasi dispositivo."
             return model.accounts.count > 1 ? "\(base) \(tap)" : base

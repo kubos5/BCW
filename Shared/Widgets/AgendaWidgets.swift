@@ -324,7 +324,10 @@ private struct AgendaDayList: View {
 
 // MARK: - Widget "Prossima verifica"
 
-/// La prossima verifica con il conto alla rovescia dei giorni (nel contenitore terziario).
+/// La prossima verifica (nel contenitore terziario): in alto il conto alla rovescia in un chip ("Oggi",
+/// "Domani", "Tra 5 giorni") e il giorno del mese in un biscotto di M3 Expressive, sotto materia,
+/// descrizione e giorno della settimana con l'ora. Nel biscotto stanno solo numero e mese abbreviato:
+/// con "Domani" o "Dopodomani" la parola non entrava (4.1).
 struct NextTestWidgetView: View {
     let snapshot: WidgetSnapshot
     let now: Date
@@ -353,14 +356,11 @@ struct NextTestWidgetView: View {
 
     private var ink: Color { palette.onContainer("tertiary") }
 
-    /// "Oggi", "Domani" o il numero di giorni.
-    private func countdown(_ test: WidgetSnapshot.AgendaItem) -> (value: String, unit: String?) {
+    /// Il conto alla rovescia del chip: "Oggi", "Domani", "Tra 5 giorni" e, se non entra, "5 giorni".
+    private func countdown(_ test: WidgetSnapshot.AgendaItem) -> (full: String, short: String) {
         let days = WidgetDates.offset(of: test.begin, from: now)
-        switch days {
-        case 0: return ("Oggi", nil)
-        case 1: return ("Domani", nil)
-        default: return ("\(days)", "giorni")
-        }
+        let full = relative(test).capitalizedFirstLetter
+        return (full, days > 1 ? "\(days) giorni" : full)
     }
 
     private func relative(_ test: WidgetSnapshot.AgendaItem) -> String {
@@ -378,30 +378,15 @@ struct NextTestWidgetView: View {
             WidgetEmptyState(icon: "test", title: "Apri BCW per accedere", palette: palette, compact: true,
                              onContainer: "tertiary")
         } else if let test {
-            let count = countdown(test)
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .top, spacing: 6) {
-                    WidgetEyebrow(text: "Verifica", color: ink.opacity(0.8), palette: palette, size: 10.5)
-                        .padding(.top, 2)
-                    Spacer(minLength: 0)
-                    // Il conto alla rovescia in un biscotto di M3 Expressive.
-                    ZStack {
-                        MaterialShape(.cookie9Sided)
-                            .fill(palette.isFullColor ? palette.role("tertiary") : .white.opacity(0.2))
-                        VStack(spacing: -2) {
-                            Text(count.value)
-                                .font(palette.numeral(count.unit == nil ? 11 : 20, weight: 750, rounded: true))
-                                .minimumScaleFactor(0.6)
-                            if let unit = count.unit {
-                                Text(unit)
-                                    .font(palette.font(8.5, weight: 650))
-                            }
-                        }
-                        .foregroundStyle(palette.isFullColor ? palette.role("on-tertiary") : .white)
-                        .padding(5)
+                    VStack(alignment: .leading, spacing: 6) {
+                        WidgetEyebrow(text: "Verifica", color: ink.opacity(0.8), palette: palette, size: 10.5)
+                            .padding(.top, 2)
+                        countdownChip(test)
                     }
-                    .frame(width: 46, height: 46)
-                    .widgetAccentable()
+                    Spacer(minLength: 0)
+                    dateCookie(test)
                 }
                 Text(test.title)
                     .font(palette.font(18, weight: 600, rounded: true))
@@ -415,10 +400,11 @@ struct NextTestWidgetView: View {
                     .lineLimit(2)
                     .padding(.top, 1)
                 Spacer(minLength: 4)
-                Text(dateLine(test))
+                Text(weekdayLine(test))
                     .font(palette.font(11, weight: 650))
                     .foregroundStyle(ink.opacity(0.8))
                     .lineLimit(1)
+                    .minimumScaleFactor(0.85)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         } else {
@@ -442,6 +428,49 @@ struct NextTestWidgetView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
+    }
+
+    /// Il conto alla rovescia in un chip tonale (un velo del colore del testo sul contenitore): si
+    /// allarga con il testo, quindi anche "Domani" entra per intero.
+    private func countdownChip(_ test: WidgetSnapshot.AgendaItem) -> some View {
+        let count = countdown(test)
+        let container = palette.isFullColor ? ink.opacity(0.12) : Color.white.opacity(0.2)
+        let foreground = palette.isFullColor ? ink : Color.white
+        return ViewThatFits(in: .horizontal) {
+            WidgetChip(text: count.full, container: container, foreground: foreground, palette: palette)
+                .fixedSize()
+            WidgetChip(text: count.short, container: container, foreground: foreground, palette: palette)
+                .fixedSize()
+            WidgetChip(text: count.short, container: container, foreground: foreground, palette: palette)
+        }
+    }
+
+    /// Il giorno del mese ("26") e il mese abbreviato ("ott") in un biscotto pieno nel terziario.
+    private func dateCookie(_ test: WidgetSnapshot.AgendaItem) -> some View {
+        ZStack {
+            MaterialShape(.cookie9Sided)
+                .fill(palette.isFullColor ? palette.role("tertiary") : .white.opacity(0.2))
+            VStack(spacing: -3) {
+                Text("\(BCWShared.calendar.component(.day, from: test.begin))")
+                    .font(palette.numeral(19, weight: 750, rounded: true))
+                Text(WidgetDates.monthShort(test.begin))
+                    .font(palette.font(9, weight: 700))
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .foregroundStyle(palette.isFullColor ? palette.role("on-tertiary") : .white)
+            .padding(7)
+        }
+        .frame(width: 46, height: 46)
+        .widgetAccentable()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(WidgetDates.long(test.begin))
+    }
+
+    /// "Lunedì · 9:00" (il giorno del mese è nel biscotto).
+    private func weekdayLine(_ test: WidgetSnapshot.AgendaItem) -> String {
+        let day = WidgetDates.weekday(test.begin)
+        return test.isFullDay ? day : "\(day) · \(WidgetDates.time(test.begin))"
     }
 
     private func dateLine(_ test: WidgetSnapshot.AgendaItem) -> String {

@@ -146,7 +146,8 @@ struct AverageRing: View {
 
 // L'arco dell'anello (`RingShape`) è in `Shared/RingShape.swift`: lo usano anche i widget.
 
-/// Barra di avanzamento lineare e ondulata, con lo spazio e il punto finale di M3.
+/// Barra di avanzamento lineare e ondulata (dritta finché la parte piena è corta), con lo spazio
+/// e il punto finale di M3.
 struct WavyProgress: View {
     let value: Double
     let total: Double
@@ -180,7 +181,8 @@ struct WavyProgress: View {
 }
 
 /// Onda di `WavyProgress` (spessore 4, estremi arrotondati), che scorre di una lunghezza d'onda
-/// ogni 1,6 secondi. La disegna un `CAShapeLayer` e la anima Core Animation, fuori dal thread
+/// ogni 1,6 secondi. Finché è corta è una striscia dritta e ferma; l'onda cresce tra 1 e 1,5
+/// lunghezze d'onda di larghezza (`WaveRamp`, richiesta dell'utente, 4.1). La disegna un `CAShapeLayer` e la anima Core Animation, fuori dal thread
 /// principale: con una `TimelineView(.animation)` SwiftUI aggiornava la vista a ogni fotogramma
 /// finché l'onda era visibile (compiti della Dashboard, lezione in corso dell'Orario).
 private struct MovingWave: UIViewRepresentable {
@@ -208,6 +210,8 @@ final class MovingWaveView: UIView {
     private var shape: CAShapeLayer { layer as! CAShapeLayer }
     private var paused = false
     private var builtSize: CGSize?
+    /// Se l'ultima costruzione ha messo l'animazione (una striscia dritta non ne ha).
+    private var builtAnimated = false
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -232,13 +236,13 @@ final class MovingWaveView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        if builtSize != bounds.size || (!paused && shape.animation(forKey: "wave") == nil) { rebuild() }
+        if builtSize != bounds.size || (builtAnimated && shape.animation(forKey: "wave") == nil) { rebuild() }
     }
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
         // Animazioni tolte da UIKit (es. fuori dalla finestra): si rimettono.
-        if window != nil, !paused, shape.animation(forKey: "wave") == nil { setNeedsLayout() }
+        if window != nil, builtAnimated, shape.animation(forKey: "wave") == nil { setNeedsLayout() }
     }
 
     /// La fase segue l'orologio, come la `TimelineView` di prima: più onde restano allineate.
@@ -246,11 +250,15 @@ final class MovingWaveView: UIView {
         let rect = bounds
         builtSize = rect.size
         shape.removeAnimation(forKey: "wave")
+        let amplitude = Self.amplitude * WaveRamp.scale(length: Double(rect.width), wavelength: Double(Self.wavelength))
         let now = Date().timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: Self.period)
-        shape.path = Self.path(in: rect, phase: now / Self.period)
-        guard !paused, rect.width > 4 else { return }
+        shape.path = Self.path(in: rect, phase: now / Self.period, amplitude: amplitude)
+        builtAnimated = !paused && rect.width > 4 && amplitude > 0
+        guard builtAnimated else { return }
         let animation = CAKeyframeAnimation(keyPath: "path")
-        animation.values = (0...Self.steps).map { Self.path(in: rect, phase: Double($0) / Double(Self.steps)) }
+        animation.values = (0...Self.steps).map {
+            Self.path(in: rect, phase: Double($0) / Double(Self.steps), amplitude: amplitude)
+        }
         animation.calculationMode = .linear
         animation.duration = Self.period
         animation.repeatCount = .infinity
@@ -259,7 +267,7 @@ final class MovingWaveView: UIView {
         shape.add(animation, forKey: "wave")
     }
 
-    private static func path(in rect: CGRect, phase: Double) -> CGPath {
+    private static func path(in rect: CGRect, phase: Double, amplitude: CGFloat) -> CGPath {
         WaveShape(phase: phase, amplitude: amplitude, wavelength: wavelength).path(in: rect).cgPath
     }
 }
@@ -479,24 +487,29 @@ extension PlusStore {
 }
 
 /// Con BCW+ acquistato: un bordo nel colore primario attorno all'avatar, che ne segue la forma
-/// (`MaterialShapeOutline`), e se richiesto il marchio di BCW+ (il "+" in un biscotto) in alto a destra,
-/// con il centro sul bordo (richiesta dell'utente, 4.1: in Tu il marchio, sull'iPad in alto a destra solo
-/// il bordo). Senza BCW+ l'avatar non cambia.
+/// (`MaterialShapeOutline`). Con `emblem` attorno al bordo c'è anche l'emblema di BCW+ (`PlusEmblem`: un
+/// cerchio in due archi con le scritte "BCW+" e "SBLOCCATO"). In Tu l'aspetto si sceglie in Impostazioni ›
+/// Generale › BCW+ (`Preferences.plusAvatarStyle`); sull'iPad in alto a destra c'è sempre solo il bordo.
+/// Senza BCW+ l'avatar non cambia.
 struct PlusAvatarRing: ViewModifier {
     let shape: MaterialShapeName
     let size: CGFloat
     var rotation: Angle = .zero
-    var showsBadge = false
+    var style: PlusAvatarStyle = .outline
     var enabled = true
 
+    /// Spessore del bordo e spazio dall'avatar (usati anche dall'emblema).
+    static func line(for size: CGFloat) -> CGFloat { max(2, (size * 0.022).rounded()) }
+    static func gap(for size: CGFloat) -> CGFloat { max(2.5, (size * 0.04).rounded()) }
+
     func body(content: Content) -> some View {
-        if enabled && PlusStore.shared.isSupporter {
-            let line = max(2, (size * 0.022).rounded())
-            let gap = max(2.5, (size * 0.04).rounded())
+        if enabled && style != .plain && PlusStore.shared.isSupporter {
+            let line = Self.line(for: size)
+            let gap = Self.gap(for: size)
             let outer = size + 2 * (gap + line)
             // Il tracciato sta a metà del tratto: a `gap` dall'avatar comincia il bordo.
             let outline = MaterialShapeOutline(shape, distance: gap + line / 2)
-            content
+            let ring = content
                 .frame(width: outer, height: outer)
                 .overlay {
                     outline
@@ -504,37 +517,133 @@ struct PlusAvatarRing: ViewModifier {
                         .padding(line / 2)
                         .rotationEffect(rotation)
                 }
-                .overlay {
-                    if showsBadge {
-                        // Il centro del marchio sul bordo, a 45 gradi in alto a destra.
-                        let ring = CGRect(x: line / 2, y: line / 2, width: outer - line, height: outer - line)
-                        PlusBadge(size: (size * 0.3).rounded())
-                            .position(outline.point(towards: .degrees(-45), in: ring, rotation: rotation))
-                    }
-                }
-                .transition(.opacity)
+            if style == .emblem {
+                ring
+                    .modifier(PlusEmblemDecoration(size: size))
+                    .transition(.opacity)
+            } else {
+                ring.transition(.opacity)
+            }
         } else {
             content
         }
     }
 }
 
-/// Il marchio di BCW+ senza la scritta: il "+" in un biscotto pieno, staccato dallo sfondo da un alone.
-struct PlusBadge: View {
+/// L'emblema (`PlusEmblem`) attorno a una vista con il bordo di BCW+, fermo e senza tocchi. In Tu sta fuori
+/// dal pulsante dell'avatar: così premendo sbiadiscono e girano solo l'avatar e il bordo (richiesta
+/// dell'utente, 4.1).
+struct PlusEmblemDecoration: ViewModifier {
     let size: CGFloat
+    var enabled = true
+
+    func body(content: Content) -> some View {
+        if enabled && PlusStore.shared.isSupporter {
+            let emblem = PlusEmblem(avatarSize: size, line: PlusAvatarRing.line(for: size))
+            content
+                .frame(width: emblem.diameter, height: emblem.diameter)
+                .background { emblem.allowsHitTesting(false) }
+        } else {
+            content
+        }
+    }
+}
+
+/// L'emblema di BCW+ attorno all'avatar in Tu (disegno dell'utente, 4.1): un cerchio nel colore primario
+/// interrotto in alto da "BCW+" e in basso da "SBLOCCATO", scritte che seguono la curva (in alto dritte
+/// verso l'esterno, in basso leggibili da sinistra a destra). Le estremità dei due archi sono arrotondate e
+/// stanno a `padding` dalle scritte. Le misure sono in proporzione all'avatar (112 punti in Tu).
+struct PlusEmblem: View {
+    let avatarSize: CGFloat
+    /// Spessore del tratto, lo stesso del bordo ondulato.
+    let line: CGFloat
+
+    /// Raggio del cerchio (al centro del tratto) e delle scritte (al centro delle maiuscole).
+    private var radius: CGFloat { (avatarSize * 0.685).rounded() }
+    private var fontSize: CGFloat { (avatarSize * 0.165).rounded() }
+    /// "BCW+" un po' più grande di "SBLOCCATO", come nel disegno (richiesta dell'utente): la base delle maiuscole
+    /// resta dov'era, il testo cresce verso l'esterno.
+    private var topFontSize: CGFloat { (avatarSize * 0.195).rounded() }
+    private func ctFont(_ size: CGFloat) -> CTFont { Typography.ctFont(size: size, weight: 850, rond: 100) }
+    private var capHeight: CGFloat { CTFontGetCapHeight(ctFont(fontSize)) }
+    private var topCapHeight: CGFloat { CTFontGetCapHeight(ctFont(topFontSize)) }
+    /// Raggio del centro delle maiuscole di "BCW+": la base sta a `radius - capHeight / 2`, come per "SBLOCCATO".
+    private var topRadius: CGFloat { radius - capHeight / 2 + topCapHeight / 2 }
+    /// Lato della vista: fino alla cima di "BCW+", più un margine.
+    var diameter: CGFloat { (2 * (topRadius + topCapHeight / 2 + 2)).rounded(.up) }
 
     var body: some View {
-        ZStack {
-            MaterialShape(.cookie9Sided)
-                .fill(Theme.background)
-                .frame(width: size + 6, height: size + 6)
-            Shaped(shape: .cookie9Sided, fill: Theme.primary, size: size) {
-                Icon("plus", size: size * 0.64)
-                    .foregroundStyle(Theme.onPrimary)
+        let ink = Theme.ink
+        let primary = Theme.primary
+        let font = Font(ctFont(fontSize))
+        let topFont = Font(ctFont(topFontSize))
+        let radius = radius
+        let topRadius = topRadius
+        let capHeight = capHeight
+        let topCapHeight = topCapHeight
+        let line = line
+        let tracking = fontSize * 0.08
+        let topTracking = topFontSize * 0.08
+        let padding = max(3, avatarSize * 0.035)
+        Canvas { context, size in
+            let center = CGPoint(x: size.width / 2, y: size.height / 2)
+            // Le lettere una per una, con la larghezza di ciascuna.
+            func letters(_ text: String, font: Font, tracking: CGFloat)
+                -> (glyphs: [(GraphicsContext.ResolvedText, CGSize, CGFloat)], width: CGFloat) {
+                var glyphs: [(GraphicsContext.ResolvedText, CGSize, CGFloat)] = []
+                var width: CGFloat = 0
+                for (index, character) in text.enumerated() {
+                    let resolved = context.resolve(Text(String(character)).font(font).foregroundStyle(ink))
+                    let measured = resolved.measure(in: CGSize(width: 200, height: 200))
+                    let baseline = resolved.firstBaseline(in: CGSize(width: 200, height: 200))
+                    glyphs.append((resolved, measured, baseline))
+                    width += measured.width + (index > 0 ? tracking : 0)
+                }
+                return (glyphs, width)
+            }
+            /// Scrive il testo lungo il cerchio, centrato in alto (`top`) o in basso; restituisce metà
+            /// dell'angolo occupato, in radianti.
+            func draw(_ text: String, top: Bool) -> CGFloat {
+                let tracking = top ? topTracking : tracking
+                let capHeight = top ? topCapHeight : capHeight
+                let radius = top ? topRadius : radius
+                let (glyphs, width) = letters(text, font: top ? topFont : font, tracking: tracking)
+                var offset = -width / 2
+                for (resolved, measured, baseline) in glyphs {
+                    // Angolo del centro della lettera, da sinistra a destra.
+                    let angle = (offset + measured.width / 2) / radius
+                    offset += measured.width + tracking
+                    let point = top
+                        ? CGPoint(x: center.x + radius * sin(angle), y: center.y - radius * cos(angle))
+                        : CGPoint(x: center.x + radius * sin(angle), y: center.y + radius * cos(angle))
+                    var glyph = context
+                    glyph.translateBy(x: point.x, y: point.y)
+                    glyph.rotate(by: .radians(top ? angle : -angle))
+                    // Il centro delle maiuscole sul cerchio.
+                    let anchorY = (baseline - capHeight / 2) / max(measured.height, 1)
+                    glyph.draw(resolved, at: .zero, anchor: UnitPoint(x: 0.5, y: anchorY))
+                }
+                return width / 2 / radius
+            }
+            let topHalf = draw("BCW+", top: true)
+            let bottomHalf = draw("SBLOCCATO", top: false)
+            // Gli archi: lo spazio delle scritte più il margine e la punta arrotondata del tratto.
+            let extra = (padding + line / 2) / radius
+            let topGap = topHalf + extra
+            let bottomGap = bottomHalf + extra
+            let sweep = Double.pi - topGap - bottomGap
+            guard sweep > 0 else { return }
+            // A destra dall'alto in basso, a sinistra dal basso in alto (angoli da +x in senso orario). Due
+            // tracciati: in uno solo il secondo arco veniva unito al primo da una linea dritta.
+            for start in [-Double.pi / 2 + topGap, Double.pi / 2 + bottomGap] {
+                var arc = Path()
+                arc.addRelativeArc(center: center, radius: radius, startAngle: .radians(start), delta: .radians(sweep))
+                context.stroke(arc, with: .color(primary), style: StrokeStyle(lineWidth: line, lineCap: .round))
             }
         }
+        .frame(width: diameter, height: diameter)
         .accessibilityElement()
-        .accessibilityLabel("BCW+")
+        .accessibilityLabel("BCW+ sbloccato")
     }
 }
 

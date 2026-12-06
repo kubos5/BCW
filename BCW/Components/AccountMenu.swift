@@ -16,8 +16,10 @@ struct AccountSwitcherSheet: View {
             ScrollView {
                 VStack(spacing: 16) {
                     AccountsSection(showsHeader: false) { addingAccount = true }
-                    // Nella demo: l'uscita, come in Impostazioni › Account (richiesta dell'utente, 4.1).
-                    if model.isDemo {
+                    // Nella demo senza account: l'uscita, come in Impostazioni › Account (richiesta
+                    // dell'utente, 4.1). Con un account salvato (Classeviva o abbinato all'account BCW)
+                    // si esce toccandolo: il pulsante non serve.
+                    if model.isDemo, model.accounts.isEmpty {
                         ListGroup(footer: model.demoExitMessage) {
                             ButtonRow("Esci dalla demo", icon: "logout", destructive: true) { confirmingDemoExit = true }
                         }

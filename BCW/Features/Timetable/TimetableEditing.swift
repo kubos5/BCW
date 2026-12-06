@@ -65,23 +65,32 @@ struct TimetableEditBar: View {
     @Environment(AppModel.self) private var model
     /// Settimana intera (iPad largo): gli eventi si spostano anche da un giorno all'altro.
     var multipleDays = false
+    /// iPhone in orizzontale: titolo e istruzioni di seguito, su due righe al massimo (lo schermo è
+    /// basso e la settimana ha bisogno di altezza).
+    @Environment(\.phoneLandscape) private var phoneLandscape
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             Icon(model.timetable.alignment.icon, size: 20)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(model.timetable.alignment.title)
-                    .font(.m3(14, weight: 650))
-                Text(hint)
-                    .font(.m3(12))
-                    .opacity(0.85)
-                    .lineLimit(4)
+            if phoneLandscape {
+                Text("\(Text(model.timetable.alignment.title).font(.m3(14, weight: 650)))  \(Text(hint).font(.m3(12)))")
+                    .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
+            } else {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(model.timetable.alignment.title)
+                        .font(.m3(14, weight: 650))
+                    Text(hint)
+                        .font(.m3(12))
+                        .opacity(0.85)
+                        .lineLimit(4)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
         .foregroundStyle(Theme.onTertiaryContainer)
         .padding(.horizontal, 14)
-        .padding(.vertical, 12)
+        .padding(.vertical, phoneLandscape ? 8 : 12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.tertiaryContainer, in: .rect(cornerRadius: Theme.radii.li, style: .continuous))
         .animation(Motion.effects, value: model.timetable.alignment)
@@ -94,7 +103,9 @@ struct TimetableEditBar: View {
         let gestures = multipleDays
             ? "Tieni premuto e trascina per spostare, anche in un altro giorno; trascina il bordo in basso per la durata; tocca due volte un'ora vuota per aggiungere."
             : "Tieni premuto e trascina per spostare, trascina il bordo in basso per la durata, tocca due volte un'ora vuota per aggiungere."
-        return "\(gestures) \(alignment)"
+        // Sull'iPhone in orizzontale (due righe) prima gli scatti, che spiegano il titolo accanto: in fondo
+        // il testo può essere troncato (prima spariva proprio la parte sull'allineamento).
+        return phoneLandscape ? "\(alignment) \(gestures)" : "\(gestures) \(alignment)"
     }
 }
 

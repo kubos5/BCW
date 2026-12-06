@@ -167,23 +167,32 @@ private struct WidthThreshold: ViewModifier {
     let threshold: CGFloat
     @Binding var isOn: Bool
     @Environment(\.windowClass) private var windowClass
+    @Environment(\.phoneLandscape) private var phoneLandscape
     /// Ultima larghezza, per ricalcolare quando cambia solo la classe della finestra.
     @State private var width = UnobservedValue<CGFloat>(0)
 
     func body(content: Content) -> some View {
         content
             .onGeometryChange(for: Bool.self) { proxy in
-                resolve(proxy.size.width, regular: windowClass == .regular)
+                resolve(proxy.size.width, regular: windowClass == .regular, phone: phoneLandscape)
             } action: { value in
                 set(value)
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width.value = $0 }
             .onChange(of: windowClass) { _, windowClass in
-                set(resolve(width.value, regular: windowClass == .regular))
+                set(resolve(width.value, regular: windowClass == .regular, phone: phoneLandscape))
+            }
+            .onChange(of: phoneLandscape) { _, phone in
+                set(resolve(width.value, regular: windowClass == .regular, phone: phone))
             }
     }
 
-    private func resolve(_ width: CGFloat, regular: Bool) -> Bool {
+    /// iPhone in orizzontale: la pagina conta come larga quanto la soglia delle pagine affiancate
+    /// (792 punti), anche se ne ha meno (circa 670–750): si affiancano le colonne (con le misure del
+    /// telefono, `PhoneLandscape`) e la vista Giorno dell'Orario diventa la settimana (700), ma non si
+    /// accende ciò che chiede ancora più spazio (il mese accanto alla settimana, da 1000).
+    private func resolve(_ width: CGFloat, regular: Bool, phone: Bool) -> Bool {
+        if phone && !regular { return threshold <= SplitMetrics.threshold }
         guard regular else { return false }
         return width >= (isOn ? threshold - SplitMetrics.hysteresis : threshold)
     }
@@ -199,11 +208,11 @@ private struct WidthThreshold: ViewModifier {
 
 private struct ReadableWidth: ViewModifier {
     let max: CGFloat
-    @Environment(\.windowClass) private var windowClass
+    @Environment(\.widePage) private var widePage
 
     func body(content: Content) -> some View {
         content
-            .frame(maxWidth: windowClass == .regular ? max : .infinity, alignment: .leading)
+            .frame(maxWidth: widePage ? max : .infinity, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
@@ -253,6 +262,7 @@ struct SplitSide<Header: View, Content: View>: View {
     @ViewBuilder let header: () -> Header
     @ViewBuilder let content: () -> Content
     @Environment(\.pageGutter) private var gutter
+    @Environment(\.phoneLandscape) private var phoneLandscape
 
     var body: some View {
         VStack(spacing: 0) {
@@ -271,7 +281,9 @@ struct SplitSide<Header: View, Content: View>: View {
             // La barra di sistema (Liquid Glass) segue lo scorrimento principale, non questo.
             .scrollEdgeEffectHidden(true, for: .top)
         }
-        .frame(width: width + gutter + SplitMetrics.sideTrailing)
+        // Sull'iPhone in orizzontale più stretta: la colonna principale resta larga circa quanto il
+        // contenuto del telefono in verticale.
+        .frame(width: (phoneLandscape ? min(width, PhoneLandscape.sideWidth) : width) + gutter + SplitMetrics.sideTrailing)
         .frame(maxHeight: .infinity, alignment: .top)
     }
 }
@@ -301,10 +313,10 @@ struct AdaptiveColumns<Content: View>: View {
     var minimum: CGFloat = 380
     var spacing: CGFloat = 20
     @ViewBuilder let content: () -> Content
-    @Environment(\.windowClass) private var windowClass
+    @Environment(\.widePage) private var widePage
 
     var body: some View {
-        if windowClass == .regular {
+        if widePage {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: minimum), spacing: spacing, alignment: .top)],
                       alignment: .leading, spacing: spacing, content: content)
         } else {

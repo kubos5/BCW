@@ -1,3 +1,4 @@
+import StoreKit
 import SwiftUI
 
 // MARK: - Banner delle Impostazioni
@@ -184,54 +185,193 @@ struct PlusSettingsSection: View {
     @Environment(AppModel.self) private var model
     @Environment(OverlayHost.self) private var host: OverlayHost?
     @State private var checking = false
+    @State private var redeeming = false
 
     var body: some View {
         @Bindable var preferences = model.preferences
         let plus = PlusStore.shared
         if BuildVariant.isAppStore {
-            ListGroup("BCW+", footer: plus.isPurchased
-                      ? "Grazie per aver sostenuto BCW! BCW+ resta tua su tutti i dispositivi con lo stesso Apple ID."
-                      : "Orario, attività in diretta e widget con un pagamento unico di \(plus.price), senza abbonamento.") {
-                if plus.isPurchased {
-                    ToggleRow("Mostra il banner nelle Impostazioni", icon: "favorite", isOn: $preferences.showsPlusBanner)
-                } else {
-                    Button {
-                        PlusStore.shared.presentPaywall()
-                    } label: {
-                        NavigationRow("Scopri BCW+", subtitle: plus.price, icon: "workspacePremium", tint: Theme.primary)
-                    }
-                    .buttonStyle(.listRow)
-                }
-                ButtonRow("Ripristina acquisti", icon: "refresh") {
-                    Task {
-                        let found = await plus.restore()
-                        host?.showToast(found ? "BCW+ è attiva" : "Nessun acquisto di BCW+ trovato su questo Apple ID",
-                                        icon: found ? "checkCircle" : "alertCircle")
-                    }
-                }
-                .disabled(plus.isRestoring)
-            }
+            appStoreSection(plus: plus, preferences: preferences)
+                .modifier(PlusCodeRedemption(isPresented: $redeeming) { text in
+                    host?.showToast(text, icon: "alertCircle")
+                })
         } else {
-            ListGroup("Build GitHub", footer: "In questa build tutto è sbloccato. All'apertura BCW controlla su GitHub se c'è una versione più recente.") {
-                ToggleRow("Mostra il banner nelle Impostazioni", icon: "github", isOn: $preferences.showsPlusBanner)
-                ToggleRow("Avvisa delle nuove versioni", icon: "systemUpdate", isOn: $preferences.updateAlerts)
-                ButtonRow("Cerca aggiornamenti", icon: "update") {
-                    guard !checking else { return }
-                    checking = true
-                    Task {
-                        let result = await UpdateChecker.shared.checkNow()
-                        checking = false
-                        switch result {
-                        case .upToDate: host?.showToast("Hai già l'ultima versione di BCW", icon: "checkCircle")
-                        case .available: break // si apre il foglio della nuova versione
-                        case .failed: host?.showToast("Non riesco a contattare GitHub: riprova più tardi", icon: "wifiOff")
-                        }
-                    }
+            githubSection(preferences: preferences)
+        }
+    }
+
+    private func appStoreSection(plus: PlusStore, preferences: Preferences) -> some View {
+        @Bindable var preferences = preferences
+        return ListGroup("BCW+", footer: plus.isPurchased
+                         ? "Grazie per aver sostenuto BCW! BCW+ resta tua su tutti i dispositivi con lo stesso Apple ID."
+                         : "Orario, attività in diretta e widget con un pagamento unico di \(plus.price), senza abbonamento.") {
+            if plus.isPurchased {
+                ToggleRow("Mostra il banner nelle Impostazioni", icon: "favorite", isOn: $preferences.showsPlusBanner)
+                // L'avatar in cima a Tu (richiesta dell'utente, 4.1).
+                SelectRow("Immagine profilo", subtitle: "In Tu", icon: "person", selection: $preferences.plusAvatarStyle,
+                          options: PlusAvatarStyle.allCases.map { ($0, $0.title, nil) })
+            } else {
+                Button {
+                    PlusStore.shared.presentPaywall()
+                } label: {
+                    NavigationRow("Scopri BCW+", subtitle: plus.price, icon: "workspacePremium", tint: Theme.primary)
                 }
-                .disabled(checking)
+                .buttonStyle(.listRow)
+            }
+            ButtonRow("Ripristina acquisti", icon: "refresh") {
+                Task {
+                    let found = await plus.restore()
+                    host?.showToast(found ? "BCW+ è attiva" : "Nessun acquisto di BCW+ trovato su questo Apple ID",
+                                    icon: found ? "checkCircle" : "alertCircle")
+                }
+            }
+            .disabled(plus.isRestoring)
+            // Codici d'offerta dell'App Store: si usano di rado (richiesta dell'utente, 4.1), quindi in fondo.
+            if !plus.isPurchased {
+                ButtonRow("Riscatta un codice", icon: "key") {
+                    redeeming = true
+                }
             }
         }
     }
+
+    private func githubSection(preferences: Preferences) -> some View {
+        @Bindable var preferences = preferences
+        return ListGroup("Build GitHub", footer: "In questa build tutto è sbloccato. All'apertura BCW controlla su GitHub se c'è una versione più recente.") {
+            ToggleRow("Mostra il banner nelle Impostazioni", icon: "github", isOn: $preferences.showsPlusBanner)
+            ToggleRow("Avvisa delle nuove versioni", icon: "systemUpdate", isOn: $preferences.updateAlerts)
+            ButtonRow("Cerca aggiornamenti", icon: "update") {
+                guard !checking else { return }
+                checking = true
+                Task {
+                    let result = await UpdateChecker.shared.checkNow()
+                    checking = false
+                    switch result {
+                    case .upToDate: host?.showToast("Hai già l'ultima versione di BCW", icon: "checkCircle")
+                    case .available: break // si apre il foglio della nuova versione
+                    case .failed: host?.showToast("Non riesco a contattare GitHub: riprova più tardi", icon: "wifiOff")
+                    }
+                }
+            }
+            .disabled(checking)
+        }
+    }
+}
+
+// MARK: - Codici e acquisti promossi
+
+/// Il foglio di sistema per riscattare un codice di BCW+ (codici d'offerta dell'App Store, che valgono anche
+/// per un acquisto unico da iOS 16.3). Da iOS 27 il foglio restituisce la transazione; con iOS 26 arriva da
+/// `Transaction.updates` e alla chiusura si rilegge lo stato. In ogni caso BCW+ si sblocca e compare il
+/// grazie come dopo un acquisto (`PlusStore.requestThanks`). `onFailure` riceve il testo di un errore.
+struct PlusCodeRedemption: ViewModifier {
+    @Binding var isPresented: Bool
+    let onFailure: (String) -> Void
+
+    func body(content: Content) -> some View {
+        #if DEBUG
+        if PlusStore.simulatesStore {
+            content.onChange(of: isPresented) { _, presented in
+                guard presented else { return }
+                isPresented = false
+                Task { await PlusStore.shared.simulateCodeRedemption() }
+            }
+        } else {
+            redemption(content)
+        }
+        #else
+        redemption(content)
+        #endif
+    }
+
+    @ViewBuilder
+    private func redemption(_ content: Content) -> some View {
+        if #available(iOS 27.0, *) {
+            content.offerCodeRedemption(options: [], isPresented: $isPresented) { result in
+                switch result {
+                case let .success(verification):
+                    Task { await PlusStore.shared.codeRedeemed(verification) }
+                case let .failure(error):
+                    Task { await PlusStore.shared.codeRedemptionFinished() }
+                    if let message = Self.message(for: error) { onFailure(message) }
+                }
+            }
+        } else {
+            content.offerCodeRedemption(isPresented: $isPresented) { result in
+                Task { await PlusStore.shared.codeRedemptionFinished() }
+                if case let .failure(error) = result, let message = Self.message(for: error) { onFailure(message) }
+            }
+        }
+    }
+
+    /// Testo dell'errore, o `nil` se il foglio è stato solo chiuso.
+    private static func message(for error: any Error) -> String? {
+        if let error = error as? StoreKitError {
+            switch error {
+            case .userCancelled: return nil
+            case .networkError: return "L'App Store non risponde. Controlla la connessione e riprova."
+            default: break
+            }
+        }
+        return "Non è stato possibile riscattare il codice: \(error.localizedDescription)"
+    }
+}
+
+/// Mostra le richieste di BCW+ arrivate da fuori (`PlusStore.pendingRequest`: acquisto promosso sull'App
+/// Store, grazie dopo un codice, avvisi) appena si può: app in primo piano, avvio finito, niente
+/// introduzione (`isOnboarding`), blocco con Face ID o cambio di account (`isBlocked`, da `RootView`) e
+/// nessun altro foglio aperto (anche quello di sistema per i codici). Con la schermata di BCW+ già aperta
+/// (anche sopra l'introduzione, ma mai con l'app bloccata) l'acquisto parte lì.
+/// Va messo prima di `overlayHost()`, per gli avvisi.
+struct PlusRequestPresenter: ViewModifier {
+    /// Avvio, blocco con Face ID o cambio di account: nessuna richiesta, nemmeno a schermata aperta.
+    let isBlocked: Bool
+    /// Introduzione aperta: si aspetta la fine, tranne con la schermata di BCW+ già sopra.
+    let isOnboarding: Bool
+    @Environment(OverlayHost.self) private var host: OverlayHost?
+    @Environment(\.scenePhase) private var scenePhase
+
+    private struct Key: Equatable {
+        let request: PlusStore.PendingRequest?
+        let blocked: Bool
+        let onboarding: Bool
+        let active: Bool
+        /// Così la richiesta parte anche aprendo la schermata di BCW+ dopo (es. dall'introduzione).
+        let paywall: Bool
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .task(id: Key(request: PlusStore.shared.pendingRequest, blocked: isBlocked, onboarding: isOnboarding,
+                          active: scenePhase == .active, paywall: PlusStore.shared.isPaywallPresented)) {
+                let plus = PlusStore.shared
+                guard plus.pendingRequest != nil, scenePhase == .active, !isBlocked else { return }
+                if !Self.handledByPaywall(plus) {
+                    guard !isOnboarding else { return }
+                    // Un foglio aperto non si può coprire con un altro: si aspetta che si chiuda (o che si
+                    // apra la schermata di BCW+, che fa da sé).
+                    while Self.isPresentingSheet && !Self.handledByPaywall(plus) {
+                        try? await Task.sleep(for: .milliseconds(400))
+                        if Task.isCancelled { return }
+                    }
+                }
+                guard !Task.isCancelled else { return }
+                if let notice = plus.presentPendingRequest() {
+                    host?.showToast(notice, icon: "workspacePremium")
+                }
+            }
+    }
+
+    /// Con la schermata di BCW+ aperta l'acquisto promosso parte lì e il grazie lo mostra lei; un avviso
+    /// invece finirebbe sotto il foglio, quindi aspetta che si chiuda.
+    private static func handledByPaywall(_ plus: PlusStore) -> Bool {
+        guard plus.isPaywallPresented, let request = plus.pendingRequest else { return false }
+        if case .notice = request { return false }
+        return true
+    }
+
+    /// La finestra in primo piano ha già un foglio (o un'altra presentazione) aperto.
+    private static var isPresentingSheet: Bool { PresentedSheet.isShowing }
 }
 
 // MARK: - Scheda Orario bloccata

@@ -51,6 +51,7 @@ enum OnboardingStep: Int, CaseIterable {
 /// contenuto che scorre di lato (asse condiviso di Material 3).
 struct OnboardingView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.phoneLandscape) private var phoneLandscape
     @State private var step: OnboardingStep
     /// Verso del passaggio, fissato un giro prima del cambio (vedi `DaySwipe.go`).
     @State private var forward = true
@@ -62,6 +63,8 @@ struct OnboardingView: View {
     @State private var checkingTimetable = false
     /// Conferma di "Salta" (richiesta dell'utente, 4.1).
     @State private var confirmingSkip = false
+    /// Scorrimento del passaggio aperto, per lo sfondo della parte ferma in alto senza Liquid Glass.
+    @State private var pageScroll = PageScrollState()
 
     init() {
         var initial = OnboardingStep.welcome
@@ -76,20 +79,32 @@ struct OnboardingView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            topBar
-            if !keyboardVisible {
+        // Sull'iPhone in orizzontale la forma sta in una colonna a sinistra e il passaggio a destra: in
+        // alto avrebbe preso metà dell'altezza. Il passaggio resta nello stesso posto della gerarchia
+        // (ruotando non riparte da capo, campi compresi).
+        HStack(spacing: 0) {
+            if phoneLandscape {
                 OnboardingHero(step: step)
-                    .padding(.top, step == .welcome ? 24 : 8)
-                    .transition(.opacity.combined(with: .scale(scale: 0.7)))
+                    .frame(width: 280)
+                    .frame(maxHeight: .infinity)
             }
-            page
-                .id(step)
-                .transition(.sharedAxisX(forward: forward, distance: 64))
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            VStack(spacing: 0) {
+                page
+                    .id(step)
+                    .transition(.sharedAxisX(forward: forward, distance: 64))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .frame(maxWidth: 560)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(maxWidth: 560)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // Barra e forma restano ferme in alto e il passaggio scorre sotto, come nelle schede (richiesta
+        // dell'utente, 4.1): con Liquid Glass sfocato dal sistema, senza la parte ferma passa su
+        // `surface-container`. Lo sfondo è largo quanto la finestra (anche sopra la colonna della forma
+        // sull'iPhone in orizzontale, dove si fermava di netto a metà), il contenuto al massimo 560 punti.
+        .pinnedHeader { header }
+        .environment(\.pageScroll, pageScroll)
+        // Il passaggio nuovo parte in cima (accoglienza e fine non scorrono e non lo direbbero).
+        .onChange(of: step) { pageScroll.reset() }
         .background(Theme.background.ignoresSafeArea())
         // Copre tutto: sotto può esserci già l'app.
         .contentShape(.rect)
@@ -113,6 +128,22 @@ struct OnboardingView: View {
 
     // MARK: Barra in alto
 
+    /// Parte ferma in alto: avanzamento e forma del passaggio (la forma sparisce con la tastiera).
+    private var header: some View {
+        VStack(spacing: 0) {
+            topBar
+            if !keyboardVisible && !phoneLandscape {
+                OnboardingHero(step: step)
+                    .padding(.top, step == .welcome ? 24 : 8)
+                    .transition(.opacity.combined(with: .scale(scale: 0.7)))
+            }
+        }
+        .frame(maxWidth: 560)
+        .frame(maxWidth: .infinity)
+        // Sull'iPhone in orizzontale sopra il passaggio, non sopra la colonna della forma.
+        .padding(.leading, phoneLandscape ? 280 : 0)
+    }
+
     @ViewBuilder
     private var topBar: some View {
         if step != .welcome && step != .done {
@@ -121,8 +152,7 @@ struct OnboardingView: View {
                 WavyProgress(value: Double(steps.firstIndex(of: step) ?? step.rawValue), total: Double(max(1, steps.count - 1)))
                     .animation(Motion.spatial, value: step)
                     .padding(.horizontal, 4)
-                Button("Salta", action: skip)
-                    .buttonStyle(.m3(.text, size: .xs))
+                SkipButton(title: "Salta", style: .m3(.text, size: .xs), action: skip)
             }
             .padding(.horizontal, 12)
             .frame(height: 52)
@@ -189,10 +219,22 @@ struct OnboardingView: View {
         }
     }
 
-    /// "Salta" (in alto) e "Salta introduzione" (accoglienza) chiedono prima conferma.
-    private func skip() {
+    /// "Salta" (in alto) e "Salta introduzione" (accoglienza) chiedono prima conferma, tranne quando
+    /// l'introduzione è rivista con un accesso già fatto (richiesta dell'utente, 4.1): allora il cerchio
+    /// dei colori parte subito dal pulsante toccato (`point`).
+    private func skip(from point: CGPoint?) {
         hideKeyboard()
-        confirmingSkip = true
+        if skipsWithoutConfirmation {
+            Onboarding.shared.finish(from: point)
+        } else {
+            confirmingSkip = true
+        }
+    }
+
+    /// Rivista (dalle Impostazioni) con un account Classeviva, la demo o l'account BCW già aperti: saltarla
+    /// riporta all'app com'era. Rivista dall'accesso, o alla prima apertura, la conferma resta.
+    private var skipsWithoutConfirmation: Bool {
+        Onboarding.shared.isReplay && (model.phase == .signedIn || model.isCloud)
     }
 
     private func hideKeyboard() {
@@ -319,6 +361,7 @@ private struct OnboardingPage<Content: View, Actions: View>: View {
             }
             .scrollBounceBehavior(.basedOnSize)
             .scrollDismissesKeyboard(.interactively)
+            .tracksPageScroll()
             VStack(spacing: 8) {
                 actions()
             }
@@ -355,9 +398,27 @@ private struct NextButton: View {
 
 // MARK: - Benvenuto
 
+/// Pulsante "Salta": passa all'azione il suo centro nella finestra, da cui parte il cerchio dei colori.
+private struct SkipButton: View {
+    let title: String
+    let style: M3ButtonStyle
+    let action: (CGPoint?) -> Void
+    /// Letto solo al tocco: non osservato, così le transizioni dei passaggi non ridisegnano il pulsante.
+    @State private var frame = UnobservedValue(CGRect.zero)
+
+    var body: some View {
+        Button(title) {
+            let frame = frame.value
+            action(frame == .zero ? nil : CGPoint(x: frame.midX, y: frame.midY))
+        }
+        .buttonStyle(style)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame.value = $0 }
+    }
+}
+
 private struct OnboardingWelcomePage: View {
     let next: () -> Void
-    let skip: () -> Void
+    let skip: (CGPoint?) -> Void
 
     var body: some View {
         VStack(spacing: 0) {
@@ -384,8 +445,7 @@ private struct OnboardingWelcomePage: View {
             VStack(spacing: 8) {
                 NextButton(title: "Inizia", action: next)
                     .staggered(2)
-                Button("Salta introduzione", action: skip)
-                    .buttonStyle(.m3(.text, size: .m, wide: true))
+                SkipButton(title: "Salta introduzione", style: .m3(.text, size: .m, wide: true), action: skip)
                     .staggered(3)
             }
             .padding(.horizontal, 24)
@@ -411,7 +471,8 @@ private struct OnboardingColorsPage: View {
     @State private var pickingColor = false
     @State private var customColor: Color = .blue
     @State private var customFrame = CGRect.zero
-    @State private var nextFrame = CGRect.zero
+    /// Non osservata: durante la transizione del passaggio cambia a ogni fotogramma e serve solo al tocco.
+    @State private var nextFrame = UnobservedValue(CGRect.zero)
 
     static func prepare() {
         for preset in accentPresets {
@@ -455,7 +516,7 @@ private struct OnboardingColorsPage: View {
         } actions: {
             NextButton(action: proceed)
                 .disabled(!chosen && previous == nil)
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { nextFrame = $0 }
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { nextFrame.value = $0 }
         }
         .sheet(isPresented: $pickingColor, onDismiss: chooseCustom) {
             SystemColorPicker(color: $customColor)
@@ -478,7 +539,8 @@ private struct OnboardingColorsPage: View {
     /// torna con il cerchio dal pulsante.
     private func proceed() {
         if !chosen, let previous = Onboarding.shared.previousAccent {
-            ThemeReveal.perform(from: nextFrame == .zero ? nil : CGPoint(x: nextFrame.midX, y: nextFrame.midY)) {
+            let frame = nextFrame.value
+            ThemeReveal.perform(from: frame == .zero ? nil : CGPoint(x: frame.midX, y: frame.midY)) {
                 ThemeStore.shared.isMonochrome = false
                 ThemeStore.shared.accentColor = previous
                 chosen = true
@@ -500,20 +562,28 @@ private struct EvenRows: Layout {
     var perRow: Int
     var rowSpacing: CGFloat
 
-    private func rows(_ subviews: Subviews) -> [Subviews.SubSequence] {
-        stride(from: 0, to: subviews.count, by: perRow).map { subviews[$0..<min($0 + perRow, subviews.count)] }
+    /// Elementi per riga: `perRow`, o meno se non ci stanno (schermi da 320 punti, Zoom dello schermo).
+    private func columns(_ subviews: Subviews, width: CGFloat?) -> Int {
+        let item = subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0
+        guard let width, item > 0 else { return perRow }
+        return max(1, min(perRow, Int(width / item)))
+    }
+
+    private func rows(_ subviews: Subviews, width: CGFloat?) -> [Subviews.SubSequence] {
+        let perRow = columns(subviews, width: width)
+        return stride(from: 0, to: subviews.count, by: perRow).map { subviews[$0..<min($0 + perRow, subviews.count)] }
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
         let width = proposal.width ?? (sizes.map(\.width).max() ?? 0) * CGFloat(perRow)
-        let heights = rows(subviews).map { row in row.map { $0.sizeThatFits(.unspecified).height }.max() ?? 0 }
+        let heights = rows(subviews, width: proposal.width).map { row in row.map { $0.sizeThatFits(.unspecified).height }.max() ?? 0 }
         return CGSize(width: width, height: heights.reduce(0, +) + rowSpacing * CGFloat(max(0, heights.count - 1)))
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         var y = bounds.minY
-        for row in rows(subviews) {
+        for row in rows(subviews, width: bounds.width) {
             let sizes = row.map { $0.sizeThatFits(.unspecified) }
             let gap = max(0, (bounds.width - sizes.reduce(0) { $0 + $1.width }) / CGFloat(sizes.count + 1))
             var x = bounds.minX + gap
@@ -766,10 +836,36 @@ private struct PreviewChoice<Preview: View>: View {
 }
 
 /// Anteprima di uno stile dell'interfaccia: righe finte e, in basso, la barra (pillola piena o vetro).
+/// Sull'iPad con la finestra larga un iPad disegnato con il layout vero dell'iPad (`PadInterfacePreview`);
+/// nella finestra stretta l'iPad usa il layout del telefono, e così l'anteprima.
 private struct InterfaceStylePreview: View {
     let isGlass: Bool
+    @Environment(\.windowClass) private var windowClass
+    @Environment(\.windowIsLandscape) private var landscape
 
     var body: some View {
+        if let padLandscape {
+            PadInterfacePreview(isGlass: isGlass, landscape: padLandscape)
+        } else {
+            phone
+        }
+    }
+
+    /// `nil`: il telefono; altrimenti l'iPad, in orizzontale o in verticale.
+    private var padLandscape: Bool? {
+        #if DEBUG
+        // Per le prove (anche sull'iPhone): `-BCWOnboardingPadPreview landscape|portrait|phone`.
+        switch UserDefaults.standard.string(forKey: "BCWOnboardingPadPreview") {
+        case "landscape": return true
+        case "portrait": return false
+        case "phone": return nil
+        default: break
+        }
+        #endif
+        return windowClass == .regular ? landscape : nil
+    }
+
+    private var phone: some View {
         ZStack(alignment: .bottom) {
             VStack(alignment: .leading, spacing: 6) {
                 RoundedRectangle(cornerRadius: 3).fill(Theme.onSurfaceVariant.opacity(0.35)).frame(width: 52, height: 8)
@@ -805,6 +901,187 @@ private struct InterfaceStylePreview: View {
                 .padding(.bottom, 8)
             }
         }
+    }
+}
+
+/// Un iPad disegnato con il layout dell'app sulla finestra larga (richiesta dell'utente, 4.1). Material 3:
+/// barra superiore (logo, ricerca, avatar), barra di navigazione a sinistra e pagina in un pannello con
+/// gli angoli su `surfaceContainer`. Liquid Glass: barra laterale di vetro con le sezioni e barra delle
+/// schede di vetro in alto, sopra la pagina. In orizzontale la pagina ha due colonne (pagine affiancate);
+/// in verticale l'iPad esce dal fondo dell'anteprima.
+private struct PadInterfacePreview: View {
+    let isGlass: Bool
+    let landscape: Bool
+
+    private static let bezel: CGFloat = 4
+    /// Lunghezza dei nomi delle sezioni nella barra laterale di vetro.
+    private static let sectionWidths: [CGFloat] = [18, 14, 20, 12, 16, 19, 13]
+
+    var body: some View {
+        let size = landscape ? CGSize(width: 160, height: 112) : CGSize(width: 106, height: 148)
+        // In una sovrapposizione: in verticale l'iPad è più alto dell'anteprima, che non deve crescere.
+        Color.clear.overlay(alignment: landscape ? .center : .top) {
+            screen
+                .frame(width: size.width - Self.bezel * 2, height: size.height - Self.bezel * 2)
+                .clipShape(.rect(cornerRadius: 8, style: .continuous))
+                .padding(Self.bezel)
+                .background(Theme.onSurfaceVariant.opacity(0.8), in: .rect(cornerRadius: 12, style: .continuous))
+                .padding(.top, landscape ? 0 : 12)
+        }
+        .animation(Motion.spatial, value: landscape)
+    }
+
+    @ViewBuilder
+    private var screen: some View {
+        if isGlass { glassScreen } else { materialScreen }
+    }
+
+    // MARK: Material 3
+
+    private var materialScreen: some View {
+        VStack(spacing: 3) {
+            // Barra superiore: logo, ricerca generale, avatar.
+            HStack(spacing: 5) {
+                RoundedRectangle(cornerRadius: 1.5, style: .continuous).fill(Theme.brand).frame(width: 13, height: 5)
+                Capsule().fill(Theme.surfaceContainerHighest).frame(maxWidth: 64).frame(height: 8)
+                Spacer(minLength: 0)
+                Circle().fill(Theme.primaryContainer).frame(width: 8, height: 8)
+            }
+            .frame(height: 10)
+            .padding(.horizontal, 2)
+            HStack(alignment: .top, spacing: 3) {
+                // Barra di navigazione con le etichette brevi.
+                VStack(spacing: 5) {
+                    ForEach(0..<4, id: \.self) { index in
+                        VStack(spacing: 1.5) {
+                            Capsule()
+                                .fill(index == 0 ? Theme.secondaryContainer : Theme.onSurfaceVariant.opacity(0.35))
+                                .frame(width: index == 0 ? 13 : 6, height: 6)
+                            Capsule().fill(Theme.onSurfaceVariant.opacity(0.3)).frame(width: 8, height: 1.5)
+                        }
+                    }
+                }
+                .frame(width: 18)
+                .padding(.top, 2)
+                // La pagina nel pannello.
+                HStack(alignment: .top, spacing: 4) {
+                    if landscape {
+                        VStack(alignment: .leading, spacing: 3) {
+                            pageTitle
+                            weekRow
+                            row(Theme.surfaceContainerHighest, height: 8)
+                            row(Theme.surfaceContainerHighest, height: 8)
+                        }
+                        .frame(width: 42)
+                    }
+                    VStack(alignment: .leading, spacing: 3) {
+                        if !landscape {
+                            pageTitle
+                            weekRow
+                        }
+                        row(Theme.primaryContainer, height: 16)
+                        row(Theme.surfaceContainerHighest, height: 10)
+                        row(Theme.surfaceContainerHighest, height: 10)
+                    }
+                    .padding(.top, landscape ? 9 : 0)
+                }
+                .padding(5)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .background(Theme.surface, in: .rect(cornerRadius: 6, style: .continuous))
+            }
+        }
+        .padding(4)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(Theme.surfaceContainer)
+    }
+
+    // MARK: Liquid Glass
+
+    private var glassScreen: some View {
+        HStack(alignment: .top, spacing: 4) {
+            // Barra laterale di vetro: logo e account, poi le sezioni.
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 3) {
+                    RoundedRectangle(cornerRadius: 1.5, style: .continuous).fill(Theme.brand).frame(width: 10, height: 4)
+                    Spacer(minLength: 0)
+                    Circle().fill(Theme.primaryContainer).frame(width: 6, height: 6)
+                }
+                .padding(.bottom, 2)
+                ForEach(0..<7, id: \.self) { index in
+                    HStack(spacing: 3) {
+                        RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                            .fill(index == 0 ? Theme.primary : Theme.onSurfaceVariant.opacity(0.5))
+                            .frame(width: 5, height: 5)
+                        Capsule()
+                            .fill(index == 0 ? Theme.primary.opacity(0.7) : Theme.onSurfaceVariant.opacity(0.3))
+                            .frame(width: Self.sectionWidths[index] * (landscape ? 1 : 0.7), height: 2)
+                    }
+                    .padding(.horizontal, 2)
+                    .frame(maxWidth: .infinity, minHeight: 7, alignment: .leading)
+                    .background(index == 0 ? Theme.primary.opacity(0.14) : .clear, in: .capsule)
+                }
+            }
+            .padding(4)
+            .frame(width: landscape ? 44 : 34)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .glassEffect(.regular, in: .rect(cornerRadius: 6, style: .continuous))
+            // La pagina, con la barra delle schede di vetro in alto e il titolo grande sotto.
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 4) {
+                    Capsule().fill(Theme.primary).frame(width: 9, height: 5)
+                    ForEach(0..<3, id: \.self) { _ in
+                        Circle().fill(Theme.onSurfaceVariant.opacity(0.5)).frame(width: 4, height: 4)
+                    }
+                }
+                .padding(.horizontal, 5)
+                .frame(height: 11)
+                .glassEffect(.regular, in: .capsule)
+                .frame(maxWidth: .infinity)
+                pageTitle
+                HStack(alignment: .top, spacing: 4) {
+                    if landscape {
+                        VStack(spacing: 3) {
+                            weekRow
+                            row(Theme.surfaceContainerHighest, height: 8)
+                            row(Theme.surfaceContainerHighest, height: 8)
+                        }
+                        .frame(width: 34)
+                    }
+                    VStack(spacing: 3) {
+                        if !landscape { weekRow }
+                        row(Theme.primaryContainer, height: 16)
+                        row(Theme.surfaceContainerHighest, height: 10)
+                        row(Theme.surfaceContainerHighest, height: 10)
+                    }
+                }
+            }
+            .padding(.top, 2)
+            .padding(.trailing, 3)
+        }
+        .padding(3)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(Theme.background)
+    }
+
+    // MARK: Parti
+
+    private var pageTitle: some View {
+        Capsule().fill(Theme.onSurfaceVariant.opacity(0.45)).frame(width: 26, height: 5)
+    }
+
+    /// La settimana: il giorno scelto pieno.
+    private var weekRow: some View {
+        HStack(spacing: 1.5) {
+            ForEach(0..<5, id: \.self) { index in
+                RoundedRectangle(cornerRadius: index == 1 ? 4 : 2, style: .continuous)
+                    .fill(index == 1 ? Theme.primary : Theme.surfaceContainerHighest)
+                    .frame(height: 8)
+            }
+        }
+    }
+
+    private func row(_ fill: Color, height: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: 3, style: .continuous).fill(fill).frame(height: height)
     }
 }
 
@@ -965,12 +1242,22 @@ private struct OnboardingFeaturesPage: View {
             ListGroup("Orario") {
                 ToggleRow("Scheda Orario", subtitle: "Il tuo orario settimanale, tra Dashboard e Voti", icon: "timetable",
                           isOn: $preferences.showsTimetableTab)
+                // Senza la scheda Orario le due voci sotto sono spente e grigie (richiesta dell'utente, 4.1),
+                // come in Impostazioni › Orario senza BCW+.
+                let timetable = preferences.showsTimetableTab
                 if model.liveActivities.areActivitiesEnabled {
+                    // Spenta con la scheda Orario nascosta (`liveActivitiesSwitch`).
                     ToggleRow("Attività in diretta", subtitle: "La lezione in corso nella schermata di blocco", icon: "lockClock",
-                              isOn: $preferences.liveActivities)
+                              isOn: preferences.liveActivitiesSwitch)
+                        .disabled(!timetable)
+                        .opacity(timetable ? 1 : 0.5)
+                        .animation(Motion.effects, value: timetable)
                 }
                 ToggleRow("Verifiche nell'orario", subtitle: "Segna nella lista le verifiche di Classeviva", icon: "test",
                           isOn: $preferences.timetableShowsTests)
+                    .disabled(!timetable)
+                    .opacity(timetable ? 1 : 0.5)
+                    .animation(Motion.effects, value: timetable)
             }
             .staggered(1)
             ListGroup("Sicurezza") {
@@ -1654,7 +1941,7 @@ private struct OnboardingBCWPage: View {
 
     private func signedIn(_ session: BCWSession) -> some View {
         VStack(spacing: 12) {
-            OnboardingAccountHero(icon: "cloud", name: session.user.username, detail: BCWServer.host, shape: .cookie9Sided)
+            OnboardingAccountHero(icon: "cloud", name: session.user.username, detail: BCWServer.displayName, shape: .cookie9Sided)
             Button {
                 reviewingSettings = true
             } label: {
@@ -1723,7 +2010,7 @@ private struct OnboardingBCWPage: View {
             }
             HStack(spacing: 6) {
                 Icon("cloud", size: 16)
-                Text("Server BCW: \(BCWServer.host)")
+                Text(BCWServer.isOfficial ? BCWServer.officialName : "Server BCW: \(BCWServer.host)")
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 Text("·")

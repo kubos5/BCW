@@ -2,21 +2,12 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>BCWAppGroup</key>
+	<string>$(BCW_APP_GROUP)</string>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
 		<string>com.bcw.app.refresh</string>
 		<string>com.bcw.app.liveactivity</string>
-	</array>
-	<key>CFBundleURLTypes</key>
-	<array>
-		<dict>
-			<key>CFBundleURLName</key>
-			<string>com.bcw-classeviva.app</string>
-			<key>CFBundleURLSchemes</key>
-			<array>
-				<string>bcw</string>
-			</array>
-		</dict>
 	</array>
 	<key>CFBundleDocumentTypes</key>
 	<array>
@@ -33,8 +24,17 @@
 			</array>
 		</dict>
 	</array>
-	<key>LSSupportsOpeningDocumentsInPlace</key>
-	<false/>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.bcw-classeviva.app</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>bcw</string>
+			</array>
+		</dict>
+	</array>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>

@@ -485,6 +485,11 @@ enum WidgetDates {
         day.formatted(style().day().month(.wide))
     }
 
+    /// "ott".
+    static func monthShort(_ day: Date) -> String {
+        day.formatted(style().month(.abbreviated)).replacingOccurrences(of: ".", with: "")
+    }
+
     /// "26 ott".
     static func dayMonthShort(_ day: Date) -> String {
         day.formatted(style().day().month(.abbreviated)).replacingOccurrences(of: ".", with: "")

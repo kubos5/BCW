@@ -79,7 +79,7 @@ struct CloudAccountSection: View {
         Button {
             editingServer = true
         } label: {
-            NavigationRow("Server BCW", subtitle: BCWServer.host, icon: "server")
+            NavigationRow("Server BCW", subtitle: BCWServer.displayName, icon: "server")
         }
         .buttonStyle(.listRow)
     }

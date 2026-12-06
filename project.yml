@@ -13,6 +13,10 @@ configs:
   Debug-AppStore: debug
   Release-AppStore: release
 settings:
+  base:
+    # App Group condiviso da app e widget: lo usano gli entitlements (Config/*.entitlements) e la chiave
+    # BCWAppGroup degli Info.plist, letta da AppGroup. Chi compila con il proprio team cambia solo questo.
+    BCW_APP_GROUP: group.com.bcw-classeviva.app
   configs:
     Debug-AppStore:
       SWIFT_ACTIVE_COMPILATION_CONDITIONS: "DEBUG APPSTORE"
@@ -49,7 +53,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.bcw.app
-        # App Group condiviso con i widget (group.com.bcw-classeviva.app).
+        # App Group condiviso con i widget ($(BCW_APP_GROUP)).
         CODE_SIGN_ENTITLEMENTS: Config/BCW.entitlements
         MARKETING_VERSION: "4.1"
         CURRENT_PROJECT_VERSION: 3

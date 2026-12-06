@@ -3,8 +3,9 @@ import Foundation
 /// Valori comuni all'app e all'estensione dei widget (cartella `Shared`, compilata in entrambi i
 /// target): App Group, schema dei collegamenti e calendario.
 nonisolated enum BCWShared {
-    /// App Group condiviso con l'estensione dei widget (istantanea dei dati in `Widgets/`).
-    static let appGroup = "group.com.bcw-classeviva.app"
+    /// App Group condiviso con l'estensione dei widget (istantanea dei dati in `Widgets/`): non più fisso,
+    /// lo trova `AppGroup` (impostazione di build `BCW_APP_GROUP`, AltStore e SideStore, profilo incluso).
+    static var appGroup: String { AppGroup.identifier }
     /// Schema dei collegamenti che aprono l'app (`bcw://orario?giorno=2026-10-21`).
     static let urlScheme = "bcw"
 
@@ -93,10 +94,15 @@ nonisolated enum TimetableDefaultDay {
 
 // MARK: - Collegamenti
 
-/// Collegamenti `bcw://` con cui i widget aprono l'app su una scheda e un giorno.
+/// Collegamenti `bcw://` con cui i widget e l'attività in diretta aprono l'app su una scheda e un giorno.
 nonisolated enum DeepLink: Equatable, Sendable {
+    /// `bcw://app`: apre BCW e basta, senza cambiare scheda (tocco sull'attività in diretta).
+    case app
     case dashboard(Date?)
     case timetable(Date?)
+    /// `bcw://orario?giorno=…&evento=…`: l'Orario sul giorno con il dettaglio dell'evento (`id` di
+    /// `TimetableEntry`); se l'evento non c'è più, solo il giorno.
+    case timetableEvent(Date, event: String)
     case grades
     /// BCW+ (dai widget bloccati della build per l'App Store): apre la schermata dell'acquisto.
     case plus
@@ -105,12 +111,18 @@ nonisolated enum DeepLink: Equatable, Sendable {
         var components = URLComponents()
         components.scheme = BCWShared.urlScheme
         switch self {
+        case .app:
+            components.host = "app"
         case let .dashboard(day):
             components.host = "dashboard"
             if let day { components.queryItems = [URLQueryItem(name: "giorno", value: BCWShared.dayKey(day))] }
         case let .timetable(day):
             components.host = "orario"
             if let day { components.queryItems = [URLQueryItem(name: "giorno", value: BCWShared.dayKey(day))] }
+        case let .timetableEvent(day, event):
+            components.host = "orario"
+            components.queryItems = [URLQueryItem(name: "giorno", value: BCWShared.dayKey(day)),
+                                     URLQueryItem(name: "evento", value: event)]
         case .grades:
             components.host = "voti"
         case .plus:
@@ -123,12 +135,24 @@ nonisolated enum DeepLink: Equatable, Sendable {
         guard url.scheme?.lowercased() == BCWShared.urlScheme,
               let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
         let day = components.queryItems?.first { $0.name == "giorno" }?.value.flatMap(BCWShared.day(fromKey:))
+        let event = components.queryItems?.first { $0.name == "evento" }?.value.flatMap { $0.isEmpty ? nil : $0 }
         switch components.host?.lowercased() {
+        case "app": self = .app
         case "dashboard": self = .dashboard(day)
-        case "orario": self = .timetable(day)
+        case "orario":
+            if let day, let event { self = .timetableEvent(day, event: event) } else { self = .timetable(day) }
         case "voti": self = .grades
         case "plus": self = .plus
         default: return nil
+        }
+    }
+
+    /// Un collegamento all'Orario (`timetable` o `timetableEvent`) e il suo giorno.
+    var timetableDay: (isTimetable: Bool, day: Date?) {
+        switch self {
+        case let .timetable(day): (true, day)
+        case let .timetableEvent(day, _): (true, day)
+        default: (false, nil)
         }
     }
 }

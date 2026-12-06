@@ -18,6 +18,25 @@ enum BCWServer {
 
     static var host: String { baseURL.host() ?? baseURL.absoluteString }
 
+    /// Si usa il server ufficiale (anche se l'indirizzo è stato scritto a mano).
+    static var isOfficial: Bool { isOfficial(baseURL) }
+
+    /// L'indirizzo è quello ufficiale: stesso host (maiuscole e "/" finale non contano), HTTPS, nessun percorso.
+    static func isOfficial(_ url: URL) -> Bool {
+        guard let host = url.host()?.lowercased(), host == defaultURL.host()?.lowercased(),
+              url.scheme?.lowercased() == "https", url.port == nil || url.port == 443 else { return false }
+        return url.path().trimmingCharacters(in: CharacterSet(charactersIn: "/")).isEmpty
+    }
+
+    /// Il server da mostrare (richiesta dell'utente, 4.1): "Server ufficiale di BCW" al posto
+    /// dell'indirizzo predefinito, altrimenti l'host.
+    static var displayName: String { isOfficial ? officialName : host }
+
+    static let officialName = "Server ufficiale di BCW"
+
+    /// Il server dentro una frase: "il server ufficiale di BCW" o "il server BCW (host)".
+    static var inSentence: String { isOfficial ? "il server ufficiale di BCW" : "il server BCW (\(host))" }
+
     /// "bcw-api.esempio.workers.dev/" → "https://bcw-api.esempio.workers.dev"; `nil` se non è un indirizzo.
     static func normalized(_ text: String) -> URL? {
         var value = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -37,6 +56,11 @@ enum BCWServer {
             return true
         }
         guard let url = normalized(text) else { return false }
+        // L'indirizzo ufficiale scritto a mano vale come quello predefinito.
+        if isOfficial(url) {
+            UserDefaults.standard.removeObject(forKey: key)
+            return true
+        }
         UserDefaults.standard.set(url.absoluteString, forKey: key)
         return true
     }
@@ -155,16 +179,18 @@ enum BCWAPI {
         } catch let failure as URLError where failure.code == .notConnectedToInternet {
             throw BCWError(code: "offline", message: "Nessuna connessione a Internet.")
         } catch {
-            throw BCWError(code: "offline", message: "Impossibile contattare il server BCW (\(BCWServer.host)).")
+            throw BCWError(code: "offline", message: "Impossibile contattare \(BCWServer.inSentence).")
         }
         let (data, response) = result
         guard let http = response as? HTTPURLResponse else {
-            throw BCWError(code: "offline", message: "Impossibile contattare il server BCW (\(BCWServer.host)).")
+            throw BCWError(code: "offline", message: "Impossibile contattare \(BCWServer.inSentence).")
         }
         // Il server di BCW segna ogni risposta: senza il segno all'indirizzo risponde altro.
         guard http.value(forHTTPHeaderField: "X-BCW-API") != nil else {
             throw BCWError(code: "not_configured",
-                           message: "All'indirizzo \(BCWServer.host) non risponde il server BCW. Controlla l'indirizzo in Impostazioni › Account › Server BCW.")
+                           message: BCWServer.isOfficial
+                           ? "Il server ufficiale di BCW non risponde come previsto. Riprova più tardi."
+                           : "All'indirizzo \(BCWServer.host) non risponde il server BCW. Controlla l'indirizzo in Impostazioni › Account › Server BCW.")
         }
         guard (200..<300).contains(http.statusCode) else { throw failure(from: data, status: http.statusCode) }
         return data

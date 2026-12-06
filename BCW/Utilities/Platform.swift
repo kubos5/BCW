@@ -94,10 +94,10 @@ struct CardGrid<Content: View>: View {
     var minWidth: CGFloat = 340
     var spacing: CGFloat = 10
     @ViewBuilder let content: () -> Content
-    @Environment(\.windowClass) private var windowClass
+    @Environment(\.widePage) private var widePage
 
     var body: some View {
-        if windowClass == .regular {
+        if widePage {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: minWidth), spacing: spacing, alignment: .top)],
                       spacing: spacing, content: content)
         } else {
@@ -149,4 +149,24 @@ struct PlatformNavigationStack<Content: View>: View {
                 .environment(\.isRootPage, true)
         }
     }
+}
+
+/// Presentazioni di UIKit nella finestra in primo piano.
+enum PresentedSheet {
+    enum State { case none, closing, open }
+
+    /// Il foglio (o un'altra presentazione) aperto nella finestra in primo piano: anche mentre si chiude
+    /// UIKit non ne presenta un altro.
+    static var state: State {
+        let presented = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .filter { $0.activationState == .foregroundActive }
+            .flatMap(\.windows)
+            .first(where: \.isKeyWindow)?
+            .rootViewController?.presentedViewController
+        guard let presented else { return .none }
+        return presented.isBeingDismissed ? .closing : .open
+    }
+
+    static var isShowing: Bool { state != .none }
 }

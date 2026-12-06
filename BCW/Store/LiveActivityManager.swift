@@ -98,6 +98,24 @@ final class LiveActivityManager {
         #if DEBUG
         prepareDemo()
         #endif
+        observePreferences()
+    }
+
+    /// Le impostazioni che cambiano l'attività (anche fuori dalle Impostazioni: la scheda Orario si
+    /// nasconde anche dalla scheda bloccata o con la sincronizzazione dell'account BCW).
+    private func observePreferences() {
+        guard let preferences = model?.preferences else { return }
+        withObservationTracking {
+            _ = preferences.liveActivities
+            _ = preferences.liveActivityExtendedTime
+            _ = preferences.liveActivityTapAction
+            _ = preferences.showsTimetableTab
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.sync()
+                self?.observePreferences()
+            }
+        }
     }
 
     /// Nuova istantanea dei widget: l'attività si allinea.
@@ -195,6 +213,9 @@ final class LiveActivityManager {
         guard areActivitiesEnabled, snapshot.signedIn || isDemo else { return ([], nil) }
         // L'attività in diretta fa parte dell'orario: nella build dell'App Store serve BCW+.
         guard !snapshot.isLocked, PlusStore.shared.isUnlocked else { return ([], nil) }
+        // Con la scheda Orario nascosta niente attività, né automatica né a mano (richiesta dell'utente,
+        // 4.1): quelle in corso o programmate si chiudono. Riaccendendo la scheda torna la scelta di prima.
+        guard model.preferences.showsTimetableTab else { return ([], nil) }
         let theme = TimetableActivityTheme(snapshot.theme)
         let calendar = BCWShared.calendar
         let today = calendar.startOfDay(for: now)
@@ -210,26 +231,27 @@ final class LiveActivityManager {
         // l'attività avviata a mano oggi; quelli con "Mostra" anche con l'avvio automatico spento (che
         // allora parte solo per loro), quelli con "Non mostrare" mai (`LiveActivityChoice`).
         let automatic = model.preferences.liveActivities
-        let compactTime = model.preferences.liveActivityCompactTime
+        let compactTime = !model.preferences.liveActivityExtendedTime
+        let tapAction = model.preferences.liveActivityTapAction
         var wishes: [Wish] = []
 
         let todayPlan = plan(for: today, snapshot: snapshot, showsByDefault: automatic || manual)
         #if DEBUG
         // `-BCWLiveActivityDemoStart N`: la prova parte da sola tra N secondi, anche con l'app chiusa.
         if let plan = todayPlan, let start = demoStart, now < start.addingTimeInterval(-5),
-           let content = plan.content(at: start, theme: theme, compactTime: compactTime) {
+           let content = plan.content(at: start, theme: theme, compactTime: compactTime, tapAction: tapAction) {
             return ([Wish(dayKey: todayKey, start: start, plan: plan, content: content)], todayPlan)
         }
         #endif
         let waiting = retryAfter.map { now < $0 } ?? false
         if let plan = todayPlan, manual || (allowsAutomatic && stopped != todayKey), !waiting,
-           let content = plan.content(at: now, theme: theme, compactTime: compactTime) {
+           let content = plan.content(at: now, theme: theme, compactTime: compactTime, tapAction: tapAction) {
             let running = TimetableActivity.activities.contains {
                 $0.attributes.dayKey == todayKey && ($0.activityState == .active || $0.activityState == .stale)
             }
             if manual || running || now >= plan.autoStart.addingTimeInterval(-60) {
                 wishes.append(Wish(dayKey: todayKey, start: nil, plan: plan, content: content))
-            } else if let content = plan.content(at: plan.autoStart, theme: theme, compactTime: compactTime) {
+            } else if let content = plan.content(at: plan.autoStart, theme: theme, compactTime: compactTime, tapAction: tapAction) {
                 wishes.append(Wish(dayKey: todayKey, start: plan.autoStart, plan: plan, content: content))
             }
         }
@@ -240,7 +262,7 @@ final class LiveActivityManager {
                       let plan = plan(for: day, snapshot: snapshot, showsByDefault: automatic) else { continue }
                 let key = BCWShared.dayKey(day)
                 if stopped != key, plan.autoStart > now.addingTimeInterval(60),
-                   let content = plan.content(at: plan.autoStart, theme: theme, compactTime: compactTime) {
+                   let content = plan.content(at: plan.autoStart, theme: theme, compactTime: compactTime, tapAction: tapAction) {
                     wishes.append(Wish(dayKey: key, start: plan.autoStart, plan: plan, content: content))
                 }
                 break
@@ -312,7 +334,8 @@ final class LiveActivityManager {
                state != .pending, let theme = snapshot.map({ TimetableActivityTheme($0.theme) }) {
                 // Finite le lezioni: "Lezioni finite" per qualche minuto, poi via.
                 let until = plan.end.addingTimeInterval(Self.finishedLinger)
-                await activity.end(plan.finalContent(theme: theme), dismissalPolicy: now < until ? .after(until) : .immediate)
+                let tapAction = model?.preferences.liveActivityTapAction ?? .timetable
+                await activity.end(plan.finalContent(theme: theme, tapAction: tapAction), dismissalPolicy: now < until ? .after(until) : .immediate)
             } else {
                 await activity.end(nil, dismissalPolicy: .immediate)
             }
@@ -442,7 +465,8 @@ final class LiveActivityManager {
     /// Solo DEBUG, `-BCWLiveActivityDemo YES`: un orario finto attorno a adesso con fasi brevi
     /// (`-BCWLiveActivitySeconds N`, 60 di serie): prima lezione tra N secondi, lezioni da 2N,
     /// un intervallo da N, la seconda lezione con una verifica. Con `-BCWLiveActivityLessonLeft S`
-    /// la prima lezione è già in corso e finisce tra S secondi. Con `-BCWLiveActivityDemoStart S`
+    /// la prima lezione è già in corso e finisce tra S secondi, con `-BCWLiveActivityLastLeft S`
+    /// l'ultima (per vedere "Lezioni finite" con l'app chiusa). Con `-BCWLiveActivityDemoStart S`
     /// l'attività viene programmata (iOS 26) e parte da sola tra S secondi, prima lezione N
     /// secondi dopo.
     ///
@@ -462,7 +486,9 @@ final class LiveActivityManager {
             // `-BCWLiveActivityLessonLeft S`: la prima lezione è già in corso e finisce tra S secondi
             // (per vedere il tempo che perde delle cifre: 3610, 610, 70).
             let lessonLeft = TimeInterval(defaults.integer(forKey: "BCWLiveActivityLessonLeft"))
-            start = lessonLeft > 0 ? now.addingTimeInterval(lessonLeft - 2 * unit) : now.addingTimeInterval(delay + unit)
+            let lastLeft = TimeInterval(defaults.integer(forKey: "BCWLiveActivityLastLeft"))
+            start = lastLeft > 0 ? now.addingTimeInterval(lastLeft - 7 * unit)
+                : lessonLeft > 0 ? now.addingTimeInterval(lessonLeft - 2 * unit) : now.addingTimeInterval(delay + unit)
             defaults.set([start.timeIntervalSinceReferenceDate, unit,
                           demoStart?.timeIntervalSinceReferenceDate ?? 0], forKey: Self.demoKey)
             // Una prova nuova parte anche se oggi l'attività è stata fermata.

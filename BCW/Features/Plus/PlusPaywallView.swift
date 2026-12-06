@@ -10,12 +10,16 @@ struct PlusPaywallView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.purchase) private var purchase
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var message: Message?
     /// Raggio degli angoli in alto del foglio, letto da UIKit (`SheetCornerReader`).
     @State private var sheetRadius: CGFloat?
     @State private var appeared = false
-    /// Grazie mostrato (l'acquisto è appena riuscito, o è arrivato mentre la schermata era aperta).
-    @State private var thanked = false
+    /// Grazie mostrato (l'acquisto è appena riuscito, o è arrivato mentre la schermata era aperta). Già
+    /// all'apertura quando BCW+ è arrivata da fuori, per esempio con un codice (`opensOnThanks`).
+    @State private var thanked = PlusStore.shared.opensOnThanks && PlusStore.shared.isPurchased
+    /// Il foglio di sistema per riscattare un codice (`PlusCodeRedemption`).
+    @State private var redeeming = false
 
     private struct Message: Equatable {
         let text: String
@@ -52,7 +56,27 @@ struct PlusPaywallView: View {
         .task { await plus.loadProduct() }
         .onAppear {
             withAnimation(Motion.spatialSlow.delay(0.05)) { appeared = true }
+            if thanked {
+                Haptics.success()
+                WidgetCenter.shared.reloadAllTimelines()
+            }
         }
+        // Acquisto promosso sull'App Store: parte da solo, a schermata aperta (la conferma dell'App Store
+        // si appoggia al foglio).
+        .task(id: plus.promotedPurchase) {
+            guard plus.promotedPurchase != nil else { return }
+            try? await Task.sleep(for: .milliseconds(450))
+            guard !Task.isCancelled else { return }
+            plus.promotedPurchase = nil
+            if !plus.isPurchased && !thanked { buy() }
+        }
+        .onDisappear {
+            plus.opensOnThanks = false
+            plus.promotedPurchase = nil
+        }
+        .modifier(PlusCodeRedemption(isPresented: $redeeming) { text in
+            message = Message(text: text, isError: true)
+        })
         // Acquisto arrivato da fuori (approvato con "Chiedi di acquistare", o fatto su un altro dispositivo).
         .onChange(of: plus.isPurchased) { _, purchased in
             if purchased && !thanked { thank() }
@@ -61,7 +85,52 @@ struct PlusPaywallView: View {
 
     // MARK: Offerta
 
+    /// iPhone in orizzontale: il foglio è alto circa 380 punti, la card in alto ne prendeva quasi tutta
+    /// l'altezza e il pulsante copriva il resto. La card sta a sinistra, alta quanto il foglio, e a destra
+    /// scorrono le funzioni con il pulsante fermo in fondo.
+    private var landscape: Bool { !WindowClass.isPad && verticalSizeClass == .compact }
+
+    @ViewBuilder
     private var offer: some View {
+        if landscape {
+            landscapeOffer
+        } else {
+            portraitOffer
+        }
+    }
+
+    private var landscapeOffer: some View {
+        HStack(spacing: 0) {
+            hero
+                .frame(width: 340)
+                .padding(.leading, Self.sheetInset)
+                .padding(.vertical, Self.sheetInset)
+            ScrollView {
+                VStack(spacing: 20) {
+                    features
+                        .opacity(appeared ? 1 : 0)
+                        .offset(y: appeared ? 0 : 24)
+                    promises
+                        .opacity(appeared ? 1 : 0)
+                        .offset(y: appeared ? 0 : 32)
+                    Text("Tutto il resto di BCW resta gratuito: voti, agenda, bacheca, assenze, note e le altre funzioni. Il tuo acquisto sostiene lo sviluppo di BCW, un progetto indipendente e open source.")
+                        .font(.m3(.bodyS))
+                        .foregroundStyle(Theme.onSurfaceVariant)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 12)
+                }
+                .padding(.horizontal, 16)
+                // Sotto il pulsante di chiusura.
+                .padding(.top, Self.heroTop + 56)
+                .padding(.bottom, 16)
+            }
+            .scrollIndicators(.hidden)
+            .safeAreaInset(edge: .bottom, spacing: 0) { purchaseBar }
+        }
+    }
+
+    private var portraitOffer: some View {
         ScrollView {
             VStack(spacing: 28) {
                 hero
@@ -96,9 +165,9 @@ struct PlusPaywallView: View {
     private var hero: some View {
         VStack(spacing: 18) {
             PlusWidgetShowcase(colorScheme: colorScheme)
-                .scaleEffect(appeared ? 1 : 0.86)
+                .scaleEffect((appeared ? 1 : 0.86) * (landscape ? 0.85 : 1))
                 .opacity(appeared ? 1 : 0)
-                .padding(.top, 36)
+                .padding(.top, landscape ? 0 : 36)
             VStack(spacing: 8) {
                 PlusWordmark(size: 44)
                 Text("L'orario e i widget, per sempre")
@@ -106,9 +175,10 @@ struct PlusPaywallView: View {
                     .foregroundStyle(Theme.onPrimaryContainer.opacity(0.85))
                     .multilineTextAlignment(.center)
             }
-            .padding(.bottom, 26)
+            .padding(.bottom, landscape ? 0 : 26)
         }
-        .frame(maxWidth: .infinity)
+        // In orizzontale alta quanto il foglio, con il contenuto al centro.
+        .frame(maxWidth: .infinity, maxHeight: landscape ? .infinity : nil)
         .background {
             ZStack {
                 Theme.primaryContainer
@@ -206,15 +276,10 @@ struct PlusPaywallView: View {
             .buttonStyle(.m3(.filled, size: .m, wide: true))
             .disabled(plus.isPurchasing || plus.isRestoring)
             .accessibilityHint("Acquisto unico di BCW+")
-            HStack(spacing: 4) {
-                Button(action: restore) {
-                    HStack(spacing: 6) {
-                        if plus.isRestoring { InlineProgress(tint: Theme.primary, size: 14) }
-                        Text("Ripristina acquisti")
-                    }
-                }
-                .buttonStyle(.m3(.text, size: .xs))
-                .disabled(plus.isPurchasing || plus.isRestoring)
+            // Affiancati, uno sotto l'altro se non ci stanno (testo grande).
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 4) { secondaryActions }
+                VStack(spacing: 0) { secondaryActions }
             }
         }
         .padding(.horizontal, 16)
@@ -229,6 +294,26 @@ struct PlusPaywallView: View {
                 .ignoresSafeArea()
         }
         .animation(Motion.spatial, value: message)
+    }
+
+    @ViewBuilder
+    private var secondaryActions: some View {
+        Button(action: restore) {
+            HStack(spacing: 6) {
+                if plus.isRestoring { InlineProgress(tint: Theme.primary, size: 14) }
+                Text("Ripristina acquisti")
+            }
+        }
+        .buttonStyle(.m3(.text, size: .xs))
+        .disabled(plus.isPurchasing || plus.isRestoring)
+        // Discreto: si usa di rado (richiesta dell'utente, 4.1).
+        Button("Riscatta un codice") {
+            Haptics.tap()
+            message = nil
+            redeeming = true
+        }
+        .buttonStyle(.m3(.text, size: .xs))
+        .disabled(plus.isPurchasing || plus.isRestoring)
     }
 
     private func buy() {

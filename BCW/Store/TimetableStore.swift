@@ -50,11 +50,31 @@ final class TimetableStore {
               let stored = try? TimetableBackup.decoder().decode(Timetable.self, from: data) else {
             timetable = Timetable()
             rebuildIndex()
+            // Senza un orario salvato le regole nuove valgono già: niente da aggiornare più avanti.
+            _ = markTestRuleDefaults41()
             return
         }
         timetable = stored
+        if markTestRuleDefaults41(), timetable.testRules == .none {
+            timetable.testRules = TestHidingRules()
+            save()
+        }
         rebuildIndex()
         removeUnreferencedFiles()
+    }
+
+    /// Aggiornando alla 4.1 (una volta per account): chi non aveva mai toccato le regole delle verifiche
+    /// nascoste (tutte vuote, come di serie nella 4.0) riceve quelle nuove, con le verifiche senza lezione
+    /// nascoste (richiesta dell'utente). Un orario della 4.0 salvava sempre `unmatched: false`, quindi
+    /// "mai toccate" = uguali a `TestHidingRules.none`. Restituisce `true` la prima volta per l'account; un
+    /// account senza orario viene segnato subito, così "Elimina tutte le regole" fatto dopo non torna indietro.
+    private func markTestRuleDefaults41() -> Bool {
+        guard let owner else { return false }
+        let key = "testRuleDefaults41"
+        var done = Set(UserDefaults.standard.stringArray(forKey: key) ?? [])
+        guard done.insert(Self.safeName(owner)).inserted else { return false }
+        UserDefaults.standard.set(done.sorted(), forKey: key)
+        return true
     }
 
     /// Elimina tutti i dati dell'orario di un proprietario (usato per la demo).

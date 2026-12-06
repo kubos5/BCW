@@ -15,6 +15,9 @@ struct MainTabView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.windowClass) private var windowClass
     @Environment(\.railExpands) private var railExpands
+    @Environment(\.phoneLandscape) private var phoneLandscape
+    /// iPhone in orizzontale: la Dynamic Island è a sinistra (`IslandSideReader`).
+    @State private var islandOnLeading = true
     @State private var selection: AppTab = MainTabView.initialTab
     /// Ultima scheda prima della ricerca (iPad largo senza Liquid Glass): la X della ricerca ci torna.
     @State private var lastSelection: AppTab = .dashboard
@@ -131,7 +134,8 @@ struct MainTabView: View {
         // La barra sta sopra le schede: lo spazio che occupa lo riserva ogni pagina (`pageChrome`),
         // perché né la `TabView` né le pile di navigazione passano il margine di un `safeAreaInset`.
         .overlay(alignment: .bottom) {
-            if !glass && !isRegular && !chrome.hidesBar {
+            // Sull'iPhone in orizzontale c'è la barra laterale (`PhoneLandscapeRail`).
+            if !glass && !isRegular && !phoneLandscape && !chrome.hidesBar {
                 M3NavigationBar(tabs: AppTab.mainTabs(timetable: showsTimetable), selection: selection,
                                 badge: model.unreadNoticesCount) { tab in
                     tabSelection.wrappedValue = tab
@@ -165,7 +169,16 @@ struct MainTabView: View {
             case let .timetable(day) where !showsTimetable:
                 selection = .dashboard
                 model.openedLink = .dashboard(day)
-            case .timetable: selection = .timetable
+            case let .timetableEvent(day, _) where !showsTimetable:
+                selection = .dashboard
+                model.openedLink = .dashboard(day)
+            // Il giorno (e il dettaglio dell'evento) li apre `TimetableView`.
+            case .timetable, .timetableEvent:
+                selection = .timetable
+                // Senza BCW+ la scheda mostra l'invito all'acquisto: il giorno non serve (e non deve
+                // restare in attesa fino all'acquisto).
+                if !PlusStore.shared.isUnlocked { model.openedLink = nil }
+            case .app: model.openedLink = nil
             case .grades:
                 selection = .grades
                 model.openedLink = nil
@@ -268,7 +281,26 @@ struct MainTabView: View {
             .ignoresSafeArea(.container, edges: wide ? .bottom : [])
             .background((wide ? Theme.surfaceContainer : Theme.background).ignoresSafeArea())
         } else {
-            tabs
+            // iPhone: in orizzontale senza Liquid Glass la barra di navigazione laterale prende il posto
+            // di quella in basso. La `TabView` resta sempre la stessa (anche in verticale sta in questo
+            // `HStack`, da sola): ruotando pile di navigazione e pagine aperte restano.
+            let rail = phoneLandscape && !ThemeStore.shared.liquidGlass
+            HStack(spacing: 0) {
+                if rail {
+                    PhoneLandscapeRail(tabs: AppTab.mainTabs(timetable: model.preferences.showsTimetableTab),
+                                       selection: selection, badge: model.unreadNoticesCount,
+                                       select: { tabSelection.wrappedValue = $0 },
+                                       longPressYou: { switchingAccount = true })
+                }
+                tabs
+            }
+            // Con l'isola a destra la barra prende la zona non sicura a sinistra, vuota: le pagine
+            // cominciano subito dopo la barra (la loro zona sicura a sinistra diventa 0).
+            .ignoresSafeArea(.container, edges: rail && !islandOnLeading ? .leading : [])
+            .background {
+                if rail { Theme.background.ignoresSafeArea() }
+                IslandSideReader { islandOnLeading = $0 }
+            }
         }
     }
 
@@ -508,10 +540,13 @@ private struct MaterialTab: ViewModifier {
     let reselection: Int
     @Environment(\.tabChrome) private var chrome
     @Environment(\.windowClass) private var windowClass
+    @Environment(\.phoneLandscape) private var phoneLandscape
 
     func body(content: Content) -> some View {
         let glass = ThemeStore.shared.liquidGlass
-        let regular = windowClass == .regular
+        // Barra di navigazione laterale (iPad largo, iPhone in orizzontale senza Liquid Glass): niente
+        // spazio in fondo e resta anche in modifica.
+        let regular = windowClass == .regular || (phoneLandscape && !glass)
         // Sull'iPad largo la barra di navigazione (laterale o in alto) resta anche in modifica: M3
         // vieta la barra degli strumenti insieme alla barra in basso, non insieme a quella laterale.
         let hidden = (chrome?.hidesBar ?? false) && !regular

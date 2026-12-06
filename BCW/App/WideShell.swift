@@ -201,7 +201,7 @@ struct NavigationRail: View {
     }
 }
 
-private struct RailItem: View {
+struct RailItem: View {
     let tab: MainTabView.AppTab
     let selected: Bool
     let expanded: Bool
@@ -409,5 +409,18 @@ struct SidebarBottomActions: View {
             .accessibilityLabel("Aggiorna")
         }
         .buttonStyle(.glass)
+        // UIKit mette la barra in fondo da bordo a bordo (Impostazioni toccava il bordo dello schermo,
+        // segnalato dall'utente, 4.1): stesso margine delle voci e dell'intestazione.
+        .padding(.horizontal, Self.horizontalInset)
+    }
+
+    private static var horizontalInset: CGFloat {
+        #if DEBUG
+        // Prove: `-BCWSidebarBottomInset N` cambia il margine.
+        if UserDefaults.standard.object(forKey: "BCWSidebarBottomInset") != nil {
+            return CGFloat(UserDefaults.standard.double(forKey: "BCWSidebarBottomInset"))
+        }
+        #endif
+        return 16
     }
 }

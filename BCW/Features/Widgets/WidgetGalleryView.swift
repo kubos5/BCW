@@ -7,7 +7,8 @@ import WidgetKit
 /// dell'istantanea che l'app scrive per i widget (o con quelli di esempio), in chiaro o scuro e
 /// nelle modalità di resa. Argomenti: `-BCWWidgetGalleryScheme light|dark`,
 /// `-BCWWidgetGalleryLook fullColor|accented|vibrant`, `-BCWWidgetGalleryKind timetable|now|…`,
-/// `-BCWWidgetGallerySource app|sample|signedOut|empty` (dati, esempio o stati vuoti),
+/// `-BCWWidgetGallerySource app|sample|signedOut|empty|unavailable` (dati, esempio, stati vuoti o
+/// senza App Group in comune con l'app),
 /// `-BCWWidgetGalleryBackground system|theme` (lo sfondo di "Modifica widget");
 /// `-BCWNowMinute N` sposta l'ora.
 struct WidgetGalleryView: View {
@@ -30,7 +31,7 @@ struct WidgetGalleryView: View {
 
     /// Dati mostrati: quelli dell'app, l'esempio della galleria di iOS o gli stati vuoti.
     enum Source: String, CaseIterable {
-        case app, sample, signedOut, empty
+        case app, sample, signedOut, empty, unavailable
 
         var title: String {
             switch self {
@@ -38,6 +39,7 @@ struct WidgetGalleryView: View {
             case .sample: "Esempio"
             case .signedOut: "Senza account"
             case .empty: "Vuoto"
+            case .unavailable: "Senza gruppo"
             }
         }
 
@@ -61,6 +63,9 @@ struct WidgetGalleryView: View {
                 // Con l'account ma senza orario, compiti, verifiche e voti.
                 WidgetSnapshot(generatedAt: now, signedIn: true, accountName: "Prova",
                                theme: model.widgets.current?.theme ?? .init())
+            case .unavailable:
+                // Come la legge l'estensione senza un App Group in comune con l'app.
+                WidgetSnapshot(theme: model.widgets.current?.theme ?? .init(), storageUnavailable: true)
             }
         }
     }
@@ -102,6 +107,11 @@ struct WidgetGalleryView: View {
             Text("Widget")
                 .font(.m3(34, weight: 500, rounded: true))
                 .padding(.top, 8)
+            if !WidgetExporter.isSharedStorageAvailable {
+                Text("Nessun App Group in comune con i widget: quelli veri non ricevono i dati.")
+                    .font(.m3(13))
+                    .foregroundStyle(Theme.error)
+            }
             SegmentedButtons(selection: Binding(get: { scheme ?? systemScheme }, set: { scheme = $0 }),
                              options: [(ColorScheme.light, "Chiaro", "sun"), (ColorScheme.dark, "Scuro", "contrast")])
             SegmentedButtons(selection: $look, options: [(WidgetLook.fullColor, "Colori", nil),
@@ -204,8 +214,8 @@ private struct LiveActivityGallery: View {
             ("Prima dell'inizio", state(start: now.addingTimeInterval(12 * minute), now: now)),
             ("Prima dell'inizio, più di un'ora", state(start: now.addingTimeInterval(95 * minute), now: now)),
             ("Lezione in corso", state(start: now.addingTimeInterval(-20 * minute), now: now)),
-            ("Lezione in corso, tempo compatto", state(start: now.addingTimeInterval(-20 * minute), now: now, compact: true)),
-            ("Più di un'ora, tempo compatto", state(start: now.addingTimeInterval(95 * minute), now: now, compact: true)),
+            ("Lezione in corso, ora estesa", state(start: now.addingTimeInterval(-20 * minute), now: now, compact: false)),
+            ("Più di un'ora, ora estesa", state(start: now.addingTimeInterval(95 * minute), now: now, compact: false)),
             ("Intervallo", state(start: now.addingTimeInterval(-70 * minute), now: now)),
             ("Ultima lezione", state(start: now.addingTimeInterval(-170 * minute), now: now)),
             ("Lezioni finite", plan(start: now.addingTimeInterval(-300 * minute))?.finalContent(theme: theme).state),
@@ -236,13 +246,14 @@ private struct LiveActivityGallery: View {
         TimetableActivityPlan(day: start, items: TimetableActivityPlan.sampleItems(start: start, unit: 1800))
     }
 
-    private func state(start: Date, now: Date, compact: Bool = false) -> TimetableActivityState? {
+    private func state(start: Date, now: Date, compact: Bool = true) -> TimetableActivityState? {
         plan(start: start)?.content(at: now, theme: theme, compactTime: compact)?.state
     }
 
     /// Compatta (forma e tempo ai lati della fotocamera), minima ed espansa, sul nero dell'isola.
     private func island(_ state: TimetableActivityState) -> some View {
         let island = TimetableActivityIsland(state: state, isStale: false)
+        let limited = TimetableActivityIsland(state: state, isStale: false, forcesLimitedWidth: true)
         let black = Color(rgb: 0x050505)
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
@@ -259,6 +270,14 @@ private struct LiveActivityGallery: View {
                 island.minimal
                     .frame(width: 37, height: 37)
                     .background(black, in: .circle)
+                // Isola stretta (iPhone in orizzontale): l'anello al posto del tempo.
+                VStack(spacing: 4) {
+                    limited.compactLeading
+                    limited.compactTrailing
+                }
+                .frame(width: 37)
+                .padding(.vertical, 6)
+                .background(black, in: .capsule)
             }
             .environment(\.colorScheme, .dark)
             VStack(alignment: .leading, spacing: 6) {

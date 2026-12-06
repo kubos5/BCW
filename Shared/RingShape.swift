@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Arco dell'anello della media: la parte piena (ondulata) o la traccia dopo lo spazio.
+/// Arco dell'anello della media: la parte piena (ondulata se abbastanza lunga) o la traccia dopo lo spazio.
 struct RingShape: Shape {
     var progress: Double
     let lineWidth: CGFloat
@@ -30,14 +30,16 @@ struct RingShape: Shape {
         }
         guard progress > 0 else { return path }
         let to = progress >= 0.999 ? start + 2 * .pi : end
-        if !wavy {
+        let wavelength = max(16, Double(size) / 4)
+        let length = (to - start) * Double(r)
+        // Un arco corto resta liscio; l'onda cresce tra 1 e 1,5 lunghezze d'onda (`WaveRamp`).
+        let ramp = wavy ? WaveRamp.scale(length: length, wavelength: wavelength) : 0
+        if ramp <= 0 {
             path.addArc(center: center, radius: r, startAngle: .radians(start), endAngle: .radians(to), clockwise: false)
             return path
         }
         // L'onda si appiattisce agli estremi, così l'arco comincia e finisce sul cerchio.
-        let amplitude = min(3, Double(size) / 40)
-        let wavelength = max(16, Double(size) / 4)
-        let length = (to - start) * Double(r)
+        let amplitude = min(3, Double(size) / 40) * ramp
         let steps = max(8, Int(ceil(length / 2)))
         for i in 0...steps {
             let t = start + (to - start) * Double(i) / Double(steps)

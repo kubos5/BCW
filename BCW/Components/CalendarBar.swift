@@ -14,8 +14,13 @@ struct CalendarBar: View {
     var horizontalPadding: CGFloat?
     /// Pallini di verifiche, compiti, eventi e assenze sotto i giorni (non nel Registro delle lezioni).
     var showsDots = true
+    /// Solo il periodo e le frecce, senza i giorni: nella settimana dell'Orario sull'iPhone in orizzontale
+    /// i giorni sono le intestazioni delle colonne (`TimetableTimeline`).
+    var showsDays = true
     let pickDate: () -> Void
     @Environment(\.pageGutter) private var gutter
+    /// iPhone in orizzontale: giorni più bassi (schermo basso).
+    @Environment(\.phoneLandscape) private var phoneLandscape
 
     private static let weekdaySymbols = ["L", "M", "M", "G", "V", "S", "D"]
 
@@ -24,7 +29,7 @@ struct CalendarBar: View {
         let weeks = showsMonth ? Self.weeks(of: month) : [selectedDay.startOfWeek]
         VStack(spacing: 6) {
             header
-            if showsMonth {
+            if showsMonth && showsDays {
                 HStack(spacing: 4) {
                     ForEach(Self.weekdaySymbols.indices, id: \.self) { index in
                         Text(Self.weekdaySymbols[index])
@@ -35,23 +40,25 @@ struct CalendarBar: View {
                 }
                 .frame(height: 20)
             }
-            VStack(spacing: 4) {
-                ForEach(weeks, id: \.self) { week in
-                    row(week, month: showsMonth ? month : nil)
-                        .transition(.opacity)
-                }
-            }
-            .contentShape(.rect)
-            .gesture(
-                DragGesture(minimumDistance: 20)
-                    .onEnded { value in
-                        guard abs(value.translation.width) > abs(value.translation.height) * 1.5 else { return }
-                        shift(value.translation.width < 0 ? 1 : -1)
+            if showsDays {
+                VStack(spacing: 4) {
+                    ForEach(weeks, id: \.self) { week in
+                        row(week, month: showsMonth ? month : nil)
+                            .transition(.opacity)
                     }
-            )
+                }
+                .contentShape(.rect)
+                .gesture(
+                    DragGesture(minimumDistance: 20)
+                        .onEnded { value in
+                            guard abs(value.translation.width) > abs(value.translation.height) * 1.5 else { return }
+                            shift(value.translation.width < 0 ? 1 : -1)
+                        }
+                )
+            }
         }
         .padding(.horizontal, horizontalPadding ?? gutter)
-        .padding(.bottom, 12)
+        .padding(.bottom, showsDays ? 12 : 4)
     }
 
     private var header: some View {
@@ -96,7 +103,7 @@ struct CalendarBar: View {
                 .equatable()
             }
         }
-        .frame(height: compact ? 44 : 68)
+        .frame(height: compact ? (phoneLandscape ? 36 : 44) : (phoneLandscape ? 58 : 68))
     }
 
     /// "12 – 18 ottobre", oppure "28 set – 4 ott" a cavallo di due mesi.

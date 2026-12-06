@@ -35,8 +35,24 @@ nonisolated struct WidgetSnapshot: Codable, Equatable, Sendable {
     /// Prezzo di BCW+ nella valuta dell'utente, per i widget bloccati.
     var plusPrice: String?
 
+    /// Nessun contenitore condiviso con l'app (App Group mancante o diverso, es. IPA installati con
+    /// AltStore, SideStore, Feather…): lo segna l'estensione, l'app non lo scrive mai. I widget lo dicono
+    /// invece di chiedere l'accesso.
+    var storageUnavailable: Bool?
+
     /// I widget sono bloccati (BCW+ non acquistata nella build dell'App Store).
     var isLocked: Bool { locked == true }
+
+    /// I widget non possono leggere i dati dell'app (`storageUnavailable`).
+    var isStorageUnavailable: Bool { storageUnavailable == true }
+
+    /// Ciò che legge l'estensione quando non trova l'istantanea: senza contenitore condiviso lo dice,
+    /// altrimenti l'app non l'ha ancora scritta (nessun accesso).
+    static func missing() -> WidgetSnapshot {
+        var snapshot = WidgetSnapshot()
+        if !AppGroup.isAvailable { snapshot.storageUnavailable = true }
+        return snapshot
+    }
 
     // MARK: Tipi
 
@@ -157,27 +173,81 @@ nonisolated struct WidgetSnapshot: Codable, Equatable, Sendable {
 
     // MARK: Archivio
 
-    /// File dell'istantanea nel contenitore dell'App Group (`nil` senza l'App Group).
-    static var fileURL: URL? {
-        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: BCWShared.appGroup)?
-            .appendingPathComponent("Widgets", isDirectory: true)
-            .appendingPathComponent("snapshot.json")
+    /// File dell'istantanea nel primo contenitore condiviso (`nil` senza App Group utilizzabile).
+    static var fileURL: URL? { fileURLs.first }
+
+    /// File dell'istantanea in ogni contenitore condiviso utilizzabile (`AppGroup`, di solito uno).
+    static var fileURLs: [URL] {
+        AppGroup.containers.map {
+            $0.url.appendingPathComponent("Widgets", isDirectory: true).appendingPathComponent("snapshot.json")
+        }
     }
 
-    /// L'istantanea salvata, se c'è ed è di una versione conosciuta.
+    /// L'istantanea salvata, se c'è ed è di una versione conosciuta (la più recente, se l'app l'ha
+    /// scritta in più contenitori).
     static func load() -> WidgetSnapshot? {
-        guard let url = fileURL, let data = try? Data(contentsOf: url),
-              let snapshot = try? JSONDecoder().decode(WidgetSnapshot.self, from: data),
-              snapshot.version <= currentVersion else { return nil }
-        return snapshot
+        if case let .found(snapshot) = read() { return snapshot }
+        return nil
     }
 
-    func save() throws {
-        guard let url = Self.fileURL else { throw CocoaError(.fileNoSuchFile) }
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+    /// Esito della lettura dell'istantanea salvata.
+    enum Stored {
+        case found(WidgetSnapshot)
+        /// Nessun file: l'app non l'ha ancora scritta (o non c'è un contenitore condiviso).
+        case missing
+        /// Il file c'è ma non si legge: dopo un riavvio, prima del primo sblocco, la protezione dei dati
+        /// lo tiene chiuso (o è di una versione che questa estensione non conosce). Non vuol dire
+        /// "nessun accesso": l'estensione riprova poco dopo.
+        case unreadable
+    }
+
+    /// Codifica dell'istantanea. Una media non finita (NaN) farebbe fallire la codifica predefinita e i
+    /// widget resterebbero senza dati: i valori non finiti diventano testo.
+    static func encoder() -> JSONEncoder {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        try encoder.encode(self).write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        encoder.nonConformingFloatEncodingStrategy = .convertToString(positiveInfinity: "inf", negativeInfinity: "-inf", nan: "nan")
+        return encoder
+    }
+
+    static func decoder() -> JSONDecoder {
+        let decoder = JSONDecoder()
+        decoder.nonConformingFloatDecodingStrategy = .convertFromString(positiveInfinity: "inf", negativeInfinity: "-inf", nan: "nan")
+        return decoder
+    }
+
+    static func read() -> Stored {
+        let decoder = decoder()
+        var exists = false
+        var snapshots: [WidgetSnapshot] = []
+        for url in fileURLs where FileManager.default.fileExists(atPath: url.path) {
+            exists = true
+            guard let data = try? Data(contentsOf: url),
+                  let snapshot = try? decoder.decode(WidgetSnapshot.self, from: data),
+                  snapshot.version <= currentVersion else { continue }
+            snapshots.append(snapshot)
+        }
+        if let newest = snapshots.max(by: { $0.generatedAt < $1.generatedAt }) { return .found(newest) }
+        return exists ? .unreadable : .missing
+    }
+
+    /// Scrive l'istantanea in tutti i contenitori condivisi; riesce se almeno una scrittura riesce.
+    func save() throws {
+        let urls = Self.fileURLs
+        guard !urls.isEmpty else { throw CocoaError(.fileNoSuchFile) }
+        let data = try Self.encoder().encode(self)
+        var lastError: Error?
+        var saved = false
+        for url in urls {
+            do {
+                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+                saved = true
+            } catch {
+                lastError = error
+            }
+        }
+        if !saved, let lastError { throw lastError }
     }
 }
 

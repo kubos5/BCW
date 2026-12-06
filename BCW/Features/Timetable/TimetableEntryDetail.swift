@@ -15,6 +15,9 @@ struct TimetableEntryDetail: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let request: TimetableDetailRequest
+    /// Vero finché c'è qualcosa da non perdere chiudendo il foglio dal codice: modifiche ricorrenti da
+    /// applicare agli eventi con lo stesso nome, un file o una foto in scelta, un'anteprima aperta.
+    var hasPendingChanges: Binding<Bool>?
     var onEdit: (TimetableEntry) -> Void = { _ in }
 
     /// L'evento com'era all'apertura: se cambiano note, file o verifica ricorrenti si propone
@@ -49,8 +52,27 @@ struct TimetableEntryDetail: View {
             }
             .sheetChrome(entry?.displayTitle ?? "Evento", leading: .close { finish() }, trailing: trailingActions)
         }
+        // Dentro il foglio (sotto il suo `overlayHost`): fuori i dialoghi finivano dietro il foglio e, con
+        // una modifica ricorrente, Fine e la X non facevano nulla.
+        .m3Dialog("Errore", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }),
+                  message: errorMessage) {
+            [.cancel("OK")]
+        }
+        .m3Dialog("Applicare le modifiche anche agli altri eventi «\(entry?.displayTitle ?? "")»?",
+                  isPresented: $askingPropagation,
+                  message: "Nota, file e verifica di ogni settimana verranno aggiornati in tutti gli eventi con lo stesso nome. Le modifiche dei singoli giorni restano solo a questo evento.",
+                  stacked: true) {
+            [DialogAction(title: "Applica a tutti (\(sameName.count + 1))", style: .strong) {
+                propagateRecurringChanges()
+                dismiss()
+            },
+             DialogAction(title: "Solo a questo evento") { dismiss() },
+             .cancel()]
+        }
         .m3Sheet()
         .interactiveDismissDisabled(hasRecurringChanges && !sameName.isEmpty)
+        .onChange(of: isBusy, initial: true) { _, busy in hasPendingChanges?.wrappedValue = busy }
+        .onDisappear { hasPendingChanges?.wrappedValue = false }
         .onAppear {
             guard original == nil, let entry else { return }
             original = entry
@@ -90,21 +112,6 @@ struct TimetableEntryDetail: View {
             }
         }
         .quickLookPreview($previewURL)
-        .m3Dialog("Errore", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }),
-                  message: errorMessage) {
-            [.cancel("OK")]
-        }
-        .m3Dialog("Applicare le modifiche anche agli altri eventi «\(entry?.displayTitle ?? "")»?",
-                  isPresented: $askingPropagation,
-                  message: "Nota, file e verifica di ogni settimana verranno aggiornati in tutti gli eventi con lo stesso nome. Le modifiche dei singoli giorni restano solo a questo evento.",
-                  stacked: true) {
-            [DialogAction(title: "Applica a tutti (\(sameName.count + 1))", style: .strong) {
-                propagateRecurringChanges()
-                dismiss()
-            },
-             DialogAction(title: "Solo a questo evento") { dismiss() },
-             .cancel()]
-        }
     }
 
     private var trailingActions: [SheetAction] {
@@ -130,6 +137,11 @@ struct TimetableEntryDetail: View {
         guard let original, let entry else { return false }
         return original.note != entry.note || original.attachments != entry.attachments
             || original.isWeeklyTest != entry.isWeeklyTest
+    }
+
+    private var isBusy: Bool {
+        (hasRecurringChanges && !sameName.isEmpty) || askingPropagation || showingFileImporter
+            || showingPhotoPicker || previewURL != nil
     }
 
     private func finish() {

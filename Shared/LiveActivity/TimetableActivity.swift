@@ -21,6 +21,19 @@ nonisolated enum LiveActivityChoice: String, Codable, Hashable, Sendable, CaseIt
     }
 }
 
+// MARK: - Tocco
+
+/// Cosa fa un tocco sull'attività (Impostazioni › Orario › Attività in diretta, richiesta dell'utente,
+/// 4.1). Sta nello stato, così cambia senza rifare l'attività.
+nonisolated enum LiveActivityTapAction: String, Codable, Hashable, Sendable, CaseIterable {
+    /// Apre BCW dov'era rimasta.
+    case open
+    /// Apre l'Orario sul giorno dell'attività (come fino alla 4.0.1).
+    case timetable
+    /// Apre l'Orario sul giorno e il dettaglio dell'evento mostrato.
+    case event
+}
+
 // MARK: - Attributi e stato
 
 /// Attività in diretta "Orario di oggi": la lezione in corso con il tempo che manca e
@@ -49,12 +62,15 @@ nonisolated struct TimetableActivityState: Codable, Hashable, Sendable {
     var lessonCount: Int
     var theme: TimetableActivityTheme
     /// Tempo in formato compatto ("1h39", "45min", "15s") nella Dynamic Island ai lati della
-    /// fotocamera (Impostazioni › Orario). Facoltativo: gli stati di prima non ce l'hanno.
+    /// fotocamera: di serie dalla 4.1, esteso con "Ora estesa" (Impostazioni › Orario › Attività in
+    /// diretta). Facoltativo: gli stati di prima non ce l'hanno (e lì vale esteso).
     var compactTime: Bool?
     /// Tratto del conto alla rovescia (`TimetableActivityPhase.timerStep`): cambia quando il tempo
     /// perde delle cifre. L'isola prende la larghezza solo quando viene ridisegnata, e iOS la
     /// ridisegna solo se lo stato cambia: senza questo valore l'aggiornamento non partiva.
     var timerStep: Int?
+    /// Cosa fa il tocco (`nil`: l'Orario sul giorno, come negli stati della 4.0.1).
+    var tapAction: LiveActivityTapAction?
 
     /// La fase da mostrare: quella in corso al momento del disegno, anche se il contenuto non è ancora
     /// scaduto (iOS lo segna scaduto non prima di 120 s dall'ultimo aggiornamento: un disegno più tardi
@@ -64,6 +80,21 @@ nonisolated struct TimetableActivityState: Codable, Hashable, Sendable {
         guard !phases.isEmpty else { return nil }
         let current = phases.indices.last { phases[$0].start <= now } ?? 0
         return phases[isStale ? max(current, min(1, phases.count - 1)) : current]
+    }
+
+    /// Il collegamento del tocco sulla fase mostrata (`phase(isStale:)`) del giorno `dayKey`. Con il
+    /// dettaglio dell'evento: la lezione in corso; prima dell'inizio la prima lezione; in un intervallo
+    /// dell'orario l'intervallo, in un'ora libera la lezione dopo; a lezioni finite solo il giorno
+    /// (non c'è un evento in corso, e serve più l'elenco del giorno che l'ultima lezione).
+    func url(dayKey: String, isStale: Bool, now: Date = FrozenClock.now) -> URL {
+        let day = BCWShared.day(fromKey: dayKey)
+        switch tapAction ?? .timetable {
+        case .open: return DeepLink.app.url
+        case .timetable: return DeepLink.timetable(day).url
+        case .event:
+            guard let day, let id = phase(isStale: isStale, now: now)?.eventID else { return DeepLink.timetable(day).url }
+            return DeepLink.timetableEvent(day, event: id).url
+        }
     }
 
     /// Rispetto a `other` cambia solo il tratto del conto alla rovescia.
@@ -101,6 +132,18 @@ nonisolated struct TimetableActivityPhase: Codable, Hashable, Sendable {
     var title: String?
     /// Posizione della lezione in evidenza (1 = la prima del giorno).
     var position: Int
+    /// Evento dell'orario dell'intervallo (`id` di `WidgetSnapshot.Event`), solo per gli intervalli
+    /// dell'orario. Facoltativo: gli stati della 4.0.1 non ce l'hanno.
+    var breakID: String?
+
+    /// L'evento che un tocco apre (`LiveActivityTapAction.event`, vedi `TimetableActivityState.url`).
+    var eventID: String? {
+        switch kind {
+        case .before, .lesson: lesson?.eventID
+        case .pause: breakID ?? lesson?.eventID
+        case .finished: nil
+        }
+    }
 
     var interval: ClosedRange<Date> { start...max(start.addingTimeInterval(1), end) }
 
@@ -134,6 +177,9 @@ nonisolated struct TimetableActivityLesson: Codable, Hashable, Sendable {
     var tint: WidgetSnapshot.Tint
     /// C'è una verifica (segnata a mano o di Classeviva, non nascosta).
     var isTest: Bool
+    /// Evento dell'orario della prima ora (`id` di `WidgetSnapshot.Event`; `nil` nelle prove e negli
+    /// stati della 4.0.1).
+    var eventID: String?
 
     var interval: ClosedRange<Date> { start...max(start.addingTimeInterval(1), end) }
 }
@@ -177,6 +223,8 @@ nonisolated struct TimetableActivityTheme: Codable, Hashable, Sendable {
 nonisolated struct TimetableActivityPlan {
     /// Un evento dell'orario con le sue date.
     struct Item {
+        /// `id` dell'evento nell'istantanea (per il tocco che apre il dettaglio).
+        var id: String?
         var title: String
         var room = ""
         var teacher = ""
@@ -233,7 +281,8 @@ nonisolated struct TimetableActivityPlan {
                 }
             }
             merged.append(TimetableActivityLesson(title: item.title, room: item.room, teacher: item.teacher,
-                                                  start: start, end: item.end, tint: item.tint, isTest: item.isTest))
+                                                  start: start, end: item.end, tint: item.tint, isTest: item.isTest,
+                                                  eventID: item.id))
         }
         // Mentre è in corso un intervallo si vede l'intervallo: le lezioni perdono i tratti coperti
         // (una lezione con un intervallo in mezzo diventa due).
@@ -277,7 +326,8 @@ nonisolated struct TimetableActivityPlan {
                 addWait(until: start)
                 phases.append(TimetableActivityPhase(kind: .pause, start: start, end: pause.end,
                                                      lesson: lesson(upcoming), next: lesson(upcoming + 1),
-                                                     title: pause.title, position: min(upcoming + 1, lessons.count)))
+                                                     title: pause.title, position: min(upcoming + 1, lessons.count),
+                                                     breakID: pause.id))
                 cursor = pause.end
                 pending.removeFirst()
             } else {
@@ -305,7 +355,7 @@ nonisolated struct TimetableActivityPlan {
             LiveActivityChoice.includes($0.liveActivity, showsByDefault: showsByDefault)
         }
         let items = events.map { event in
-            Item(title: event.title, room: event.room, teacher: event.teacher,
+            Item(id: event.id, title: event.title, room: event.room, teacher: event.teacher,
                  start: BCWShared.date(start, minute: event.start), end: BCWShared.date(start, minute: event.end),
                  tint: event.tint, isTest: event.isTest || event.hasTest == true, isBreak: event.isBreak)
         }
@@ -326,21 +376,23 @@ nonisolated struct TimetableActivityPlan {
 
     /// Contenuto dell'attività a un certo istante: la fase in corso e le successive, scaduto alla
     /// fine della fase in corso. `nil` dopo l'ultima lezione.
-    func content(at date: Date, theme: TimetableActivityTheme,
-                 compactTime: Bool = false) -> ActivityContent<TimetableActivityState>? {
+    func content(at date: Date, theme: TimetableActivityTheme, compactTime: Bool = true,
+                 tapAction: LiveActivityTapAction = .timetable) -> ActivityContent<TimetableActivityState>? {
         guard date < end else { return nil }
         let index = phaseIndex(at: date)
         let shown = Array(phases[index...].prefix(Self.carried))
         return ActivityContent(state: TimetableActivityState(phases: shown, lessonCount: lessons.count, theme: theme,
                                                              compactTime: compactTime,
-                                                             timerStep: phases[index].timerStep(at: date)),
+                                                             timerStep: phases[index].timerStep(at: date),
+                                                             tapAction: tapAction),
                                staleDate: phases[index].end)
     }
 
     /// Contenuto finale, quando l'attività finisce: lezioni finite.
-    func finalContent(theme: TimetableActivityTheme) -> ActivityContent<TimetableActivityState> {
+    func finalContent(theme: TimetableActivityTheme,
+                      tapAction: LiveActivityTapAction = .timetable) -> ActivityContent<TimetableActivityState> {
         ActivityContent(state: TimetableActivityState(phases: Array(phases.suffix(1)), lessonCount: lessons.count,
-                                                      theme: theme),
+                                                      theme: theme, tapAction: tapAction),
                         staleDate: nil)
     }
 

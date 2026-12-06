@@ -15,6 +15,9 @@ struct BCWApp: App {
         AppIconGenerator.runIfRequested()
         WidgetSelfTest.runIfRequested()
         #endif
+        // BCW+: transazioni e acquisti promossi sull'App Store, ascoltati da subito (anche quando l'App Store
+        // apre l'app a freddo per un acquisto promosso).
+        PlusStore.shared.start()
     }
 
     var body: some Scene {
@@ -42,6 +45,9 @@ struct RootView: View {
     /// Orario di Class Timetable aperto da un'altra app ("Apri con BCW").
     @State private var openedTimetable: ClassTimetableImportRequest?
     @State private var openedFileError: String?
+    /// File aperto con "Apri con BCW" ad app chiusa, arrivato prima della fine dell'avvio: si apre appena si
+    /// sa se c'è un account (prima diceva "Accedi a un account" anche con un account salvato).
+    @State private var pendingFileURL: URL?
     #if DEBUG
     /// Galleria di prova dei widget (`-BCWWidgetGallery YES`).
     @State private var showsWidgetGallery = UserDefaults.standard.bool(forKey: "BCWWidgetGallery")
@@ -62,6 +68,9 @@ struct RootView: View {
                 Group {
                     MainTabView()
                 }
+                // Sotto il blocco con Face ID e l'introduzione niente fogli aperti da un collegamento
+                // (il dettaglio dell'evento dall'attività in diretta aspetta lo sblocco).
+                .environment(\.appIsBlocked, lock.isLocked || Onboarding.shared.isPresented)
                 // Cambiando account tutto scompare e riappare con i nuovi dati (`changeSession`).
                 .opacity(model.isChangingSession ? 0 : 1)
                 .background(Theme.background.ignoresSafeArea())
@@ -115,6 +124,10 @@ struct RootView: View {
         .appTheme()
         .modifier(AppIconStatusReporter())
         .modifier(LiveActivityFailureReporter())
+        // Acquisto promosso sull'App Store, grazie dopo un codice: non sopra avvio, introduzione e blocco.
+        .modifier(PlusRequestPresenter(isBlocked: model.phase == .launching || (lock.isLocked && model.phase == .signedIn)
+                                           || model.isChangingSession,
+                                       isOnboarding: Onboarding.shared.isPresented))
         .overlayHost()
         // Classe della finestra (iPad largo o layout dell'iPhone), anche per menu e dialoghi.
         .modifier(WindowLayoutReader())
@@ -137,7 +150,6 @@ struct RootView: View {
             DebugScript.shared.start()
             #endif
             model.bootstrap()
-            PlusStore.shared.start()
             #if DEBUG
             // Per le prove: `-BCWPaywall YES` apre la schermata di BCW+ (build dell'App Store).
             if UserDefaults.standard.bool(forKey: "BCWPaywall") { PlusStore.shared.presentPaywall() }
@@ -167,6 +179,12 @@ struct RootView: View {
         // Collegamenti `bcw://` dei widget (scheda e giorno) e file `.timetable` aperti da un'altra app.
         .onOpenURL { url in
             if url.isFileURL { openFile(url) } else { model.open(url) }
+        }
+        .onChange(of: model.phase) { _, phase in
+            if phase != .launching, let url = pendingFileURL {
+                pendingFileURL = nil
+                openFile(url)
+            }
         }
         .sheet(item: $openedTimetable) { request in
             ClassTimetableImportSheet(request: request)
@@ -201,6 +219,11 @@ struct RootView: View {
             if phase == .active, lock.isLocked { Task { await lock.unlock() } }
         }
     }
+}
+
+extension EnvironmentValues {
+    /// Vero sotto il blocco con Face ID o con l'introduzione aperta: le schede non aprono fogli da sé.
+    @Entry var appIsBlocked = false
 }
 
 extension RootView {
@@ -243,6 +266,10 @@ extension RootView {
     /// con l'anteprima. Serve un account (e, nella build dell'App Store, BCW+).
     private func openFile(_ url: URL) {
         guard url.pathExtension.lowercased() == "timetable" else { return }
+        if model.phase == .launching {
+            pendingFileURL = url
+            return
+        }
         guard model.phase == .signedIn, model.timetable.owner != nil else {
             openedFileError = "Accedi a un account per importare l'orario."
             return

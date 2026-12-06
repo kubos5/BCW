@@ -9,7 +9,7 @@ struct TimetableLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: TimetableActivityAttributes.self) { context in
             TimetableActivityLockView(state: context.state, isStale: context.isStale)
-                .widgetURL(Self.url(context.attributes))
+                .widgetURL(context.state.url(dayKey: context.attributes.dayKey, isStale: context.isStale))
         } dynamicIsland: { context in
             let island = TimetableActivityIsland(state: context.state, isStale: context.isStale)
             return DynamicIsland {
@@ -34,12 +34,8 @@ struct TimetableLiveActivity: Widget {
             .contentMargins(.leading, TimetableActivityIsland.compactMargin, for: .compactLeading)
             .contentMargins(.trailing, TimetableActivityIsland.compactTextMargin, for: .compactTrailing)
             .keylineTint(island.accent)
-            .widgetURL(Self.url(context.attributes))
+            // Tocco: secondo Impostazioni › Orario › Attività in diretta (`TimetableActivityState.url`).
+            .widgetURL(context.state.url(dayKey: context.attributes.dayKey, isStale: context.isStale))
         }
-    }
-
-    /// Tocco: l'Orario sul giorno dell'attività.
-    static func url(_ attributes: TimetableActivityAttributes) -> URL {
-        DeepLink.timetable(BCWShared.day(fromKey: attributes.dayKey)).url
     }
 }

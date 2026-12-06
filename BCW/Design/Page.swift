@@ -8,12 +8,42 @@ import SwiftUI
 final class PageScrollState {
     var scrolled = false
     var titleShown = false
+    /// Passaggio di ogni scorrimento in vista sotto la barra (`tracksPageScroll`): la barra segue il più
+    /// scorso. Con un valore solo, uno scorrimento appena comparso fermo in cima (la comunicazione aperta
+    /// accanto all'elenco della Bacheca sull'iPad, un pannello delle Impostazioni) riportava la barra
+    /// sulla superficie con l'elenco ancora scorso sotto.
+    @ObservationIgnored private var offsets: [UUID: CGFloat] = [:]
 
-    func update(offset: CGFloat) {
-        let scrolled = offset > 1
-        let titleShown = offset > 44
+    func update(_ tracker: UUID, offset: CGFloat) {
+        offsets[tracker] = offset
+        apply(offsets.values.max() ?? 0)
+    }
+
+    func remove(_ tracker: UUID) {
+        guard offsets.removeValue(forKey: tracker) != nil else { return }
+        apply(offsets.values.max() ?? 0)
+    }
+
+    /// Torna in cima: gli scorrimenti che restano in vista si fanno risentire quando si muovono.
+    func reset() {
+        offsets.removeAll()
+        apply(0)
+    }
+
+    private func apply(_ offset: CGFloat) {
+        let scrolled = offset > Self.scrolledOffset
+        let titleShown = offset > Self.titleOffset
         if scrolled != self.scrolled { withAnimation(Motion.effects) { self.scrolled = scrolled } }
         if titleShown != self.titleShown { withAnimation(Motion.spatial) { self.titleShown = titleShown } }
+    }
+
+    private static let scrolledOffset: CGFloat = 1
+    private static let titleOffset: CGFloat = 44
+
+    /// Lo scorrimento ridotto ai soli passaggi che contano (`scrolled`, `titleShown`): misurato così,
+    /// `onScrollGeometryChange` avvisa solo quando se ne supera uno, non a ogni fotogramma.
+    static func stage(offset: CGFloat) -> CGFloat {
+        offset > titleOffset ? titleOffset + 1 : (offset > scrolledOffset ? scrolledOffset + 1 : 0)
     }
 }
 
@@ -32,21 +62,83 @@ extension EnvironmentValues {
 
 extension View {
     /// Segue lo scorrimento per la barra superiore della pagina (da mettere sullo `ScrollView`).
-    func tracksPageScroll() -> some View {
-        modifier(PageScrollTracker())
+    /// `enabled: false` per uno scorrimento che non sta sotto la barra (la settimana dell'iPad in una card).
+    func tracksPageScroll(_ enabled: Bool = true) -> some View {
+        modifier(PageScrollTracker(enabled: enabled))
+    }
+
+    /// Parte fissa in cima a uno scorrimento (settimana o mese di Dashboard e Orario, forma e avanzamento
+    /// dell'introduzione), con lo sfondo che cambia scorrendo come nelle altre schede (richiesta
+    /// dell'utente, 4.1: prima restava sullo sfondo della pagina e il contenuto veniva tagliato di netto).
+    /// È una `safeAreaBar`: il contenuto le scorre sotto. Con Liquid Glass è trasparente e iOS mette
+    /// l'effetto del bordo sotto la barra di navigazione e sotto questa insieme. Senza, sta sulla superficie
+    /// della pagina, che diventa `surface-container` quando la pagina è scorsa: lo stato è quello di
+    /// `tracksPageScroll`, lo stesso della barra superiore, quindi le due sono una superficie sola.
+    func pinnedHeader<Header: View>(@ViewBuilder _ header: () -> Header) -> some View {
+        modifier(PinnedHeader(header: header()))
     }
 }
 
 private struct PageScrollTracker: ViewModifier {
+    let enabled: Bool
     @Environment(\.pageScroll) private var state
+    /// Ultimo passaggio dello scorrimento, non osservato. Uno scorrimento avvisa solo quando si muove: comparendo (uno
+    /// nuovo, es. passando dalla vista Giorno alla Lista dell'Orario o a un altro passaggio
+    /// dell'introduzione, o lo stesso tornando sulla pagina) riporta qui dove si trova, altrimenti la
+    /// barra restava com'era con lo scorrimento di prima.
+    @State private var last = UnobservedValue<CGFloat>(0)
+    @State private var id = UUID()
 
     func body(content: Content) -> some View {
         content
             .onScrollGeometryChange(for: CGFloat.self) { geometry in
-                geometry.contentOffset.y + geometry.contentInsets.top
+                PageScrollState.stage(offset: geometry.contentOffset.y + geometry.contentInsets.top)
             } action: { _, offset in
-                state?.update(offset: offset)
+                last.value = offset
+                guard enabled else { return }
+                state?.update(id, offset: offset)
             }
+            .onAppear {
+                guard enabled else { return }
+                state?.update(id, offset: last.value)
+            }
+            .onDisappear { state?.remove(id) }
+            .onChange(of: enabled) { _, enabled in
+                if enabled { state?.update(id, offset: last.value) } else { state?.remove(id) }
+            }
+    }
+}
+
+private struct PinnedHeader<Header: View>: ViewModifier {
+    let header: Header
+
+    func body(content: Content) -> some View {
+        // Un ramo solo: con due rami (`safeAreaBar` o `safeAreaInset`) cambiando Liquid Glass il contenuto
+        // si rifaceva da capo (nell'introduzione la pagina dello stile ripartiva con le comparse). Senza
+        // Liquid Glass la barra è opaca e l'effetto del bordo, che sotto si sfumerebbe un po', è spento.
+        let glass = ThemeStore.shared.liquidGlass
+        content
+            .scrollEdgeEffectHidden(!glass, for: .top)
+            .safeAreaBar(edge: .top, spacing: 0) {
+                header.background {
+                    if !glass { PageBarBackground() }
+                }
+            }
+    }
+}
+
+/// Sfondo della barra superiore di Material 3 (`TopAppBar`, parti fisse di `pinnedHeader`): la superficie
+/// della pagina, `surface-container` quando il contenuto le scorre sotto, con la stessa animazione.
+/// Legge lo stato da solo: cambiando, si ridisegna solo lo sfondo.
+struct PageBarBackground: View {
+    var scrolled: Bool?
+    @Environment(\.pageScroll) private var scroll
+
+    var body: some View {
+        // Anche ai lati: sull'iPhone in orizzontale la zona non sicura dalla parte opposta alla barra di
+        // navigazione restava del colore della pagina sotto la barra colorata.
+        ((scrolled ?? scroll?.scrolled ?? false) ? Theme.surfaceContainer : Theme.surface)
+            .ignoresSafeArea(edges: [.top, .horizontal])
     }
 }
 
@@ -121,6 +213,7 @@ private struct PageChrome<Actions: View>: ViewModifier {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.bottomBarInset) private var bottomBarInset
     @Environment(\.windowClass) private var windowClass
+    @Environment(\.phoneLandscape) private var phoneLandscape
 
     func body(content: Content) -> some View {
         if ThemeStore.shared.liquidGlass {
@@ -143,27 +236,31 @@ private struct PageChrome<Actions: View>: ViewModifier {
                         GlassPageTitle(title: title, subtitle: subtitle)
                     }
             } else {
+                // Sull'iPhone in orizzontale il titolo piccolo al centro anche per le pagine principali:
+                // quello grande nella riga dei pulsanti toglieva altezza a uno schermo basso.
                 content
                     .navigationTitle(title)
-                    .toolbarTitleDisplayMode(pushed ? .inline : .inlineLarge)
+                    .toolbarTitleDisplayMode(pushed || phoneLandscape ? .inline : .inlineLarge)
                     .toolbar { glassItems }
             }
         } else {
             let back = showsBack ?? !isRootPage
             // Le pagine principali delle schede hanno il titolo grande nella riga dei pulsanti, come
             // con Liquid Glass (`.inlineLarge`); le altre il titolo grande nel contenuto (o piccolo).
+            // Sull'iPhone in orizzontale sempre il titolo piccolo nella barra, più bassa (`compact`).
             content
                 .environment(\.pageScroll, scroll)
-                .environment(\.pageLargeTitle, style == .large && back ? title : nil)
+                .environment(\.pageLargeTitle, style == .large && back && !phoneLandscape ? title : nil)
                 .toolbar(.hidden, for: .navigationBar)
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     Color.clear.frame(height: bottomBarInset)
                 }
                 .safeAreaInset(edge: .top, spacing: 0) {
                     TopAppBar(title: title, subtitle: subtitle,
-                              titleShown: style == .inline || !back || scroll.titleShown,
+                              titleShown: style == .inline || !back || scroll.titleShown || phoneLandscape,
                               scrolled: scroll.scrolled,
-                              large: !back,
+                              large: !back && !phoneLandscape,
+                              compact: phoneLandscape,
                               back: back ? { dismiss() } : nil) {
                         if let jump {
                             BarTextButton(title: jump.title, action: jump.action)
@@ -246,6 +343,8 @@ struct TopAppBar<Actions: View>: View {
     var scrolled = false
     /// Titolo grande (34 punti) nella riga dei pulsanti, per le pagine principali delle schede.
     var large = false
+    /// Barra bassa (52 punti invece di 64), per l'iPhone in orizzontale.
+    var compact = false
     var back: (() -> Void)?
     @ViewBuilder let actions: () -> Actions
     @Environment(\.pageGutter) private var gutter
@@ -286,16 +385,13 @@ struct TopAppBar<Actions: View>: View {
             .menuIndicator(.hidden)
         }
         .padding(.horizontal, 4)
-        .frame(height: 64)
+        .frame(height: compact ? 52 : 64)
         // In una finestra piccola dell'iPad la barra sta nell'angolo dei controlli della finestra.
         // Sulla barra intera: iPadOS riconosce l'angolo solo per le viste che partono dal bordo
         // dello spazio sicuro (la riga interna, centrata, inizia 10 punti più in basso: verificato).
         .avoidsWindowControls()
         .frame(maxWidth: .infinity)
-        .background {
-            (scrolled ? Theme.surfaceContainer : Theme.surface)
-                .ignoresSafeArea(edges: .top)
-        }
+        .background { PageBarBackground(scrolled: scrolled) }
     }
 }
 
@@ -621,6 +717,7 @@ private struct M3SheetPresentation: ViewModifier {
             .environment(\.bottomBarInset, 0)
             // Dentro un foglio si usa il layout del telefono, anche sull'iPad.
             .environment(\.windowClass, .compact)
+            .environment(\.phoneLandscape, false)
             .environment(\.pageGutter, 16)
             .overlayHost()
             .presentationBackground(Theme.surfaceContainerLow)

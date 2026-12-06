@@ -17,6 +17,8 @@ struct SearchAppBar<Trailing: View>: View {
     @Binding var isActive: Bool
     var focus: FocusState<Bool>.Binding
     @ViewBuilder let trailing: () -> Trailing
+    /// iPhone in orizzontale: barra più bassa (48 punti invece di 56), lo schermo è basso.
+    @Environment(\.phoneLandscape) private var phoneLandscape
 
     var body: some View {
         HStack(spacing: 0) {
@@ -71,15 +73,17 @@ struct SearchAppBar<Trailing: View>: View {
                 .transition(.scale(scale: 0.8).combined(with: .opacity))
             }
         }
-        .frame(height: 56)
+        .frame(height: phoneLandscape ? 48 : 56)
         .background(isActive ? Theme.surfaceContainerHighest : Theme.surfaceContainerHigh, in: .capsule)
         .padding(.horizontal, 16)
         .padding(.top, 4)
-        .padding(.bottom, 8)
+        .padding(.bottom, phoneLandscape ? 4 : 8)
         // In una finestra piccola dell'iPad la barra sta nell'angolo dei controlli della finestra.
         .avoidsWindowControls()
         .frame(maxWidth: .infinity)
-        .background(Theme.surface.ignoresSafeArea(edges: .top))
+        // Sfondo `surface-container` quando sotto scorre la pagina in vista (`pageScroll`), come la barra
+        // superiore (4.1).
+        .background { PageBarBackground() }
         .animation(Motion.spatial, value: query.isEmpty)
     }
 }

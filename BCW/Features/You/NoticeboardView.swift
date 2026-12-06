@@ -5,6 +5,7 @@ struct NoticeboardView: View {
     private static let searchPrompt = "Cerca nelle comunicazioni"
     @Environment(AppModel.self) private var model
     @Environment(\.windowClass) private var windowClass
+    @Environment(\.phoneLandscape) private var phoneLandscape
     @Environment(\.pageGutter) private var gutter
     @Environment(OverlayHost.self) private var host: OverlayHost?
     @State private var search = ""
@@ -71,7 +72,7 @@ struct NoticeboardView: View {
                 // ricompare nel pannello.
                 .dismissesWhenSplit()
         }
-        // Sull'iPhone la pagina non si affianca mai, quindi questo non scatta.
+        // Anche ruotando l'iPhone dall'orizzontale al verticale.
         .onChange(of: isSplit) { _, split in
             if !split, let notice = model.notices.first(where: { $0.id == selected }) {
                 collapsedNotice = notice
@@ -139,17 +140,23 @@ struct NoticeboardView: View {
             .tracksPageScroll()
             .scrollsToTopOnReselect()
             .refreshable { await model.loadNotices() }
-            .frame(width: 380 + gutter + SplitMetrics.sideTrailing)
+            // Sull'iPhone in orizzontale più stretto: la comunicazione ha bisogno di spazio.
+            .frame(width: (phoneLandscape ? PhoneLandscape.sideWidth : 380) + gutter + SplitMetrics.sideTrailing)
 
             ZStack {
                 if let notice = model.notices.first(where: { $0.id == selected }) {
-                    NoticeDetailView(notice: notice, insets: EdgeInsets(top: 24, leading: 28, bottom: 40, trailing: 28))
+                    NoticeDetailView(notice: notice, insets: phoneLandscape ? EdgeInsets(top: 16, leading: 20, bottom: 32, trailing: 20)
+                                                                    : EdgeInsets(top: 24, leading: 28, bottom: 40, trailing: 28))
                         .id(notice.id)
                 } else {
-                    EmptyState("Nessuna comunicazione aperta", icon: "megaphone",
-                               description: "Scegli una comunicazione dall'elenco per leggerla.")
-                        .padding(24)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    // Sull'iPhone in orizzontale il pannello è più basso del messaggio: scorre (prima
+                    // spingeva fuori dallo schermo la barra in alto).
+                    ViewThatFits(in: .vertical) {
+                        noSelection
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        ScrollView { noSelection }
+                            .scrollIndicators(.hidden)
+                    }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -159,6 +166,13 @@ struct NoticeboardView: View {
             .padding(.trailing, gutter - 8)
             .padding(.bottom, gutter - 8)
         }
+    }
+
+    private var noSelection: some View {
+        EmptyState("Nessuna comunicazione aperta", icon: "megaphone",
+                   description: "Scegli una comunicazione dall'elenco per leggerla.")
+            .padding(phoneLandscape ? 16 : 24)
+            .frame(maxWidth: .infinity)
     }
 
     private func list(_ filtered: [Notice], selectable: Bool) -> some View {
@@ -194,9 +208,12 @@ struct NoticeboardView: View {
                             .buttonStyle(ListRowButtonStyle(selected: selected == notice.id))
                             .accessibilityAddTraits(selected == notice.id ? .isSelected : [])
                         } else {
-                            NavigationLink {
-                                NoticeDetailView(notice: notice)
-                                    .pageChrome("", style: .inline)
+                            // In colonna la comunicazione si apre nella pila ma resta anche la scelta: così,
+                            // ruotando l'iPhone (o allargando la finestra), è quella aperta per ultima a passare
+                            // nel pannello e a tornare nella pila, non una scelta vecchia sopra la pagina aperta.
+                            Button {
+                                selected = notice.id
+                                collapsedNotice = notice
                             } label: {
                                 NoticeRow(notice: notice)
                             }
@@ -225,30 +242,56 @@ private struct NoticeRow: View {
                     .foregroundStyle(Theme.ink)
                     .multilineTextAlignment(.leading)
                     .lineLimit(3)
-                HStack(spacing: 8) {
-                    Text(notice.category)
-                        .font(.m3(12, weight: 650))
-                        .foregroundStyle(Theme.primary)
-                        .lineLimit(1)
-                    if let date = notice.publishedAt {
-                        Text(date.shortDayWithYear)
-                            .font(.m3(12))
-                            .foregroundStyle(Theme.secondaryInk)
+                // Nelle colonne strette (iPhone in orizzontale) graffetta e pillola vanno sotto: prima la
+                // categoria veniva troncata e la data andava a capo.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        categoryAndDate
+                        Spacer(minLength: 0)
+                        badges
                     }
-                    Spacer()
-                    if notice.hasAttachments || !notice.attachments.isEmpty {
-                        Icon("paperclip", size: 18)
-                            .foregroundStyle(Theme.secondaryInk)
-                    }
-                    if notice.requiresAction {
-                        Pill(text: notice.needsSign ? "Da firmare" : (notice.needsJoin ? "Adesione" : "Risposta"),
-                             color: Theme.fair, small: true)
+                    VStack(alignment: .leading, spacing: 6) {
+                        categoryAndDate
+                        if hasBadges {
+                            HStack(spacing: 8) { badges }
+                        }
                     }
                 }
             }
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var categoryAndDate: some View {
+        HStack(spacing: 8) {
+            Text(notice.category)
+                .font(.m3(12, weight: 650))
+                .foregroundStyle(Theme.primary)
+                .lineLimit(1)
+            if let date = notice.publishedAt {
+                Text(date.shortDayWithYear)
+                    .font(.m3(12))
+                    .foregroundStyle(Theme.secondaryInk)
+                    .lineLimit(1)
+            }
+        }
+    }
+
+    private var hasBadges: Bool {
+        notice.hasAttachments || !notice.attachments.isEmpty || notice.requiresAction
+    }
+
+    @ViewBuilder
+    private var badges: some View {
+        if notice.hasAttachments || !notice.attachments.isEmpty {
+            Icon("paperclip", size: 18)
+                .foregroundStyle(Theme.secondaryInk)
+        }
+        if notice.requiresAction {
+            Pill(text: notice.needsSign ? "Da firmare" : (notice.needsJoin ? "Adesione" : "Risposta"),
+                 color: Theme.fair, small: true)
+        }
     }
 }
 

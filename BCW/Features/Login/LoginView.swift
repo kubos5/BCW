@@ -5,6 +5,8 @@ import UIKit
 struct LoginView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    /// iPhone in orizzontale: la card a due colonne dell'iPad, con misure più strette (`wideLayout`).
+    @Environment(\.phoneLandscape) private var phoneLandscape
     /// `true` quando si aggiunge un altro account da dentro l'app (presentata come foglio).
     let isAddingAccount: Bool
     /// Solo l'accesso con l'account BCW (foglio aperto da Impostazioni › Account).
@@ -213,27 +215,30 @@ struct LoginView: View {
     /// iPad largo: card a due colonne (logo, titolo e spiegazione a sinistra, il modulo a destra),
     /// con le note e il server sotto.
     private var wideLayout: some View {
-        VStack(spacing: 16) {
-            HStack(alignment: .top, spacing: 48) {
-                VStack(alignment: .leading, spacing: 32) {
+        // Sull'iPhone in orizzontale (alto circa 400 punti) la stessa card con margini, testi e
+        // illustrazione più piccoli; non è centrata in verticale: più alta dello schermo, scorre.
+        let phone = phoneLandscape
+        return VStack(spacing: phone ? 12 : 16) {
+            HStack(alignment: .top, spacing: phone ? 28 : 48) {
+                VStack(alignment: .leading, spacing: phone ? 20 : 32) {
                     VStack(alignment: .leading, spacing: 4) {
-                        BCWLogo(size: 40)
+                        BCWLogo(size: phone ? 30 : 40)
                         Text("Better ClasseViVa")
-                            .font(.m3(16, weight: 500))
+                            .font(.m3(phone ? 14 : 16, weight: 500))
                             .foregroundStyle(Theme.secondaryInk)
                     }
                     .accessibilityElement(children: .combine)
                     wideCopies
                     Spacer(minLength: 0)
                     LoginArt(wide: true)
-                        .frame(height: 150)
+                        .frame(height: phone ? 96 : 150)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 
-                VStack(spacing: 24) {
+                VStack(spacing: phone ? 16 : 24) {
                     if showsModePicker {
                         SegmentedButtons(selection: $mode, options: [(Mode.classeviva, "Classeviva", nil), (Mode.bcw, "Account BCW", nil)],
-                                         height: 48)
+                                         height: phone ? 40 : 48)
                     }
                     if currentMode == .bcw {
                         cloudForm
@@ -244,16 +249,17 @@ struct LoginView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .fixedSize(horizontal: false, vertical: true)
-            .padding(48)
+            .padding(phone ? 24 : 48)
             .background(Theme.surfaceContainer, in: .rect(cornerRadius: Theme.radii.xli, style: .continuous))
 
             wideLegal
                 .padding(.horizontal, 24)
         }
         .frame(maxWidth: 1040)
-        .padding(40)
+        .padding(phone ? EdgeInsets(top: 8, leading: 16, bottom: 16, trailing: 16)
+                       : EdgeInsets(top: 40, leading: 40, bottom: 40, trailing: 40))
         .frame(maxWidth: .infinity)
-        .containerRelativeFrame(.vertical, alignment: .center) { length, _ in length }
+        .modifier(CenteredInViewport(isOn: !phone))
         // Un tocco nello spazio vuoto chiude la tastiera (campi e pulsanti hanno i loro tocchi).
         .background {
             Color.clear
@@ -284,9 +290,9 @@ struct LoginView: View {
     }
 
     private func wideCopy(title: String, text: String, note: String? = nil) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: phoneLandscape ? 8 : 12) {
             Text(title)
-                .font(.m3(36, weight: 500, rounded: true))
+                .font(.m3(phoneLandscape ? 28 : 36, weight: 500, rounded: true))
                 .foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
             Text(text)
@@ -692,7 +698,8 @@ struct LoginView: View {
 struct CloudServerSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    @State private var address = BCWServer.isCustom ? BCWServer.baseURL.absoluteString : ""
+    /// Vuoto con il server ufficiale: il suo indirizzo non si mostra (richiesta dell'utente, 4.1).
+    @State private var address = BCWServer.isCustom && !BCWServer.isOfficial ? BCWServer.baseURL.absoluteString : ""
     @State private var invalid = false
 
     var body: some View {
@@ -704,12 +711,12 @@ struct CloudServerSheet: View {
                         .foregroundStyle(Theme.ink)
                         .fixedSize(horizontal: false, vertical: true)
                     if model.isCloud {
-                        Text("Stai usando \(BCWServer.baseURL.absoluteString). Per cambiare server esci prima dall'account BCW.")
+                        Text("Stai usando \(BCWServer.isOfficial ? "il server ufficiale di BCW" : BCWServer.baseURL.absoluteString). Per cambiare server esci prima dall'account BCW.")
                             .font(.m3(13))
                             .foregroundStyle(Theme.secondaryInk)
                             .fixedSize(horizontal: false, vertical: true)
                     } else {
-                        Text("Lascia vuoto per usare quello predefinito (\(BCWServer.defaultURL.absoluteString)), oppure inserisci l'indirizzo di un altro server.")
+                        Text("Lascia vuoto per usare il server ufficiale di BCW, oppure inserisci l'indirizzo di un altro server.")
                             .font(.m3(13))
                             .foregroundStyle(Theme.secondaryInk)
                             .fixedSize(horizontal: false, vertical: true)
@@ -934,6 +941,20 @@ private struct FooterLinksLayout: Layout {
         let origin = CGPoint(x: bounds.midX - layout.size.width / 2, y: bounds.minY)
         for (view, frame) in zip(subviews, layout.frames) {
             view.place(at: CGPoint(x: origin.x + frame.minX, y: origin.y + frame.minY), proposal: ProposedViewSize(frame.size))
+        }
+    }
+}
+
+/// Alto quanto lo scorrimento, con il contenuto al centro (card larga dell'iPad). Spento sull'iPhone in
+/// orizzontale: la card è più alta dello schermo e centrata ne usciva la parte in alto, irraggiungibile.
+private struct CenteredInViewport: ViewModifier {
+    let isOn: Bool
+
+    func body(content: Content) -> some View {
+        if isOn {
+            content.containerRelativeFrame(.vertical, alignment: .center) { length, _ in length }
+        } else {
+            content
         }
     }
 }

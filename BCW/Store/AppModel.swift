@@ -225,7 +225,11 @@ final class AppModel {
     func switchAccount(to id: String) {
         guard let account = accounts.first(where: { $0.id == id }) else { return }
         guard isDemo || account.id != activeAccountID else { return }
-        changeSession { self.activate(account) }
+        // Dalla demo: si esce come con "Esci dalla demo" (cache e orario di prova cancellati).
+        changeSession {
+            if self.isDemo { self.leaveDemo() }
+            self.activate(account)
+        }
     }
 
     /// Cambia sessione con una dissolvenza: l'interfaccia scompare, i dati cambiano senza
@@ -458,7 +462,8 @@ final class AppModel {
     /// giorno. All'avvio dell'app da un widget può arrivare prima della sessione: resta in attesa
     /// finché le schede non compaiono. Senza account non fa nulla.
     func open(_ url: URL) {
-        guard let link = DeepLink(url: url) else { return }
+        // `bcw://app` (tocco sull'attività in diretta con "Apri BCW"): l'app si apre dov'era rimasta.
+        guard let link = DeepLink(url: url), link != .app else { return }
         // BCW+ si apre anche senza account (la schermata dell'acquisto non ne ha bisogno).
         if link == .plus {
             PlusStore.shared.presentPaywall()

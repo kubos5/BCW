@@ -44,7 +44,10 @@ nonisolated enum BCWWidgetKind: String, CaseIterable, Identifiable, Sendable {
 
     @MainActor @ViewBuilder
     func content(snapshot: WidgetSnapshot, now: Date, family: WidgetFamily, palette: WidgetPalette) -> some View {
-        if snapshot.isLocked {
+        if snapshot.isStorageUnavailable {
+            // App Group mancante o diverso tra app ed estensione: i dati non arrivano, l'accesso non c'entra.
+            UnavailableWidgetView(family: family, palette: palette)
+        } else if snapshot.isLocked {
             // Build dell'App Store senza BCW+: solo l'invito a sbloccarli.
             LockedWidgetView(snapshot: snapshot, family: family, palette: palette)
         } else {
@@ -105,6 +108,8 @@ nonisolated struct BCWWidgetEntry: TimelineEntry, Sendable {
     let snapshot: WidgetSnapshot
     /// Sfondo scelto in "Modifica widget".
     var background: WidgetBackgroundStyle = .system
+    /// I dati non si leggono ancora (protezione dei dati dopo un riavvio): la vista è oscurata.
+    var isPlaceholder = false
 }
 
 extension WidgetFamily {

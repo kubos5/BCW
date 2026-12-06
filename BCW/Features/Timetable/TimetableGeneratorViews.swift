@@ -152,33 +152,23 @@ struct TimetableBreaksGroup: View {
 
 // MARK: - Impostazioni
 
-/// Attività in diretta "Orario di oggi": avvio automatico (solo su questo dispositivo) e, se iOS le
-/// ha spente per BCW, la strada per riaccenderle.
+/// La voce dell'attività in diretta: apre la sottopagina (`LiveActivitySettingsView`) e dice come va.
 private struct LiveActivitySettingsGroup: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let live = model.liveActivities
-        // L'iPad non ha la Dynamic Island: l'attività sta solo nella schermata di blocco.
-        let places = WindowClass.isPad ? "nella schermata di blocco" : "nella schermata di blocco e nella Dynamic Island"
-        ListGroup("Schermata di blocco", footer: live.areActivitiesEnabled
-            ? "La lezione in corso e il tempo che manca \(places), nei giorni di lezione. Si avvia anche dalla card di oggi, e ogni evento può fare eccezione. Solo su questo dispositivo."
-            : "Le attività in diretta di BCW sono spente nelle Impostazioni di iOS (BCW › Attività in diretta).") {
-            ToggleRow("Attività in diretta", subtitle: "Si avvia da sola nei giorni di lezione", icon: "lockClock",
-                      isOn: Bindable(model.preferences).liveActivities)
-                .disabled(!live.areActivitiesEnabled)
-            // Solo per la Dynamic Island, che sull'iPad non c'è.
-            if !WindowClass.isPad {
-                ToggleRow("Tempo in formato compatto", subtitle: "Ai lati della fotocamera: 1h39, 45min, 15s", icon: "timer",
-                          isOn: Bindable(model.preferences).liveActivityCompactTime)
-                    .disabled(!live.areActivitiesEnabled)
+        let preferences = model.preferences
+        let status = !model.liveActivities.areActivitiesEnabled ? "Spente nelle Impostazioni di iOS"
+            : !preferences.showsTimetableTab ? "Spenta: scheda Orario nascosta"
+            : preferences.liveActivities ? "Si avvia da sola nei giorni di lezione" : "Si avvia dalla card di oggi"
+        ListGroup("Schermata di blocco") {
+            NavigationLink {
+                LiveActivitySettingsView()
+            } label: {
+                NavigationRow("Attività in diretta", subtitle: status, icon: "lockClock")
             }
-            if !live.areActivitiesEnabled {
-                ButtonRow("Apri le Impostazioni di iOS", icon: "externalLink") { Platform.openNotificationSettings() }
-            }
+            .buttonStyle(.listRow)
         }
-        .onChange(of: model.preferences.liveActivities) { model.liveActivities.sync() }
-        .onChange(of: model.preferences.liveActivityCompactTime) { model.liveActivities.sync() }
     }
 }
 
@@ -210,7 +200,7 @@ struct TimetableSettingsSection: View {
                 .buttonStyle(.listRow)
             }
         }
-        ListGroup("Scheda", footer: "Nascosta, la scheda sparisce dalla barra, ma widget e attività in diretta continuano a usare l'orario. Per riaverla torna qui.") {
+        ListGroup("Scheda", footer: "Nascosta, la scheda sparisce dalla barra e l'attività in diretta si spegne; i widget continuano a usare l'orario. Per riaverla torna qui.") {
             ToggleRow("Mostra la scheda Orario", icon: "timetable", isOn: Bindable(model.preferences).showsTimetableTab)
         }
 
