@@ -92,6 +92,10 @@ final class DemoTransport: Transport {
     // MARK: Routing
 
     func send(_ method: HTTPMethod, path: String, body: Data?, token: String?) async throws -> HTTPResult {
+        #if !APPSTORE
+        // Menu di debug: rete lenta o assente anche nella demo, per vedere caricamenti e stati senza rete.
+        try await DebugOverrides.shared.simulateNetwork()
+        #endif
         try? await Task.sleep(for: .milliseconds(Int.random(in: 150...450)))
 
         if path == "/auth/login" {

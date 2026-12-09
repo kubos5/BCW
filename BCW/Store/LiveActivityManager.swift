@@ -71,7 +71,9 @@ final class LiveActivityManager {
     @ObservationIgnored private var retryAfter: Date?
     /// Motivo dell'ultima richiesta non riuscita.
     @ObservationIgnored private var lastRequestError: String?
-    #if DEBUG
+    #if DEBUG || !APPSTORE
+    /// È in corso la prova (`-BCWLiveActivityDemo YES` o menu di debug).
+    private(set) var isDemoRunning = false
     /// Orario finto di `-BCWLiveActivityDemo YES`.
     @ObservationIgnored private var demoItems: [TimetableActivityPlan.Item]?
     /// Inizio programmato della prova (`-BCWLiveActivityDemoStart N`).
@@ -95,7 +97,7 @@ final class LiveActivityManager {
             }
         }
         for activity in TimetableActivity.activities { watch(activity) }
-        #if DEBUG
+        #if DEBUG || !APPSTORE
         prepareDemo()
         #endif
         observePreferences()
@@ -236,7 +238,7 @@ final class LiveActivityManager {
         var wishes: [Wish] = []
 
         let todayPlan = plan(for: today, snapshot: snapshot, showsByDefault: automatic || manual)
-        #if DEBUG
+        #if DEBUG || !APPSTORE
         // `-BCWLiveActivityDemoStart N`: la prova parte da sola tra N secondi, anche con l'app chiusa.
         if let plan = todayPlan, let start = demoStart, now < start.addingTimeInterval(-5),
            let content = plan.content(at: start, theme: theme, compactTime: compactTime, tapAction: tapAction) {
@@ -272,7 +274,7 @@ final class LiveActivityManager {
     }
 
     private func plan(for day: Date, snapshot: WidgetSnapshot, showsByDefault: Bool) -> TimetableActivityPlan? {
-        #if DEBUG
+        #if DEBUG || !APPSTORE
         if let demoItems {
             return BCWShared.calendar.isDateInToday(day) ? TimetableActivityPlan(day: day, items: demoItems) : nil
         }
@@ -282,7 +284,7 @@ final class LiveActivityManager {
     }
 
     private var isDemo: Bool {
-        #if DEBUG
+        #if DEBUG || !APPSTORE
         demoItems != nil
         #else
         false
@@ -461,7 +463,7 @@ final class LiveActivityManager {
 
     // MARK: Prova
 
-    #if DEBUG
+    #if DEBUG || !APPSTORE
     /// Solo DEBUG, `-BCWLiveActivityDemo YES`: un orario finto attorno a adesso con fasi brevi
     /// (`-BCWLiveActivitySeconds N`, 60 di serie): prima lezione tra N secondi, lezioni da 2N,
     /// un intervallo da N, la seconda lezione con una verifica. Con `-BCWLiveActivityLessonLeft S`
@@ -478,21 +480,11 @@ final class LiveActivityManager {
         let now = Date(timeIntervalSinceReferenceDate: Date().timeIntervalSinceReferenceDate.rounded())
         let start: Date, unit: TimeInterval
         if defaults.bool(forKey: "BCWLiveActivityDemo") {
-            unit = TimeInterval(defaults.integer(forKey: "BCWLiveActivitySeconds") > 0
-                ? defaults.integer(forKey: "BCWLiveActivitySeconds") : 60)
-            // Secondi interi: le date tornano uguali da ActivityKit.
-            let delay = TimeInterval(max(0, defaults.integer(forKey: "BCWLiveActivityDemoStart")))
-            demoStart = delay > 0 ? now.addingTimeInterval(delay) : nil
-            // `-BCWLiveActivityLessonLeft S`: la prima lezione è già in corso e finisce tra S secondi
-            // (per vedere il tempo che perde delle cifre: 3610, 610, 70).
-            let lessonLeft = TimeInterval(defaults.integer(forKey: "BCWLiveActivityLessonLeft"))
-            let lastLeft = TimeInterval(defaults.integer(forKey: "BCWLiveActivityLastLeft"))
-            start = lastLeft > 0 ? now.addingTimeInterval(lastLeft - 7 * unit)
-                : lessonLeft > 0 ? now.addingTimeInterval(lessonLeft - 2 * unit) : now.addingTimeInterval(delay + unit)
-            defaults.set([start.timeIntervalSinceReferenceDate, unit,
-                          demoStart?.timeIntervalSinceReferenceDate ?? 0], forKey: Self.demoKey)
-            // Una prova nuova parte anche se oggi l'attività è stata fermata.
-            defaults.removeObject(forKey: Self.stoppedKey)
+            beginDemo(unit: defaults.integer(forKey: "BCWLiveActivitySeconds"),
+                      lessonLeft: defaults.integer(forKey: "BCWLiveActivityLessonLeft"),
+                      lastLeft: defaults.integer(forKey: "BCWLiveActivityLastLeft"),
+                      delay: defaults.integer(forKey: "BCWLiveActivityDemoStart"))
+            return
         } else if let saved = defaults.array(forKey: Self.demoKey) as? [Double], saved.count == 3 {
             start = Date(timeIntervalSinceReferenceDate: saved[0])
             unit = saved[1]
@@ -511,7 +503,79 @@ final class LiveActivityManager {
             return
         }
         demoItems = TimetableActivityPlan.sampleItems(start: start, unit: unit)
+        isDemoRunning = true
         log("prova: prima lezione alle \(WidgetDates.time(start)), fasi da \(Int(unit)) s")
+    }
+
+    /// Una prova nuova: fasi da `unit` secondi (60 se 0); con `lessonLeft` la prima lezione è già in corso e
+    /// finisce tra tanti secondi (per vedere il tempo che perde delle cifre: 3610, 610, 70), con `lastLeft`
+    /// l'ultima; con `delay` l'attività è programmata e parte da sola tra tanti secondi.
+    private func beginDemo(unit seconds: Int, lessonLeft: Int, lastLeft: Int, delay: Int) {
+        let defaults = UserDefaults.standard
+        // Secondi interi: le date tornano uguali da ActivityKit.
+        let now = Date(timeIntervalSinceReferenceDate: Date().timeIntervalSinceReferenceDate.rounded())
+        let unit = TimeInterval(seconds > 0 ? seconds : 60)
+        let delay = TimeInterval(max(0, delay))
+        demoStart = delay > 0 ? now.addingTimeInterval(delay) : nil
+        let start = lastLeft > 0 ? now.addingTimeInterval(TimeInterval(lastLeft) - 7 * unit)
+            : lessonLeft > 0 ? now.addingTimeInterval(TimeInterval(lessonLeft) - 2 * unit) : now.addingTimeInterval(delay + unit)
+        defaults.set([start.timeIntervalSinceReferenceDate, unit,
+                      demoStart?.timeIntervalSinceReferenceDate ?? 0], forKey: Self.demoKey)
+        // Una prova nuova parte anche se oggi l'attività è stata fermata.
+        defaults.removeObject(forKey: Self.stoppedKey)
+        retryAfter = nil
+        demoItems = TimetableActivityPlan.sampleItems(start: start, unit: unit)
+        isDemoRunning = true
+        log("prova: prima lezione alle \(WidgetDates.time(start)), fasi da \(Int(unit)) s")
+    }
+
+    /// Menu di debug: avvia la prova (vedi `beginDemo`) e la allinea subito.
+    func startDemo(unit: Int, lessonLeft: Int = 0, lastLeft: Int = 0, delay: Int = 0) {
+        beginDemo(unit: unit, lessonLeft: lessonLeft, lastLeft: lastLeft, delay: delay)
+        sync()
+    }
+
+    /// Menu di debug: ferma la prova; l'attività torna quella dell'orario vero (se c'è).
+    func stopDemo() {
+        UserDefaults.standard.removeObject(forKey: Self.demoKey)
+        demoItems = nil
+        demoStart = nil
+        isDemoRunning = false
+        sync()
+    }
+
+    /// Menu di debug: chiude subito tutte le attività di BCW, anche quelle programmate. Oggi non ripartono
+    /// da sole, come fermandole dal pulsante della card "Adesso".
+    func endAllActivities() async {
+        if isDemoRunning {
+            UserDefaults.standard.removeObject(forKey: Self.demoKey)
+            demoItems = nil
+            demoStart = nil
+            isDemoRunning = false
+        }
+        UserDefaults.standard.set(BCWShared.dayKey(Date()), forKey: Self.stoppedKey)
+        UserDefaults.standard.removeObject(forKey: Self.manualKey)
+        for activity in TimetableActivity.activities {
+            endedByApp.insert(activity.id)
+            await activity.end(nil, dismissalPolicy: .immediate)
+        }
+        updateRunning()
+    }
+
+    /// Menu di debug: le attività di BCW che iOS conosce (giorno, stato, inizio programmato).
+    var activityDescriptions: [String] {
+        TimetableActivity.activities.map { activity in
+            let state = switch activity.activityState {
+            case .active: "attiva"
+            case .stale: "scaduta"
+            case .pending: "in attesa"
+            case .ended: "finita"
+            case .dismissed: "chiusa"
+            @unknown default: "?"
+            }
+            let start = activity.attributes.scheduledStart.map { " · parte alle \(WidgetDates.time($0))" } ?? ""
+            return "\(activity.attributes.dayKey) · \(state)\(start)"
+        }
     }
 
     /// La prova in corso: prima lezione, durata delle fasi, inizio programmato (0 se subito).

@@ -408,7 +408,7 @@ nonisolated struct TimetableActivityPlan {
     }
 }
 
-#if DEBUG
+#if DEBUG || !APPSTORE
 // MARK: - Prova
 
 nonisolated extension TimetableActivityPlan {

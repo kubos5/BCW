@@ -133,6 +133,53 @@ private struct WindowControlsInsetReader: UIViewRepresentable {
     }
 }
 
+/// Dice se la finestra mostra i controlli (i tre pallini delle finestre di iPadOS 26), con la stessa
+/// regola di `WindowControlsInsetReader`: a tutto schermo no.
+struct WindowControlsPresenceReader: UIViewRepresentable {
+    let onChange: (Bool) -> Void
+
+    func makeUIView(context: Context) -> ReaderView {
+        let view = ReaderView()
+        view.isUserInteractionEnabled = false
+        view.onChange = onChange
+        return view
+    }
+
+    func updateUIView(_ view: ReaderView, context: Context) {
+        view.onChange = onChange
+    }
+
+    final class ReaderView: UIView {
+        var onChange: ((Bool) -> Void)?
+        private var last = false
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            measure()
+        }
+
+        override func safeAreaInsetsDidChange() {
+            super.safeAreaInsetsDidChange()
+            measure()
+        }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            measure()
+        }
+
+        private func measure() {
+            guard let window else { return }
+            let corner = window.edgeInsets(for: .safeArea(cornerAdaptation: .horizontal))
+            let fullScreen = window.bounds.size == window.screen.bounds.size
+            let hasControls = !fullScreen && corner.left - window.safeAreaInsets.left > 12
+            guard hasControls != last else { return }
+            last = hasControls
+            DispatchQueue.main.async { [weak self] in self?.onChange?(hasControls) }
+        }
+    }
+}
+
 private struct SplitMainPadding: ViewModifier {
     let maxWidth: CGFloat
     let top: CGFloat

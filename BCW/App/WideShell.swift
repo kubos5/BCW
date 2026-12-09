@@ -34,7 +34,8 @@ struct WideTopBar: View {
     let toggleRail: () -> Void
     let closeSearch: () -> Void
     let openSettings: () -> Void
-    let switchAccount: () -> Void
+    /// "Gestisci account" del menu dell'avatar: la pagina Account in Tu.
+    let openAccount: () -> Void
 
     var body: some View {
         HStack(spacing: 8) {
@@ -69,7 +70,8 @@ struct WideTopBar: View {
                 .accessibilityLabel("Aggiorna")
                 IconButton("gear", label: "Impostazioni", action: openSettings)
                     .keyboardShortcut(",", modifiers: .command)
-                AccountAvatarButton(size: 36, action: switchAccount)
+                // Lo stesso menu dell'account del web (anche lì l'ingranaggio è accanto e nel menu).
+                AccountAvatarMenu(size: 36, openSettings: openSettings, openAccount: openAccount)
             }
         }
         .padding(.leading, 20)
@@ -342,18 +344,26 @@ private struct MainTabShortcut: ViewModifier {
 
 // MARK: - Barra laterale di sistema (Liquid Glass)
 
-/// Intestazione della barra laterale di sistema: logo e account attivo (apre il cambio account).
+/// Intestazione della barra laterale di sistema (solo con Liquid Glass): logo e account attivo.
+/// L'account prende il posto della voce Tu (richiesta dell'utente, 4.1): toccandolo si apre Tu, ed è
+/// evidenziato come le voci di sistema quando Tu è la scheda aperta; il pulsante a destra apre il
+/// cambio account. Il logo sta più in alto, all'altezza del pulsante che chiude la barra
+/// (`logoLift`): fuori dall'intestazione, così l'account e le voci salgono dello spazio che
+/// occupava. Nelle finestre di iPadOS, dove in quell'angolo ci sono i controlli della finestra, il
+/// logo non c'è.
 /// Il modello arriva come parametro: UIKit ospita intestazione e barra in fondo a parte, e a volte
 /// senza l'ambiente della finestra (l'app si chiudeva cercando `AppModel` nell'ambiente).
 struct SidebarAccountHeader: View {
     let model: AppModel
+    /// Tu è la scheda aperta.
+    let selected: Bool
+    let openYou: () -> Void
     let switchAccount: () -> Void
+    @State private var windowControls = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            BCWLogo(size: 22)
-                .padding(.leading, 4)
-            Button(action: switchAccount) {
+        HStack(spacing: 0) {
+            Button(action: openYou) {
                 HStack(spacing: 12) {
                     Avatar(initials: model.card?.initials ?? String(model.displayName.prefix(1)), size: 40,
                            shape: .cookie9Sided)
@@ -370,17 +380,58 @@ struct SidebarAccountHeader: View {
                         }
                     }
                     Spacer(minLength: 0)
-                    Icon("switchAccount", size: 20)
-                        .foregroundStyle(Theme.onSurfaceVariant)
                 }
                 .padding(.vertical, 6)
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Account, \(model.displayName)")
-            .accessibilityHint("Cambia o aggiunge un account")
+            .accessibilityLabel("Profilo e altro, \(model.displayName)")
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            .accessibilityHint("Apre la scheda Tu")
+            Button(action: switchAccount) {
+                Icon("switchAccount", size: 20)
+                    .foregroundStyle(Theme.onSurfaceVariant)
+                    .frame(width: 32, height: 44)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Cambia account")
+        }
+        .background {
+            // Come la voce scelta di sistema: una pillola sotto tutta la riga, cambio account compreso,
+            // larga quanto quelle delle voci (a 16 punti dai bordi della barra, misurato: il contenuto
+            // dell'intestazione sta a 32 punti). Prima stava solo sotto avatar e nome e il pulsante a
+            // destra restava fuori (segnalato dall'utente, 4.1).
+            Capsule(style: .continuous)
+                .fill(Theme.ink.opacity(0.08))
+                .padding(.horizontal, -Self.highlightOutset)
+                .padding(.vertical, -1)
+                .opacity(selected ? 1 : 0)
         }
         .padding(.bottom, 4)
+        .overlay(alignment: .topLeading) {
+            if !windowControls {
+                BCWLogo(size: 22)
+                    .padding(.leading, 4)
+                    .offset(y: -Self.logoLift)
+                    .allowsHitTesting(false)
+            }
+        }
+        .background(WindowControlsPresenceReader { windowControls = $0 })
+    }
+
+    /// Di quanto la pillola della scheda aperta sporge ai lati della riga.
+    private static let highlightOutset: CGFloat = 16
+
+    /// Di quanto il logo sale sopra l'intestazione: il suo centro va all'altezza del centro del
+    /// pulsante della barra laterale.
+    private static var logoLift: CGFloat {
+        #if DEBUG
+        if UserDefaults.standard.object(forKey: "BCWSidebarLogoLift") != nil {
+            return CGFloat(UserDefaults.standard.double(forKey: "BCWSidebarLogoLift"))
+        }
+        #endif
+        return 63
     }
 }
 

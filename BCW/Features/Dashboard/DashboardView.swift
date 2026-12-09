@@ -5,6 +5,7 @@ struct DashboardView: View {
     @Environment(\.tabChrome) private var tabChrome
     @Environment(\.windowClass) private var windowClass
     @Environment(\.phoneLandscape) private var phoneLandscape
+    @Environment(\.appNavigation) private var navigation
     /// Cambia quando si tocca di nuovo la scheda Dashboard (iOS): si torna in cima alla
     /// pagina o, se si è già in cima, alla giornata di domani.
     var reselection = 0
@@ -120,8 +121,18 @@ struct DashboardView: View {
                 viewMenu
                 // L'avatar: nella barra di ricerca (Material sul telefono) e, sull'iPad largo con
                 // Liquid Glass, tra le azioni (senza Liquid Glass è nella barra superiore della finestra).
-                if (!glass && !regular) || (glass && regular) {
+                if !glass && !regular {
                     AccountAvatarButton { switchingAccount = true }
+                } else if glass && regular {
+                    // Sull'iPad lo stesso menu dell'account della barra superiore (e del web).
+                    AccountAvatarMenu(openSettings: {
+                                          navigation?.openSettings = true
+                                          navigation?.openYou = true
+                                      },
+                                      openAccount: {
+                                          navigation?.openAccount = true
+                                          navigation?.openYou = true
+                                      })
                 }
             })
             .sheet(isPresented: $switchingAccount) {

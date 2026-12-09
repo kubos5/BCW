@@ -54,6 +54,16 @@ struct YouView: View {
                 navigation?.openSettings = false
                 showingSettings = true
             }
+            // "Gestisci account" del menu dell'avatar sull'iPad: la pagina Account al posto di quella
+            // aperta in Tu (come `navigate('account')` sul web).
+            .onChange(of: navigation?.openAccount ?? false, initial: true) { _, open in
+                guard open else { return }
+                navigation?.openAccount = false
+                guard !showingAccount else { return }
+                showingSettings = false
+                openedSection = nil
+                showingAccount = true
+            }
             .onChange(of: navigation?.pendingSection, initial: true) { _, section in
                 guard let section else { return }
                 navigation?.pendingSection = nil

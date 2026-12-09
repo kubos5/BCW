@@ -237,9 +237,18 @@ struct PlusSettingsSection: View {
 
     private func githubSection(preferences: Preferences) -> some View {
         @Bindable var preferences = preferences
+        #if !APPSTORE
+        @Bindable var debug = DebugOverrides.shared
+        #endif
         return ListGroup("Build GitHub", footer: "In questa build tutto è sbloccato. All'apertura BCW controlla su GitHub se c'è una versione più recente.") {
             ToggleRow("Mostra il banner nelle Impostazioni", icon: "github", isOn: $preferences.showsPlusBanner)
             ToggleRow("Avvisa delle nuove versioni", icon: "systemUpdate", isOn: $preferences.updateAlerts)
+            #if !APPSTORE
+            // Il menu di debug, di serie nascosto (richiesta dell'utente, 4.1): la voce va in fondo alle
+            // Impostazioni.
+            ToggleRow("Mostra il menu di debug", subtitle: "In fondo alle Impostazioni", icon: "tune",
+                      isOn: $debug.menuVisible.animation(Motion.spatial))
+            #endif
             ButtonRow("Cerca aggiornamenti", icon: "update") {
                 guard !checking else { return }
                 checking = true
@@ -269,7 +278,7 @@ struct PlusCodeRedemption: ViewModifier {
     let onFailure: (String) -> Void
 
     func body(content: Content) -> some View {
-        #if DEBUG
+        #if DEBUG || !APPSTORE
         if PlusStore.simulatesStore {
             content.onChange(of: isPresented) { _, presented in
                 guard presented else { return }

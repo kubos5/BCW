@@ -11,7 +11,17 @@ import SwiftUI
 enum BuildVariant {
     case github, appStore
 
-    static let current: BuildVariant = {
+    /// La build in uso. Nella build GitHub il menu di debug può farla sembrare quella dell'App Store
+    /// (`DebugOverrides.plus`, osservabile: le viste che la leggono si aggiornano).
+    static var current: BuildVariant {
+        #if !APPSTORE
+        if DebugOverrides.shared.simulatesAppStore { return .appStore }
+        #endif
+        return compiled
+    }
+
+    /// La build compilata (schema e configurazione), senza le prove del menu di debug.
+    static let compiled: BuildVariant = {
         #if DEBUG
         // Per le prove: `-BCWVariant appStore` fa da build dell'App Store anche con lo schema "BCW"
         // (senza StoreKit: con `-BCWPlusSimulate YES` l'acquisto riesce dopo un secondo).
@@ -68,7 +78,19 @@ final class PlusStore {
     }
 
     /// Acquisto fatto e non rimborsato.
-    private(set) var isPurchased: Bool
+    var isPurchased: Bool {
+        #if !APPSTORE
+        // Menu di debug: la build dell'App Store simulata, con o senza BCW+.
+        switch DebugOverrides.shared.plus {
+        case .automatic: break
+        case .appStoreLocked: return false
+        case .appStoreUnlocked: return true
+        }
+        #endif
+        return purchased
+    }
+    /// L'acquisto come lo dice l'App Store (e UserDefaults all'avvio).
+    private var purchased: Bool
     /// Il prodotto dell'App Store (prezzo nella valuta dell'utente), quando è arrivato.
     private(set) var product: Product?
     private(set) var isPurchasing = false
@@ -108,7 +130,7 @@ final class PlusStore {
         // Per le prove: `-BCWPlus locked|unlocked` (non salvato, StoreKit non lo cambia).
         if let forced = UserDefaults.standard.string(forKey: "BCWPlus") { purchased = forced == "unlocked" }
         #endif
-        isPurchased = purchased
+        self.purchased = purchased
     }
 
     /// All'avvio (`BCWApp.init`, prima possibile: aprendo l'app a freddo dall'App Store l'acquisto promosso
@@ -134,7 +156,7 @@ final class PlusStore {
             }
         }
         #endif
-        guard BuildVariant.isAppStore else { return }
+        guard BuildVariant.compiled == .appStore else { return }
         // Avviata in background prima del primo sblocco (aggiornamento in background, attività in diretta
         // programmata) le preferenze non si leggono né si scrivono: le transazioni si seguono quando i dati
         // diventano leggibili (in background il processo esce prima, `ProtectedData`). Gli acquisti promossi
@@ -169,6 +191,19 @@ final class PlusStore {
         opensOnThanks = false
         isPaywallPresented = true
     }
+
+    #if !APPSTORE
+    /// Menu di debug: apre la schermata di BCW+ (o il grazie) in qualsiasi stato, anche nella build GitHub.
+    func debugPresentPaywall(thanks: Bool) {
+        opensOnThanks = thanks
+        isPaywallPresented = true
+    }
+
+    /// Menu di debug: un acquisto promosso finto, come toccando BCW+ sulla pagina dell'App Store.
+    func debugPromotedPurchase() async {
+        await receivePurchaseIntent(productID: Self.productID, product: nil)
+    }
+    #endif
 
     // MARK: Acquisto promosso
 
@@ -250,12 +285,22 @@ final class PlusStore {
         if !wasPurchased && isPurchased { requestThanks() }
     }
 
-    #if DEBUG
-    /// `-BCWPlusSimulate YES`: acquisto, ripristino e codici senza StoreKit.
-    static var simulatesStore: Bool { UserDefaults.standard.bool(forKey: "BCWPlusSimulate") }
+    /// Acquisto, ripristino e codici senza StoreKit: `-BCWPlusSimulate YES` (DEBUG) o la build dell'App Store
+    /// simulata dal menu di debug (build GitHub, che non ha un prodotto da comprare).
+    static var simulatesStore: Bool {
+        #if !APPSTORE
+        if DebugOverrides.shared.simulatesAppStore { return true }
+        #endif
+        #if DEBUG
+        return UserDefaults.standard.bool(forKey: "BCWPlusSimulate")
+        #else
+        return false
+        #endif
+    }
 
-    /// Con `-BCWPlusSimulate YES` "Riscatta un codice" non apre il foglio di sistema: dopo un secondo BCW+
-    /// arriva come da un codice (stesso percorso, con il grazie).
+    #if DEBUG || !APPSTORE
+    /// Senza StoreKit (`simulatesStore`) "Riscatta un codice" non apre il foglio di sistema: dopo un secondo
+    /// BCW+ arriva come da un codice (stesso percorso, con il grazie).
     func simulateCodeRedemption() async {
         try? await Task.sleep(for: .seconds(1))
         print("BCW-PLUS codice di prova riscattato")
@@ -266,7 +311,7 @@ final class PlusStore {
     #endif
 
     func loadProduct() async {
-        guard BuildVariant.isAppStore, product == nil else { return }
+        guard BuildVariant.isAppStore, product == nil, !Self.simulatesStore else { return }
         do {
             product = try await Product.products(for: [Self.productID]).first
         } catch {
@@ -278,8 +323,8 @@ final class PlusStore {
     func refreshEntitlements() async {
         #if DEBUG
         if UserDefaults.standard.string(forKey: "BCWPlus") != nil { return }
-        if Self.simulatesStore { return }
         #endif
+        if Self.simulatesStore { return }
         var owned = false
         for await result in Transaction.currentEntitlements {
             if case let .verified(transaction) = result, transaction.productID == Self.productID,
@@ -297,13 +342,11 @@ final class PlusStore {
         guard !isPurchasing else { return .cancelled }
         isPurchasing = true
         defer { isPurchasing = false }
-        #if DEBUG
         if Self.simulatesStore {
             try? await Task.sleep(for: .seconds(1))
             setPurchased(true)
             return .purchased
         }
-        #endif
         await loadProduct()
         guard let product else {
             return .failed("L'App Store non risponde. Controlla la connessione e riprova.")
@@ -335,12 +378,10 @@ final class PlusStore {
     func restore() async -> Bool {
         isRestoring = true
         defer { isRestoring = false }
-        #if DEBUG
         if Self.simulatesStore {
             try? await Task.sleep(for: .seconds(1))
             return isPurchased
         }
-        #endif
         try? await AppStore.sync()
         await refreshEntitlements()
         return isPurchased
@@ -369,8 +410,9 @@ final class PlusStore {
     private func syncPromotion() {
         guard BuildVariant.isAppStore else { return }
         #if DEBUG
-        if UserDefaults.standard.string(forKey: "BCWPlus") != nil || Self.simulatesStore { return }
+        if UserDefaults.standard.string(forKey: "BCWPlus") != nil { return }
         #endif
+        if Self.simulatesStore { return }
         let key = "plusPromotionVisibility"
         let wanted: Product.PromotionInfo.Visibility = isPurchased ? .hidden : .appStoreConnectDefault
         let saved = UserDefaults.standard.object(forKey: key) as? Int
@@ -388,7 +430,15 @@ final class PlusStore {
 
     private func setPurchased(_ purchased: Bool) {
         guard purchased != isPurchased else { return }
-        withAnimation(Motion.spatial) { isPurchased = purchased }
+        #if !APPSTORE
+        // Build dell'App Store simulata dal menu di debug: l'acquisto finto cambia la prova, non lo stato salvato.
+        if DebugOverrides.shared.simulatesAppStore {
+            withAnimation(Motion.spatial) { DebugOverrides.shared.plus = purchased ? .appStoreUnlocked : .appStoreLocked }
+            if purchased, pendingRequest == .promotedPurchase { pendingRequest = nil }
+            return
+        }
+        #endif
+        withAnimation(Motion.spatial) { self.purchased = purchased }
         // Un acquisto promosso ancora in attesa (per esempio durante l'introduzione) non serve più: senza,
         // dopo un acquisto fatto a mano diventava l'avviso "BCW+ è già attiva".
         if purchased, pendingRequest == .promotedPurchase { pendingRequest = nil }

@@ -1090,6 +1090,50 @@ Nome: **BCW** = Better ClasseViVa (W al posto di VV). Ispirata a https://github.
 - Testi: BCW è femminile ("Questa è BCW", "un'app non ufficiale … non è affiliata"). Versione e build in Impostazioni ›
   Generale, codici dell'account in carattere monospazio (`Font.mono`, `ValueRow(monospaced:)`).
 
+### Menu dell'avatar, barra laterale dell'iPad e menu di debug (dicembre 2026)
+- Menu di debug nascosto di serie: Impostazioni › Generale › Build GitHub › "Mostra il menu di debug"
+  (`DebugOverrides.menuVisible`, chiave `debug.menuVisible`); riserva: 7 tocchi su "Versione" in Generale › Informazioni.
+- iPad: l'avatar in alto apre `AccountAvatarMenu`, con le voci del web (`accountMenuItems` in `js/app.js` di BCW-web; richiesta
+  dell'utente, uguale con e senza Liquid Glass): sezione "Account" (o "Account BCW · nome") con gli account (quello attivo
+  spuntato e disattivato, "Demo" nella demo), "Aggiungi account…"/"Abbina un account…", "Prova la demo"; poi "Gestisci
+  account" (Tu › Account, `AppNavigation.openAccount`, consumato da `YouView`), "Impostazioni"; poi "Esci dalla demo…"/"Esci
+  da BCW…"/"Esci da questo account…" con conferma. Verificato sull'iPad con e senza Liquid Glass (demo).
+- Barra laterale con Liquid Glass: Tu non è nell'elenco, al suo posto l'account in cima (`SidebarAccountHeader`: tocco = Tu,
+  pulsante a destra = cambio account). Con Tu aperta l'evidenziazione copre account e pulsante e sporge di 16 punti ai lati
+  (`highlightOutset`), come la pillola delle voci di sistema (16–264 punti in una barra da 280): prima stava solo sotto il
+  nome e il pulsante restava fuori (segnalato dall'utente). Il tocco apre Tu e chiude la barra solo se è sopra il contenuto,
+  come le voci di sistema (`TabSidebar.isOverlay`/`close`). Su iOS `UITabBarControllerSidebarLayout` è sempre "overlap":
+  il contenuto parte da x = 0 anche con la barra accanto, quindi il controllo vecchio (`minX < 1`) la chiudeva sempre
+  (segnalato dall'utente). Ora conta il margine sicuro del contenuto verso la barra: 280 accanto (orizzontale), 0 sopra
+  (verticale) (verificato sull'iPad Pro 13", messaggi `BCW-SIDEBAR` in DEBUG).
+  UIKit non ha schede solo nella barra in alto: Tu ha `defaultVisibility(.hidden, for: .sidebar)` solo mentre la barra
+  laterale è aperta (`tabBarPlacement == .sidebar`, letto in `MaterialTab`). Con `.hidden()` l'app si chiudeva con Tu
+  aperta ("Attempt to select tab … not in the current tabs"); con `defaultVisibility` no (verificato). All'apertura Tu
+  sparisce dalla barra in alto un fotogramma prima che diventi la barra laterale.
+  Il logo sta all'altezza del pulsante della barra laterale (`logoLift` 63, `-BCWSidebarLogoLift N`), senza logo nelle
+  finestre con i controlli (`WindowControlsPresenceReader`, non provato).
+- Introduzione, passaggio account BCW ("Crea un account BCW", prima "Vuoi un account BCW?"): carosello con scorrimento
+  di lato, tocco = funzione successiva, pillola che si riempie nel tempo, nuvola = riprende lo scorrimento automatico;
+  niente velo né scorrimento del contenuto che entra (`onboardingPageLeaving`, `fits` con `containerSize` già senza la
+  barra fissa). Il suggerimento sotto la card resta sempre "Tocca le icone per saperne di più" (richiesta dell'utente:
+  niente "Tocca la nuvola per riprendere" dopo un tocco). Sull'iPad largo al posto della card c'è `BCWFeatureList`
+  (richiesta dell'utente: riempire la colonna destra): le sei funzioni una sotto l'altra in una lista segmentata,
+  quella in vista piena (`secondaryContainer`, forma nel primario come nell'orbita) con attorno alla forma un contorno
+  che si disegna nel tempo (richiesta dell'utente, al posto della barra in fondo alla riga): `MaterialShapeContour`
+  (`MaterialShapeOutline` a 4 punti, campionato in 240 punti con raggi dal centro, dall'alto in senso orario, in cache)
+  con `.trim(to:)` di `TimedFill`; dopo un tocco il contorno è intero. Il tracciato di `MaterialShapeOutline` non va
+  bene con `trim`: è un'unione con inizio e verso a caso e pezzi staccati (riccioli e tratti sparsi, visti).
+  Suggerimento fisso "Tocca una funzione per fermarti lì" (non con il movimento ridotto). Sta anche nell'orizzontale
+  (`-BCWFakeWindow 1180x820`) senza scorrere.
+- Cambio di passaggio con la parte fissa che si accorcia (es. account BCW → orario, 363 → 152 punti): la pagina che entra
+  riceve subito il margine finale della `safeAreaBar`, quella che esce lo interpola, quindi il contenuto nuovo stava
+  sotto la parte fissa ancora alta e con Liquid Glass l'effetto del bordo lo sfocava (segnalato dall'utente andando
+  avanti; indietro era già a posto). Ora il contenuto della pagina che entra parte più in basso della differenza
+  (`headerHeight`, `entryLift`, transizione `onboardingEntryLift` che passa il valore animato nell'ambiente) e sale con
+  la stessa molla; l'effetto del bordo c'è solo a pagina scorsa (`scrolled`). Solo il contenuto: con tutta la pagina
+  anche i pulsanti in basso salivano da fuori. Verificato registrando sull'iPhone 17, avanti e indietro, con e senza
+  Liquid Glass.
+
 ## Convenzioni
 - Versioni: ogni volta che cambia il numero di versione (`MARKETING_VERSION`, es. 4.0.1 → 4.1) va incrementato anche
   il numero di build (`CURRENT_PROJECT_VERSION`, in tutte le configurazioni di app ed estensione). Con la 4.1 è 3.
@@ -1332,3 +1376,61 @@ detto altro.
   `-plusAvatarStyle emblem|outline|plain`, chiaro e scuro, Liquid Glass, iPhone in orizzontale e iPad.
 - Server BCW: l'indirizzo predefinito non si mostra; `BCWServer.displayName` ("Server ufficiale di BCW" o l'host),
   `isOfficial`, `inSentence`; l'indirizzo ufficiale scritto a mano vale come quello predefinito.
+
+### Introduzione sull'iPad largo
+- Richiesta dell'utente: come la versione web desktop. Da 840 punti (sotto 816 si torna indietro), solo con `WindowClass.isPad`
+  e `windowClass == .regular` (`OnboardingView.wide`, ambiente `onboardingWide`): barra in alto (indietro, avanzamento,
+  Salta) su `surfaceContainer` e un pannello `surface` (angoli `radii.xli`, largo al massimo 1240, alto al massimo 820) in
+  due colonne (`OnboardingColumns(.proportional)`: 5/12 e 7/12 con 56 punti in mezzo, come la griglia 5fr/7fr del web). A
+  sinistra titolo e spiegazione (`OnboardingAsideHeading`, 40 e 16 punti, mandati da `OnboardingPage` con
+  `onboardingHeadingSink`) sopra la forma o l'orbita; a destra il contenuto e le azioni in fila, allineate a destra con la
+  principale per ultima (`OnboardingActionsLayout(wide:)`, come `.ob-actions` del web, a capo se non ci stanno). Il
+  passaggio resta nello stesso posto della gerarchia: cambiando finestra i campi non ripartono.
+- Due azioni secondarie affiancate (`OnboardingSecondaryActions`): nella finestra stretta un `HStack`, sull'iPad largo il
+  solo contenuto, che diventa voci della fila (come `display: contents`). Dentro un `HStack` misurato a misura ideale i due
+  pulsanti si dividevano lo spazio a metà e il primo veniva troncato ("Ho già un…").
+- Dashboard: `RecommendationBadge` sotto la scelta consigliata (`OnboardingDashboardPage.recommended`): "Consigliato" sotto
+  Lista sull'iPhone, "Consigliato per iPad" sotto Calendario sull'iPad.
+- Notifiche: sotto l'interruttore dei Promemoria la riga "Orario" (`SelectRow` su `reminderHour`, come in Impostazioni),
+  disabilitata e al 50% con i promemoria spenti; cambiando l'ora i promemoria si riprogrammano.
+- Account BCW (`OnboardingBCWOrbit.swift`, schema dell'utente): la nuvola al centro (la disegna `OnboardingHero`, così si
+  trasforma dalla forma del passaggio prima), due orbite (interna liscia, esterna ondulata, `WavyCircle`) con tre funzioni
+  ciascuna (`BCWFeature`: account, orario, aspetto, compiti fatti, dispositivi, credenziali cifrate) in forme di M3
+  Expressive, in versi opposti (54 e 80 s a giro) con le icone dritte. Toccando una funzione o i puntini cambia la
+  spiegazione (`BCWFeatureCard`, alta quanto la più lunga; sull'iPad largo `BCWFeatureList`); finché non si tocca nulla si alternano ogni 4,5 s. Stato in
+  `BCWOrbitModel` (forma e passaggio stanno in rami diversi). Con il modulo aperto o un account già fatto torna la forma;
+  con il movimento ridotto niente rotazione né alternanza.
+- Rotazioni senza fine: `.animation(.linear…repeatForever) { $0.rotationEffect(…) }`, cioè solo sulla rotazione; altrimenti
+  anche comparsa, scelta e misure seguirebbero l'animazione senza fine. Con un'animazione di SwiftUI la parte toccabile
+  resta dove partiva: il tocco è un `SpatialTapGesture` sull'orbita che calcola dove si trova ogni funzione in quell'istante
+  (`spinStart`).
+- Verificato sull'iPad Pro 13" in verticale e con `-BCWFakeWindow 1180x820`, tutti i passaggi.
+
+### Menu di debug (solo build GitHub)
+- Richiesta dell'utente: Impostazioni › Debug (`SettingsPane.debug`, ultimo gruppo, icona `tune` nel colore dell'errore),
+  nella build GitHub anche in Release. `DebugMenuView.swift` e `DebugOverrides.swift` sono dentro `#if !APPSTORE` e nella
+  build dell'App Store non vengono compilati (`SettingsPane.showsDebug` falso). Ciò che serve al menu e prima era solo DEBUG
+  è `#if DEBUG || !APPSTORE`: galleria dei widget (`WidgetGalleryView(liveOnly:)`), prova dell'attività in diretta e
+  `sampleItems`, lezione in corso nei widget (`applyTestShift`), codice d'offerta finto. I messaggi `BCW-LIVE` restano DEBUG.
+- `DebugOverrides.shared` (`@Observable`). Salvati (servono anche ai widget e dopo un riavvio): BCW+ (`plus`: Build GitHub,
+  App Store senza BCW+, App Store con BCW+; `debug.plus`, anche come argomento `-debug.plus appStoreUnlocked`) e lezione in
+  corso nei widget (`debug.widgetNowLesson`). Solo finché l'app resta aperta: ora simulata (`nowMinute`, letta da
+  `TimeOfDay.nowMinutes` e dalla galleria, non dai widget veri), rete lenta (3 s) o assente (`simulateNetwork`, in
+  `URLSessionTransport.send` e nella demo), classe della finestra dell'iPad (`WindowLayout.resolve`), animazioni lente
+  (`layer.speed` 0,2 delle finestre). Con una prova attiva in cima c'è "Togli tutte le prove".
+- BCW+ simulata: `BuildVariant.current` è calcolata (la build vera è `BuildVariant.compiled`), `PlusStore.isPurchased`
+  legge l'override, acquisto, ripristino e codici riescono subito senza StoreKit (`simulatesStore`) e l'acquisto passa a "con
+  BCW+". Tutto ciò che legge `isUnlocked` segue da sé, anche i widget (`WidgetExporter` legge l'override dentro
+  l'osservazione). Verificati: emblema in Tu, scheda Orario bloccata, acquisto finto con il grazie, banner delle Impostazioni.
+- Sezioni: BCW+ (schermata, grazie, acquisto promosso); Schermate (introduzione da un passaggio, `Onboarding.present(fromStep:)`
+  con `debugStartStep`; note di rilascio e avviso di versione nuova con l'ultima release, `UpdateChecker.debugPresent`; errore
+  in cima; attività chiusa da iOS); Interfaccia; Rete e dati (aggiorna, svuota la cache, strada dei compiti); Widget
+  (galleria a tutto schermo, ricarica, widget aggiunti, istantanea, App Group); Attività in diretta (prova con durata e
+  inizio scelti, `LiveActivityManager.startDemo`, tutte le fasi, "Chiudi tutte le attività", che segna il giorno come
+  fermato); Notifiche (permesso, promemoria in programma, notifica di prova tra 5 s, "Rendi nuove le ultime novità" con
+  `NewsNotifications.forgetLatest`, ripianifica, aggiornamento in background); Diagnostica (versione, build, sistema,
+  accesso; "Copia la diagnostica" senza nomi né credenziali).
+- Sul simulatore i menu di sistema delle `SelectRow` con Liquid Glass si aprono solo con un `touch_path` di circa 60 ms
+  (con 130 ms o `tap` no).
+- Verificati sul simulatore: build GitHub (Debug) sull'iPad e sull'iPhone 17; la build GitHub in Release compila e ha il
+  menu; la build dell'App Store compila e il binario non lo contiene (nessuna sua stringa).

@@ -32,6 +32,14 @@ nonisolated struct WindowLayout: Equatable, Sendable {
 
     @MainActor static func resolve(width: CGFloat, sizeClass: UserInterfaceSizeClass?, previous: WindowLayout) -> WindowLayout {
         guard WindowClass.isPad else { return WindowLayout() }
+        #if !APPSTORE
+        // Menu di debug: classe della finestra forzata.
+        switch DebugOverrides.shared.windowClass {
+        case .automatic: break
+        case .compact: return WindowLayout()
+        case .regular: return WindowLayout(windowClass: .regular, railExpands: width >= WindowClass.railExpandedWidth)
+        }
+        #endif
         #if DEBUG
         // Per le prove: `-BCWWindowClass compact|regular` forza la classe (solo su iPad), anche a
         // finestra aperta con lo script di prova (`class=compact`).
@@ -129,6 +137,11 @@ struct WindowLayoutReader: ViewModifier {
             .onChange(of: sizeClass) { _, sizeClass in
                 update(WindowLayout.resolve(width: width.value, sizeClass: sizeClass, previous: layout))
             }
+            #if !APPSTORE
+            .onChange(of: DebugOverrides.shared.windowClass) {
+                update(WindowLayout.resolve(width: width.value, sizeClass: sizeClass, previous: layout))
+            }
+            #endif
             #if DEBUG
             .onChange(of: DebugScript.shared.windowClass) {
                 update(WindowLayout.resolve(width: width.value, sizeClass: sizeClass, previous: layout))

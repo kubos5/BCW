@@ -93,6 +93,45 @@ enum NewsNotifications {
         }
     }
 
+    #if !APPSTORE
+    /// Menu di debug: una notifica d'esempio di quel tipo tra `delay` secondi (con l'app aperta la mostra
+    /// `NotificationPresenter`). `false` senza il permesso delle notifiche.
+    static func sendTest(_ kind: NewsKind?, hidingDetails: Bool, delay: TimeInterval = 5) async -> Bool {
+        let center = UNUserNotificationCenter.current()
+        let settings = await center.notificationSettings()
+        guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else { return false }
+        let content = UNMutableNotificationContent()
+        if let kind {
+            let text = sample(kind, hidingDetails: hidingDetails)
+            content.title = text.title
+            content.body = text.body
+        } else {
+            // Un promemoria della sera prima.
+            content.title = hidingDetails ? "Domani: 1 verifica" : "Domani: verifica di fisica"
+            content.body = hidingDetails ? "Apri BCW per i dettagli" : "Fisica: capitolo 5, la dinamica"
+        }
+        content.sound = .default
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, delay), repeats: false)
+        try? await center.add(UNNotificationRequest(identifier: "bcw.debug.\(UUID().uuidString)", content: content, trigger: trigger))
+        return true
+    }
+
+    /// Menu di debug: dimentica l'ultimo elemento visto di ogni tipo per l'account attivo, così al prossimo
+    /// aggiornamento arriva di nuovo come novità (solo con un account vero e i tipi attivi). Quanti tipi.
+    static func forgetLatest(model: AppModel) -> Int {
+        guard !model.isDemo, let owner = model.activeAccountID else { return 0 }
+        var count = 0
+        for kind in NewsKind.allCases {
+            let key = "seenNews.\(owner).\(kind.rawValue)"
+            guard var stored = UserDefaults.standard.array(forKey: key) as? [Int], !stored.isEmpty else { continue }
+            stored.removeLast()
+            UserDefaults.standard.set(stored, forKey: key)
+            count += 1
+        }
+        return count
+    }
+    #endif
+
     /// Controlla le novità di tutti i tipi.
     @MainActor
     static func process(model: AppModel) async {

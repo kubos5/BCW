@@ -51,10 +51,31 @@ final class Onboarding {
         }
     }
 
+    #if !APPSTORE
+    /// Passaggio da cui parte l'introduzione aperta dal menu di debug (`OnboardingView.init`).
+    private(set) var debugStartStep: Int?
+
+    /// Menu di debug: la riapre da un passaggio (numero di `OnboardingStep`). Dopo la scelta dei colori l'app
+    /// non è più in bianco e nero, come se fossero già stati scelti.
+    func present(fromStep step: Int) {
+        guard !isPresented else { return }
+        debugStartStep = step
+        isReplay = true
+        previousAccent = ThemeStore.normalize(ThemeStore.shared.accentColor) ?? defaultAccent
+        ThemeReveal.perform {
+            ThemeStore.shared.isMonochrome = step <= 1
+            isPresented = true
+        }
+    }
+    #endif
+
     /// Fine dell'introduzione (anche saltandola): un cerchio da `point` mostra quello che c'è sotto,
     /// l'accesso o l'app, con i colori veri.
     func finish(from point: CGPoint?) {
         guard isPresented else { return }
+        #if !APPSTORE
+        debugStartStep = nil
+        #endif
         UserDefaults.standard.set(true, forKey: Self.completedKey)
         ThemeReveal.perform(from: point) {
             ThemeStore.shared.isMonochrome = false

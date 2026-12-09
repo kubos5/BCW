@@ -55,6 +55,9 @@ struct OnboardingView: View {
     @State private var step: OnboardingStep
     /// Verso del passaggio, fissato un giro prima del cambio (vedi `DaySwipe.go`).
     @State private var forward = true
+    /// Di quanto si accorcia la parte ferma in alto andando al passaggio aperto: la pagina che entra parte
+    /// più in basso di tanto e sale insieme alla parte ferma (vedi `advance`).
+    @State private var entryLift: CGFloat = 0
     @State private var keyboardVisible = false
     /// C'è già un orario (sul dispositivo o nell'account BCW appena aperto): il passaggio dell'orario non
     /// serve. Si decide andando avanti dall'account BCW, così applicando la bozza il passaggio non sparisce.
@@ -65,6 +68,23 @@ struct OnboardingView: View {
     @State private var confirmingSkip = false
     /// Scorrimento del passaggio aperto, per lo sfondo della parte ferma in alto senza Liquid Glass.
     @State private var pageScroll = PageScrollState()
+    /// Le funzioni dell'account BCW attorno alla nuvola (forma in cima e spiegazione nel passaggio).
+    @State private var orbit = BCWOrbitModel()
+    /// Titolo e spiegazione del passaggio aperto, mandati da `OnboardingPage`: sull'iPad largo stanno nella
+    /// colonna a sinistra, sopra la forma.
+    @State private var heading: OnboardingHeading?
+    /// Misura dell'introduzione, per la forma e l'orbita.
+    @State private var viewport = CGSize.zero
+    /// Altezza di cui ha bisogno il passaggio dell'account BCW sotto l'orbita (titolo, spiegazione, card e
+    /// azioni), misurata da `OnboardingPage`: l'orbita prende solo lo spazio che resta.
+    @State private var bcwPageHeight: CGFloat = 0
+    /// Abbastanza larga per le due colonne (da 840 punti come la versione web, con isteresi).
+    @State private var wideWidth = false
+    @Environment(\.windowClass) private var windowClass
+
+    /// iPad largo: barra in alto sullo sfondo e un pannello in due colonne, come la versione web da 840 px
+    /// (richiesta dell'utente, 4.1). Altrove il layout del telefono.
+    private var wide: Bool { WindowClass.isPad && windowClass == .regular && wideWidth }
 
     init() {
         var initial = OnboardingStep.welcome
@@ -75,37 +95,73 @@ struct OnboardingView: View {
             if start.rawValue > OnboardingStep.colors.rawValue { ThemeStore.shared.isMonochrome = false }
         }
         #endif
+        #if !APPSTORE
+        // Menu di debug: riaperta da un passaggio.
+        if let raw = Onboarding.shared.debugStartStep, let start = OnboardingStep(rawValue: raw) { initial = start }
+        #endif
         _step = State(initialValue: initial)
     }
 
     var body: some View {
         // Sull'iPhone in orizzontale la forma sta in una colonna a sinistra e il passaggio a destra: in
-        // alto avrebbe preso metà dell'altezza. Il passaggio resta nello stesso posto della gerarchia
-        // (ruotando non riparte da capo, campi compresi).
-        HStack(spacing: 0) {
-            if phoneLandscape {
-                OnboardingHero(step: step)
-                    .frame(width: 280)
-                    .frame(maxHeight: .infinity)
+        // alto avrebbe preso metà dell'altezza. Sull'iPad largo a sinistra ci sono anche titolo e
+        // spiegazione, in un pannello con la barra sopra. Il passaggio resta sempre nello stesso posto della
+        // gerarchia (ruotando o cambiando la finestra non riparte da capo, campi compresi).
+        VStack(spacing: 0) {
+            if wide {
+                wideTopBar
             }
-            VStack(spacing: 0) {
-                page
-                    .id(step)
-                    .transition(.sharedAxisX(forward: forward, distance: 64))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            OnboardingColumns(mode: wide ? .proportional : (phoneLandscape ? .side(280) : .single)) {
+                ZStack { aside }
+                VStack(spacing: 0) {
+                    page
+                        .id(step)
+                        .transition(.sharedAxisX(forward: forward, distance: 64)
+                            .combined(with: .onboardingPageLeaving)
+                            .combined(with: .onboardingEntryLift(entryLift)))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                .frame(maxWidth: wide ? .infinity : 560)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .frame(maxWidth: 560)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(wide ? EdgeInsets(top: 40, leading: 48, bottom: 32, trailing: 48) : EdgeInsets())
+            .background {
+                if wide {
+                    RoundedRectangle(cornerRadius: Theme.radii.xli, style: .continuous)
+                        .fill(Theme.surface)
+                }
+            }
+            .frame(maxHeight: wide ? 820 : .infinity)
         }
+        .frame(maxWidth: wide ? 1240 : .infinity)
+        .padding(.horizontal, wide ? 24 : 0)
+        .padding(.bottom, wide ? 24 : 0)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         // Barra e forma restano ferme in alto e il passaggio scorre sotto, come nelle schede (richiesta
         // dell'utente, 4.1): con Liquid Glass sfocato dal sistema, senza la parte ferma passa su
         // `surface-container`. Lo sfondo è largo quanto la finestra (anche sopra la colonna della forma
         // sull'iPhone in orizzontale, dove si fermava di netto a metà), il contenuto al massimo 560 punti.
+        // Sull'iPad largo la parte ferma è vuota: la barra sta sopra il pannello.
         .pinnedHeader { header }
         .environment(\.pageScroll, pageScroll)
+        .environment(\.onboardingWide, wide)
+        .environment(\.onboardingHeadingSink, OnboardingHeadingSink { new in
+            guard new != heading else { return }
+            withAnimation(Motion.spatialSlow) { heading = new }
+        })
+        .environment(orbit)
         // Il passaggio nuovo parte in cima (accoglienza e fine non scorrono e non lo direbbero).
         .onChange(of: step) { pageScroll.reset() }
-        .background(Theme.background.ignoresSafeArea())
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { viewport = $0 }
+        .onGeometryChange(for: Bool.self) { proxy in
+            proxy.size.width >= (wideWidth ? 816 : 840)
+        } action: { value in
+            // Senza animazione: la disposizione cambia di colpo, come ruotando lo schermo.
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) { wideWidth = value }
+        }
+        .background((wide ? Theme.surfaceContainer : Theme.background).ignoresSafeArea())
         // Copre tutto: sotto può esserci già l'app.
         .contentShape(.rect)
         // Riaprendo l'introduzione con un orario già fatto il passaggio non conta fin dall'inizio
@@ -128,20 +184,102 @@ struct OnboardingView: View {
 
     // MARK: Barra in alto
 
-    /// Parte ferma in alto: avanzamento e forma del passaggio (la forma sparisce con la tastiera).
+    /// Parte ferma in alto: avanzamento e forma del passaggio (la forma sparisce con la tastiera). Vuota
+    /// sull'iPad largo, dove la barra sta sopra il pannello e la forma nella colonna a sinistra.
+    @ViewBuilder
     private var header: some View {
-        VStack(spacing: 0) {
-            topBar
-            if !keyboardVisible && !phoneLandscape {
-                OnboardingHero(step: step)
-                    .padding(.top, step == .welcome ? 24 : 8)
-                    .transition(.opacity.combined(with: .scale(scale: 0.7)))
+        if !wide {
+            VStack(spacing: 0) {
+                topBar
+                if !keyboardVisible && !phoneLandscape {
+                    OnboardingHero(step: step, orbitDiameter: orbitDiameter(in: nil))
+                        .padding(.top, step == .welcome ? 24 : 8)
+                        .transition(.opacity.combined(with: .scale(scale: 0.7)))
+                }
+            }
+            .frame(maxWidth: 560)
+            .frame(maxWidth: .infinity)
+            // Sull'iPhone in orizzontale sopra il passaggio, non sopra la colonna della forma.
+            .padding(.leading, phoneLandscape ? 280 : 0)
+        }
+    }
+
+    /// La colonna a sinistra: sull'iPhone in orizzontale la forma, sull'iPad largo titolo e spiegazione
+    /// del passaggio (con il loro asse condiviso) e sotto la forma, che riempie lo spazio rimasto.
+    @ViewBuilder
+    private var aside: some View {
+        if wide {
+            VStack(alignment: .leading, spacing: 0) {
+                if !isCenterStep, let heading {
+                    // Uno sopra l'altro durante il cambio: la forma sotto non salta.
+                    ZStack(alignment: .topLeading) {
+                        OnboardingAsideHeading(heading: heading)
+                            .id(heading)
+                            .transition(.sharedAxisX(forward: forward, distance: 64))
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                GeometryReader { proxy in
+                    OnboardingHero(step: step, size: wideHeroSize, orbitDiameter: orbitDiameter(in: proxy.size))
+                        .frame(width: proxy.size.width, height: proxy.size.height)
+                        // Alla fine i coriandoli escono dalla forma (sul telefono dalla pagina, sotto la forma).
+                        .overlay {
+                            if step == .done {
+                                ShapeBurst(scale: 1.4)
+                                    .allowsHitTesting(false)
+                            }
+                        }
+                }
+            }
+        } else if phoneLandscape {
+            OnboardingHero(step: step, orbitDiameter: orbitDiameter(in: nil))
+                .frame(maxHeight: .infinity)
+        }
+    }
+
+    /// Accoglienza e fine: a sinistra solo la forma, più grande; titolo e testo a destra.
+    private var isCenterStep: Bool { step == .welcome || step == .done }
+
+    /// La forma sull'iPad largo, come sul web: quasi il doppio (un terzo in più quella grande), ma al
+    /// massimo il 21% della larghezza e il 33% dell'altezza.
+    private var wideHeroSize: CGFloat {
+        let base = step.heroSize
+        return max(base, min(base * (base >= 190 ? 1.35 : 1.95), viewport.width * 0.21, viewport.height * 0.33)).rounded()
+    }
+
+    /// Diametro dell'orbita dell'account BCW, se si vede: nel passaggio dell'account BCW, senza account
+    /// e senza il modulo aperto. `area` è lo spazio della forma nella colonna a sinistra (iPad largo).
+    private func orbitDiameter(in area: CGSize?) -> CGFloat? {
+        // Solo con la misura vera: un diametro provvisorio al primo giro farebbe cambiare tutto subito dopo.
+        guard step == .bcw, model.cloud == nil, !orbit.hidden, viewport != .zero else { return nil }
+        if let area { return max(180, min(area.width, area.height - 8, 460)).rounded() }
+        if phoneLandscape { return max(180, min(264, viewport.height - 40)).rounded() }
+        // La pagina sotto non deve scorrere (segnalato dall'utente: scorrendo un poco il contenuto passava
+        // sotto l'orbita e compariva lo sfondo della barra): l'orbita prende lo spazio lasciato da barra
+        // (52), margini della forma (8 + 8) e pagina, con un punto di scarto per gli arrotondamenti. Sotto
+        // i 180 punti (schermi piccoli) la pagina scorre.
+        guard bcwPageHeight > 0 else { return nil }
+        let fit = viewport.height - 68 - bcwPageHeight - 1
+        return max(180, min(viewport.width - 40, viewport.height * 0.38, 330, fit)).rounded(.down)
+    }
+
+    /// La barra sull'iPad largo, sopra il pannello: indietro, avanzamento e "Salta" (vuota, ma alta
+    /// uguale, nell'accoglienza e alla fine).
+    private var wideTopBar: some View {
+        ZStack {
+            if !isCenterStep {
+                HStack(spacing: 12) {
+                    IconButton("arrowBack", label: "Indietro") { go(by: -1) }
+                    WavyProgress(value: Double(steps.firstIndex(of: step) ?? step.rawValue), total: Double(max(1, steps.count - 1)))
+                        .animation(Motion.spatial, value: step)
+                        .padding(.horizontal, 4)
+                    SkipButton(title: "Salta", style: .m3(.text, size: .s), action: skip)
+                }
+                .padding(.horizontal, 4)
+                .transition(.opacity)
             }
         }
-        .frame(maxWidth: 560)
-        .frame(maxWidth: .infinity)
-        // Sull'iPhone in orizzontale sopra il passaggio, non sopra la colonna della forma.
-        .padding(.leading, phoneLandscape ? 280 : 0)
+        .frame(height: 64)
     }
 
     @ViewBuilder
@@ -174,7 +312,13 @@ struct OnboardingView: View {
         case .features: OnboardingFeaturesPage(next: { go(by: 1) })
         case .notifications: OnboardingNotificationsPage(next: { go(by: 1) })
         case .classeviva: OnboardingClassevivaPage(next: { go(by: 1) })
-        case .bcw: OnboardingBCWPage(next: { go(by: 1) })
+        case .bcw:
+            OnboardingBCWPage(next: { go(by: 1) })
+                .environment(\.onboardingPageHeightSink, OnboardingPageHeightSink { height in
+                    // Solo con l'orbita: con il modulo aperto la pagina è più alta, ma l'orbita non c'è.
+                    guard !orbit.hidden, abs(height - bcwPageHeight) > 0.5 else { return }
+                    withAnimation(bcwPageHeight == 0 ? Motion.spatialSlow : Motion.spatial) { bcwPageHeight = height }
+                })
         case .timetable: OnboardingTimetablePage(next: { go(by: 1) })
         case .done: OnboardingDonePage { Onboarding.shared.finish(from: $0) }
         }
@@ -215,8 +359,25 @@ struct OnboardingView: View {
         forward = delta > 0
         hideKeyboard()
         DispatchQueue.main.async {
+            // La pagina che entra ha subito il margine della parte ferma nuova, che però si accorcia con la
+            // molla (dall'orbita dell'account BCW all'orario: da 363 a 152 punti). Ferma al suo posto finiva
+            // sotto l'orbita che si rimpiccioliva, sfocata dall'effetto del bordo di Liquid Glass (segnalato
+            // dall'utente). Il suo contenuto parte più in basso di quanto si accorcia la parte ferma e sale con
+            // la stessa molla, quindi resta attaccato al suo bordo (`onboardingEntryLift`; le azioni in fondo
+            // restano ferme). Se la parte ferma cresce non serve: entra già sotto.
+            entryLift = max(0, headerHeight(step, orbitDiameter: orbitDiameter(in: nil)) - headerHeight(target, orbitDiameter: nil))
             withAnimation(Motion.spatialSlow) { step = target }
         }
+    }
+
+    /// Altezza della parte ferma in alto (sopra la zona sicura) per un passaggio, come la disegnano `topBar` e
+    /// `OnboardingHero`: barra (52, 8 nell'accoglienza e alla fine), poi la forma o l'orbita con i suoi margini.
+    /// Sull'iPad largo la parte ferma è vuota.
+    private func headerHeight(_ step: OnboardingStep, orbitDiameter: CGFloat?) -> CGFloat {
+        guard !wide else { return 0 }
+        let bar: CGFloat = step == .welcome || step == .done ? 8 : 52
+        guard !keyboardVisible && !phoneLandscape else { return bar }
+        return bar + (step == .welcome ? 24 : 8) + (orbitDiameter ?? step.heroSize) + 8
     }
 
     /// "Salta" (in alto) e "Salta introduzione" (accoglienza) chiedono prima conferma, tranne quando
@@ -248,6 +409,11 @@ struct OnboardingView: View {
 /// centro e altre due forme più piccole attorno. Nell'accoglienza al centro c'è il logo.
 private struct OnboardingHero: View {
     let step: OnboardingStep
+    /// Misura della forma: di serie quella del passaggio, più grande sull'iPad largo.
+    var size: CGFloat?
+    /// Con l'orbita dell'account BCW (`BCWOrbit`) il suo diametro: la forma al centro ne è il 30% e le due
+    /// forme piccole lasciano il posto alle orbite.
+    var orbitDiameter: CGFloat?
     @State private var turning = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -258,7 +424,7 @@ private struct OnboardingHero: View {
         let b: [MaterialShapeName] = [.cookie9Sided, .pill, .sunny, .gem, .puffy, .softBoom, .pill, .cookie7Sided, .clover4Leaf, .clover8Leaf]
         let side: CGFloat = index.isMultiple(of: 2) ? 1 : -1
         // Con la forma grande più vicine e più piccole: non devono toccare i bordi dello schermo.
-        if step.heroSize >= 190 {
+        if heroSize >= 190 {
             return [(a[index], 0.56 * side, -0.42, 0.24, Theme.secondaryContainer),
                     (b[index], -0.6 * side, 0.36, 0.3, Theme.tertiaryContainer)]
         }
@@ -266,39 +432,104 @@ private struct OnboardingHero: View {
                 (b[index], -0.66 * side, 0.34, 0.38, Theme.tertiaryContainer)]
     }
 
+    /// Misura della forma principale (senza l'orbita), per le forme piccole.
+    private var heroSize: CGFloat { size ?? step.heroSize }
+
     var body: some View {
-        let size = step.heroSize
+        let size = orbitDiameter.map { ($0 * 0.3).rounded() } ?? heroSize
         ZStack {
-            ForEach(Array(satellites.enumerated()), id: \.offset) { _, item in
-                MorphShape(item.shape)
-                    .fill(item.fill)
-                    .frame(width: size * item.size, height: size * item.size)
-                    .rotationEffect(.degrees(turning ? -360 : 0))
-                    .animation(.linear(duration: 26).repeatForever(autoreverses: false), value: turning)
-                    .offset(x: size * item.x, y: size * item.y)
-            }
-            MorphShape(step.shape)
-                .fill(Theme.primaryContainer)
-                .rotationEffect(.degrees(turning ? 360 : 0))
-                .animation(.linear(duration: 40).repeatForever(autoreverses: false), value: turning)
-                .frame(width: size, height: size)
-            if let icon = step.icon {
-                Icon(icon, size: size * 0.4)
-                    .foregroundStyle(Theme.onPrimaryContainer)
-                    .id(icon)
-                    .transition(.scale(scale: 0.5).combined(with: .opacity))
+            if let orbitDiameter {
+                BCWOrbit(diameter: orbitDiameter)
+                    .transition(.scale(scale: 0.6).combined(with: .opacity))
             } else {
-                BCWLogo(size: 46, stacked: true)
-                    .transition(.scale(scale: 0.5).combined(with: .opacity))
+                ForEach(Array(satellites.enumerated()), id: \.offset) { _, item in
+                    MorphShape(item.shape)
+                        .fill(item.fill)
+                        .frame(width: size * item.size, height: size * item.size)
+                        // L'animazione senza fine vale solo per la rotazione: le misure, che cambiano con
+                        // l'orbita e sull'iPad largo, seguono le molle del passaggio.
+                        .animation(.linear(duration: 26).repeatForever(autoreverses: false)) {
+                            $0.rotationEffect(.degrees(turning ? -360 : 0))
+                        }
+                        .offset(x: size * item.x, y: size * item.y)
+                        .transition(.scale(scale: 0.3).combined(with: .opacity))
+                }
+                .accessibilityHidden(true)
             }
+            Group {
+                MorphShape(step.shape)
+                    .fill(Theme.primaryContainer)
+                    .frame(width: size, height: size)
+                    .animation(.linear(duration: 40).repeatForever(autoreverses: false)) {
+                        $0.rotationEffect(.degrees(turning ? 360 : 0))
+                    }
+                if let icon = step.icon {
+                    Icon(icon, size: size * 0.4)
+                        .foregroundStyle(Theme.onPrimaryContainer)
+                        .id(icon)
+                        .transition(.scale(scale: 0.5).combined(with: .opacity))
+                } else {
+                    // 46 punti con la forma da 196, come prima; più grande sull'iPad largo.
+                    BCWLogo(size: (size * 0.235).rounded(), stacked: true)
+                        .transition(.scale(scale: 0.5).combined(with: .opacity))
+                }
+            }
+            // Con l'orbita il tocco sulla nuvola va all'orbita (`BCWOrbit.tap`), che fa riprendere l'alternanza.
+            .allowsHitTesting(orbitDiameter == nil)
+            .accessibilityHidden(true)
         }
-        .frame(height: size + 8)
+        .frame(height: (orbitDiameter ?? size) + 8)
         .frame(maxWidth: .infinity)
-        .accessibilityHidden(true)
+        // Solo l'orbita si legge con VoiceOver (le sue funzioni sono pulsanti).
+        .accessibilityHidden(orbitDiameter == nil)
         .onAppear {
             guard !reduceMotion, ThemeStore.shared.motion != .reduced else { return }
             turning = true
         }
+    }
+}
+
+// MARK: - Pagina che esce
+
+/// La pagina che esce durante il cambio di passaggio. Se la parte ferma in alto cambia altezza (l'orbita
+/// dell'account BCW è molto più alta delle forme), la pagina che esce finisce sotto la barra come se fosse
+/// scorsa: con Liquid Glass iOS le disegnava sopra l'effetto del bordo (un velo sfocato dietro la forma per
+/// mezzo secondo, segnalato dall'utente), senza la barra passava su `surface-container`. Uscendo il suo
+/// effetto del bordo è spento e il suo scorrimento non conta per la barra (`pageScrollLeaving`).
+private struct OnboardingPageLeaving: ViewModifier {
+    let leaving: Bool
+
+    func body(content: Content) -> some View {
+        // L'effetto del bordo lo spegne `OnboardingPage`, che legge lo stesso valore.
+        content.environment(\.pageScrollLeaving, leaving)
+    }
+}
+
+/// La pagina che entra mentre la parte ferma in alto si accorcia: il contenuto che scorre parte più in basso
+/// di `lift` e sale con la molla del cambio di passaggio (`OnboardingPage` lo legge dall'ambiente). Un
+/// modificatore animabile: il valore arriva fotogramma per fotogramma, come la misura della parte ferma.
+private struct OnboardingEntryLift: ViewModifier, Animatable {
+    var lift: CGFloat
+
+    var animatableData: CGFloat {
+        get { lift }
+        set { lift = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        content.environment(\.onboardingEntryLift, lift)
+    }
+}
+
+private extension AnyTransition {
+    static func onboardingEntryLift(_ lift: CGFloat) -> AnyTransition {
+        .asymmetric(insertion: .modifier(active: OnboardingEntryLift(lift: lift), identity: OnboardingEntryLift(lift: 0)),
+                    removal: .identity)
+    }
+
+    static var onboardingPageLeaving: AnyTransition {
+        .asymmetric(insertion: .identity,
+                    removal: .modifier(active: OnboardingPageLeaving(leaving: true), identity: OnboardingPageLeaving(leaving: false)))
     }
 }
 
@@ -326,48 +557,284 @@ private extension View {
 
 // MARK: - Parti comuni
 
-/// Titolo, spiegazione e contenuto che scorrono, con le azioni ferme in fondo.
+/// Titolo, spiegazione e contenuto che scorrono, con le azioni ferme in fondo. Sull'iPad largo titolo e
+/// spiegazione vanno nella colonna a sinistra (`onboardingHeadingSink`) e le azioni in fila a destra.
 private struct OnboardingPage<Content: View, Actions: View>: View {
     let title: String
     let subtitle: String
     @ViewBuilder let content: () -> Content
     @ViewBuilder let actions: () -> Actions
+    @Environment(\.onboardingWide) private var wide
+    @Environment(\.onboardingHeadingSink) private var headingSink
+    @Environment(\.onboardingPageHeightSink) private var heightSink
+    @Environment(\.pageScrollLeaving) private var leaving
+    @Environment(\.onboardingEntryLift) private var entryLift
+    /// Altezze del contenuto (intero, come se non scorresse) e delle azioni, per `heightSink`.
+    @State private var heights = UnobservedValue<(content: CGFloat, actions: CGFloat)>((0, 0))
+    /// Il contenuto sta tutto nello spazio della pagina: non scorre, quindi niente effetto del bordo (Liquid
+    /// Glass) né sfondo della barra da pagina scorsa. Quando la parte ferma cresce (l'orbita dell'account
+    /// BCW compare un attimo dopo la pagina) il contenuto finiva per un istante sotto la barra e compariva
+    /// un velo dietro la forma.
+    @State private var fits = true
+    /// Il contenuto è passato sotto la parte ferma (scorrendo).
+    @State private var scrolled = false
 
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    // Titolo e spiegazione centrati, sotto la forma (richiesta dell'utente, 4.1).
-                    VStack(spacing: 8) {
-                        Text(title)
-                            .font(.m3(32, weight: 500, rounded: true))
-                            .tracking(-0.3)
-                            .foregroundStyle(Theme.ink)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityAddTraits(.isHeader)
-                        Text(subtitle)
-                            .font(.m3(15))
-                            .foregroundStyle(Theme.secondaryInk)
-                            .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: wide ? 24 : 20) {
+                    if !wide {
+                        // Titolo e spiegazione centrati, sotto la forma (richiesta dell'utente, 4.1).
+                        VStack(spacing: 8) {
+                            Text(title)
+                                .font(.m3(32, weight: 500, rounded: true))
+                                .tracking(-0.3)
+                                .foregroundStyle(Theme.ink)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityAddTraits(.isHeader)
+                            Text(subtitle)
+                                .font(.m3(15))
+                                .foregroundStyle(Theme.secondaryInk)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity)
+                        .staggered(0)
                     }
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity)
-                    .staggered(0)
                     content()
                 }
-                .padding(.horizontal, 24)
-                .padding(.top, 14)
-                .padding(.bottom, 16)
+                // Sull'iPad largo 8 punti ai lati dentro lo scorrimento, che sporge di altrettanto: forme
+                // e contorni delle scelte non vengono tagliati.
+                .padding(.horizontal, wide ? 8 : 24)
+                .padding(.top, wide ? 4 : 14)
+                .padding(.bottom, wide ? 24 : 16)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                    heights.value.content = height
+                    sendHeight()
+                }
+                // Entrando mentre la parte ferma si accorcia (dopo la misura: non conta per l'orbita).
+                .padding(.top, entryLift)
             }
             .scrollBounceBehavior(.basedOnSize)
             .scrollDismissesKeyboard(.interactively)
-            .tracksPageScroll()
-            VStack(spacing: 8) {
+            // `containerSize` è già lo spazio visibile, senza la parte ferma (misurato: con l'orbita 291 punti
+            // e 425 di margine in alto, contenuto 282).
+            .onScrollGeometryChange(for: Bool.self) { geometry in
+                geometry.contentSize.height <= geometry.containerSize.height + 0.5
+            } action: { _, value in
+                fits = value
+            }
+            .onScrollGeometryChange(for: Bool.self) { geometry in
+                geometry.contentOffset.y + geometry.contentInsets.top > 0.5
+            } action: { _, value in
+                scrolled = value
+            }
+            .tracksPageScroll(!fits)
+            // Qui e non solo in `pinnedHeader`: vale l'impostazione più vicina allo scorrimento. Solo a pagina
+            // scorsa: ferma in cima sotto la barra non c'è nulla da sfocare, mentre durante il cambio di passaggio
+            // la parte ferma può essere ancora più alta del margine della pagina e l'effetto sfocava la pagina
+            // che entrava.
+            .scrollEdgeEffectHidden(fits || leaving || !scrolled || !ThemeStore.shared.liquidGlass, for: .top)
+            .padding(.horizontal, wide ? -8 : 0)
+            OnboardingActionsLayout(wide: wide) {
                 actions()
             }
-            .padding(.horizontal, 24)
-            .padding(.top, 8)
-            .padding(.bottom, 12)
+            .environment(\.m3ButtonSizeOverride, wide ? .m : nil)
+            .padding(wide ? EdgeInsets(top: 16, leading: 0, bottom: 0, trailing: 0)
+                     : EdgeInsets(top: 8, leading: 24, bottom: 12, trailing: 24))
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                heights.value.actions = height
+                sendHeight()
+            }
+        }
+        // Sempre, anche nella finestra stretta: allargandola il titolo è già pronto per la colonna.
+        .onAppear { sendHeading() }
+        .onChange(of: title) { sendHeading() }
+        .onChange(of: subtitle) { sendHeading() }
+    }
+
+    private func sendHeading() {
+        headingSink?.set(OnboardingHeading(title: title, subtitle: subtitle))
+    }
+
+    private func sendHeight() {
+        guard let heightSink, heights.value.content > 0, heights.value.actions > 0 else { return }
+        heightSink.set(heights.value.content + heights.value.actions)
+    }
+}
+
+/// Titolo e spiegazione del passaggio nella colonna a sinistra dell'iPad largo (40 e 16 punti, come il web).
+private struct OnboardingAsideHeading: View {
+    let heading: OnboardingHeading
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(heading.title)
+                .font(.m3(40, weight: 500, rounded: true))
+                .tracking(-0.4)
+                .foregroundStyle(Theme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            Text(heading.subtitle)
+                .font(.m3(16))
+                .lineSpacing(4)
+                .foregroundStyle(Theme.secondaryInk)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.bottom, 16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Titolo e spiegazione di un passaggio.
+struct OnboardingHeading: Hashable {
+    var title: String
+    var subtitle: String
+}
+
+/// Dove `OnboardingPage` manda titolo e spiegazione (li mostra `OnboardingView` sull'iPad largo).
+struct OnboardingHeadingSink {
+    let set: (OnboardingHeading) -> Void
+}
+
+/// Dove `OnboardingPage` manda l'altezza di cui ha bisogno (contenuto e azioni, senza scorrere): solo il
+/// passaggio dell'account BCW, per la misura dell'orbita.
+struct OnboardingPageHeightSink {
+    let set: (CGFloat) -> Void
+}
+
+extension EnvironmentValues {
+    /// Introduzione sull'iPad largo: pannello in due colonne, come la versione web da 840 px.
+    @Entry var onboardingWide = false
+    /// Di quanto è ancora più in basso il contenuto della pagina che entra (`OnboardingEntryLift`).
+    @Entry var onboardingEntryLift: CGFloat = 0
+    @Entry var onboardingHeadingSink: OnboardingHeadingSink?
+    @Entry var onboardingPageHeightSink: OnboardingPageHeightSink?
+}
+
+/// Le due colonne dell'introduzione: la prima (forma, e sull'iPad largo titolo e spiegazione) larga 0,
+/// fissa (iPhone in orizzontale) o 5/12 dello spazio con 56 punti prima della seconda (iPad largo, come
+/// la griglia 5fr/7fr del web); la seconda, il passaggio, prende il resto.
+private struct OnboardingColumns: Layout {
+    enum Mode: Equatable {
+        case single
+        case side(CGFloat)
+        case proportional
+    }
+
+    var mode: Mode
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard subviews.count == 2 else {
+            for subview in subviews { subview.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size)) }
+            return
+        }
+        let (side, spacing): (CGFloat, CGFloat) = switch mode {
+        case .single: (0, 0)
+        case let .side(width): (width, 0)
+        case .proportional: (((bounds.width - 56) * 5 / 12).rounded(), 56)
+        }
+        subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(width: side, height: bounds.height))
+        subviews[1].place(at: CGPoint(x: bounds.minX + side + spacing, y: bounds.minY),
+                          proposal: ProposedViewSize(width: bounds.width - side - spacing, height: bounds.height))
+    }
+}
+
+/// Le azioni in fondo al passaggio. Nella finestra stretta una sotto l'altra, larghe quanto il passaggio.
+/// Sull'iPad largo in fila, larghe quanto il testo e allineate a destra con la principale (la prima)
+/// per ultima, come `.ob-actions` del web (`row-reverse`, a capo se non ci stanno); la principale almeno
+/// 176 punti. Con `leading` (accoglienza e fine) in fila da sinistra, nell'ordine.
+private struct OnboardingActionsLayout: Layout {
+    var wide: Bool
+    var leading = false
+
+    private struct Item {
+        let index: Int
+        let size: CGSize
+    }
+
+    private struct Row {
+        var items: [Item] = []
+        var width: CGFloat = 0
+        var height: CGFloat = 0
+    }
+
+    private static let narrowSpacing: CGFloat = 8
+    private static let rowSpacing: CGFloat = 8
+    private static let itemSpacing: CGFloat = 12
+
+    private func rows(_ subviews: Subviews, width: CGFloat) -> [Row] {
+        var rows: [Row] = []
+        var row = Row()
+        for (index, subview) in subviews.enumerated() {
+            let ideal = subview.sizeThatFits(.unspecified)
+            guard ideal.width > 0 else { continue }
+            let size = CGSize(width: index == 0 ? max(ideal.width, 176) : ideal.width, height: ideal.height)
+            let added = row.items.isEmpty ? size.width : row.width + Self.itemSpacing + size.width
+            if !row.items.isEmpty && added > width {
+                rows.append(row)
+                row = Row()
+            }
+            row.width = row.items.isEmpty ? size.width : row.width + Self.itemSpacing + size.width
+            row.height = max(row.height, size.height)
+            row.items.append(Item(index: index, size: size))
+        }
+        if !row.items.isEmpty { rows.append(row) }
+        return rows
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        if wide {
+            let rows = rows(subviews, width: proposal.width ?? .infinity)
+            let height = rows.map(\.height).reduce(0, +) + Self.rowSpacing * CGFloat(max(0, rows.count - 1))
+            return CGSize(width: proposal.width ?? rows.map(\.width).max() ?? 0, height: height)
+        }
+        let width = proposal.width ?? subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0
+        let heights = subviews.map { $0.sizeThatFits(ProposedViewSize(width: width, height: nil)).height }.filter { $0 > 0 }
+        return CGSize(width: width, height: heights.reduce(0, +) + Self.narrowSpacing * CGFloat(max(0, heights.count - 1)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        if wide {
+            var y = bounds.minY
+            for row in rows(subviews, width: bounds.width) {
+                var x = leading ? bounds.minX : bounds.maxX - row.width
+                for item in leading ? row.items : row.items.reversed() {
+                    subviews[item.index].place(at: CGPoint(x: x, y: y + (row.height - item.size.height) / 2),
+                                               proposal: ProposedViewSize(item.size))
+                    x += item.size.width + Self.itemSpacing
+                }
+                y += row.height + Self.rowSpacing
+            }
+            return
+        }
+        var y = bounds.minY
+        for subview in subviews {
+            let height = subview.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil)).height
+            guard height > 0 else { continue }
+            subview.place(at: CGPoint(x: bounds.minX, y: y), proposal: ProposedViewSize(width: bounds.width, height: height))
+            y += height + Self.narrowSpacing
+        }
+    }
+}
+
+/// Due azioni secondarie affiancate. Nella finestra stretta in una riga sotto la principale; sull'iPad
+/// largo diventano voci della fila di `OnboardingActionsLayout` (come `.ob-row { display: contents }` del
+/// web): dentro un `HStack` misurato a misura ideale i due pulsanti larghi si dividevano lo spazio a metà
+/// e il primo veniva troncato ("Ho già un…").
+private struct OnboardingSecondaryActions<Content: View>: View {
+    @Environment(\.onboardingWide) private var wide
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        if wide {
+            content
+        } else {
+            HStack(spacing: 8) { content }
         }
     }
 }
@@ -419,8 +886,29 @@ private struct SkipButton: View {
 private struct OnboardingWelcomePage: View {
     let next: () -> Void
     let skip: (CGPoint?) -> Void
+    @Environment(\.onboardingWide) private var wide
 
     var body: some View {
+        Group {
+            if wide {
+                OnboardingCenterPage(title: "Ciao! Questa è BCW", text: Self.text) {
+                    NextButton(title: "Inizia", action: next)
+                    SkipButton(title: "Salta introduzione", style: .m3(.text, size: .m, wide: true), action: skip)
+                }
+            } else {
+                narrow
+            }
+        }
+        // Prepara i colori: il primo calcolo carica JavaScriptCore e farebbe aspettare il primo tocco.
+        .task {
+            try? await Task.sleep(for: .milliseconds(500))
+            OnboardingColorsPage.prepare()
+        }
+    }
+
+    private static let text = "Better ClasseViVa: voti, compiti, orario e comunicazioni di Classeviva, in un'app fatta su misura per te."
+
+    private var narrow: some View {
         VStack(spacing: 0) {
             Spacer(minLength: 16)
             VStack(spacing: 12) {
@@ -433,7 +921,7 @@ private struct OnboardingWelcomePage: View {
                     .lineLimit(2)
                     .accessibilityAddTraits(.isHeader)
                     .staggered(0)
-                Text("Better ClasseViVa: voti, compiti, orario e comunicazioni di Classeviva, in un'app fatta su misura per te.")
+                Text(Self.text)
                     .font(.m3(16))
                     .foregroundStyle(Theme.secondaryInk)
                     .multilineTextAlignment(.center)
@@ -451,11 +939,42 @@ private struct OnboardingWelcomePage: View {
             .padding(.horizontal, 24)
             .padding(.bottom, 12)
         }
-        // Prepara i colori: il primo calcolo carica JavaScriptCore e farebbe aspettare il primo tocco.
-        .task {
-            try? await Task.sleep(for: .milliseconds(500))
-            OnboardingColorsPage.prepare()
+    }
+}
+
+/// Accoglienza e fine sull'iPad largo (come il web): nella colonna a destra titolo da 52 punti, testo e
+/// pulsanti in fila, allineati a sinistra e centrati in altezza; la forma sta a sinistra.
+private struct OnboardingCenterPage<Actions: View>: View {
+    let title: String
+    let text: String
+    @ViewBuilder let actions: () -> Actions
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 36) {
+            VStack(alignment: .leading, spacing: 16) {
+                Text(title)
+                    .font(.m3(52, weight: 500, rounded: true))
+                    .tracking(-0.8)
+                    .foregroundStyle(Theme.ink)
+                    .minimumScaleFactor(0.7)
+                    .lineLimit(3)
+                    .accessibilityAddTraits(.isHeader)
+                    .staggered(0)
+                Text(text)
+                    .font(.m3(18))
+                    .lineSpacing(5)
+                    .foregroundStyle(Theme.secondaryInk)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: 480, alignment: .leading)
+                    .staggered(1)
+            }
+            OnboardingActionsLayout(wide: true, leading: true) {
+                actions()
+            }
+            .environment(\.m3ButtonSizeOverride, .m)
+            .staggered(2)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
 }
 
@@ -463,6 +982,7 @@ private struct OnboardingWelcomePage: View {
 
 private struct OnboardingColorsPage: View {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.onboardingWide) private var wide
     let next: () -> Void
     /// Le forme dei campioni: ogni colore la sua.
     private static let shapes: [MaterialShapeName] = [.cookie9Sided, .sunny, .clover4Leaf, .cookie6Sided, .gem,
@@ -495,7 +1015,8 @@ private struct OnboardingColorsPage: View {
                        : "Da qui comincia tutto: l'app prende il colore che tocchi. Quello con il bordo è il colore che hai ora.") {
             // Quattro per riga, ognuna distribuita con lo stesso spazio (come BCW per Android): l'ultima,
             // più corta, resta centrata invece di lasciare un campione da solo a sinistra.
-            EvenRows(perRow: 4, rowSpacing: 16) {
+            // Sull'iPad largo quanti ne stanno (al massimo sei).
+            EvenRows(perRow: wide ? 6 : 4, rowSpacing: wide ? 20 : 16) {
                 ForEach(Array(accentPresets.enumerated()), id: \.element.hex) { index, preset in
                     ThemeSwatchButton(title: preset.name.replacingOccurrences(of: " (BCW)", with: ""),
                                       shape: Self.shapes[index % Self.shapes.count],
@@ -609,9 +1130,11 @@ private struct ThemeSwatchButton: View {
     var previous = false
     let action: (CGRect) -> Void
     @State private var frame = CGRect.zero
+    @Environment(\.onboardingWide) private var wide
 
     var body: some View {
-        let side: CGFloat = selected ? 60 : 54
+        // Più grandi sull'iPad largo (come i campioni del web da 840 px).
+        let side: CGFloat = wide ? (selected ? 74 : 66) : (selected ? 60 : 54)
         Button {
             action(frame)
         } label: {
@@ -635,14 +1158,14 @@ private struct ThemeSwatchButton: View {
                             .transition(.scale(scale: 0.3).combined(with: .opacity))
                     }
                 }
-                .frame(width: 74, height: 74)
+                .frame(width: wide ? 86 : 74, height: wide ? 86 : 74)
                 Text(title)
-                    .font(.m3(12, weight: selected || previous ? 700 : 500))
+                    .font(.m3(wide ? 13 : 12, weight: selected || previous ? 700 : 500))
                     .foregroundStyle(selected || previous ? Theme.ink : Theme.secondaryInk)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
-            .frame(width: 76)
+            .frame(width: wide ? 88 : 76)
             .contentShape(.rect)
         }
         .buttonStyle(SwatchPressStyle())
@@ -680,6 +1203,7 @@ private struct ThemeSwatchButton: View {
 
 private struct OnboardingInterfacePage: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.onboardingWide) private var wide
     let next: () -> Void
     @State private var modeFrame = CGRect.zero
 
@@ -707,7 +1231,7 @@ private struct OnboardingInterfacePage: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 ListHeader("Stile dell'interfaccia")
-                HStack(spacing: 10) {
+                HStack(spacing: wide ? 16 : 10) {
                     PreviewChoice(title: "Material 3", subtitle: "Espressivo", selected: !ThemeStore.shared.liquidGlass) {
                         setGlass(false)
                     } preview: {
@@ -785,12 +1309,14 @@ private struct PreviewChoice<Preview: View>: View {
     let selected: Bool
     let action: () -> Void
     @ViewBuilder let preview: () -> Preview
+    @Environment(\.onboardingWide) private var wide
 
     var body: some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 10) {
                 preview()
-                    .frame(height: 124)
+                    // Più alta sull'iPad largo, come sul web.
+                    .frame(height: wide ? 168 : 124)
                     .frame(maxWidth: .infinity)
                     .background(Theme.surfaceContainerHigh, in: .rect(cornerRadius: Theme.radii.l, style: .continuous))
                     .clipShape(.rect(cornerRadius: Theme.radii.l, style: .continuous))
@@ -808,7 +1334,7 @@ private struct PreviewChoice<Preview: View>: View {
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, 4)
             }
-            .padding(10)
+            .padding(wide ? 12 : 10)
             .frame(maxHeight: .infinity, alignment: .top)
             .background(selected ? Theme.secondaryContainer : Theme.surfaceContainerLow,
                         in: .rect(cornerRadius: Theme.radii.xl, style: .continuous))
@@ -832,6 +1358,27 @@ private struct PreviewChoice<Preview: View>: View {
         .accessibilityLabel(title)
         .accessibilityValue(subtitle)
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// Il consiglio sotto una scelta ("Consigliato", "Consigliato per iPad"): una pillola tonale piccola.
+private struct RecommendationBadge: View {
+    let title: String
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Icon("thumbsUp", size: 16)
+                .accessibilityHidden(true)
+            Text(title)
+                .font(.m3(13, weight: 600))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .foregroundStyle(Theme.onTertiaryContainer)
+        .padding(.leading, 10)
+        .padding(.trailing, 12)
+        .frame(height: 28)
+        .background(Theme.tertiaryContainer, in: .capsule)
     }
 }
 
@@ -1153,21 +1700,36 @@ struct RailDensityPreview: View {
 
 private struct OnboardingDashboardPage: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.onboardingWide) private var wide
     let next: () -> Void
 
     var body: some View {
         OnboardingPage(title: "Come vuoi la Dashboard?",
                        subtitle: "È la prima cosa che vedi: i prossimi compiti, le verifiche e gli eventi. Si cambia anche dopo, in Impostazioni › Dashboard.") {
-            HStack(spacing: 10) {
-                PreviewChoice(title: "Lista", subtitle: "Vista compatta", selected: model.preferences.dashboardMode == .list) {
-                    choose(.list)
-                } preview: {
-                    DashboardModePreview(mode: .list)
+            VStack(spacing: 10) {
+                HStack(spacing: wide ? 16 : 10) {
+                    PreviewChoice(title: "Lista", subtitle: "Vista compatta", selected: model.preferences.dashboardMode == .list) {
+                        choose(.list)
+                    } preview: {
+                        DashboardModePreview(mode: .list)
+                    }
+                    PreviewChoice(title: "Calendario", subtitle: "Vista estesa", selected: model.preferences.dashboardMode == .calendar) {
+                        choose(.calendar)
+                    } preview: {
+                        DashboardModePreview(mode: .calendar)
+                    }
                 }
-                PreviewChoice(title: "Calendario", subtitle: "Vista estesa", selected: model.preferences.dashboardMode == .calendar) {
-                    choose(.calendar)
-                } preview: {
-                    DashboardModePreview(mode: .calendar)
+                // Il consiglio sotto la scelta adatta al dispositivo (schema dell'utente, 4.1): la Lista
+                // sull'iPhone, il Calendario (con "Nei prossimi giorni" accanto) sull'iPad.
+                HStack(spacing: wide ? 16 : 10) {
+                    ForEach([DashboardMode.list, .calendar], id: \.self) { mode in
+                        ZStack {
+                            if mode == Self.recommended {
+                                RecommendationBadge(title: WindowClass.isPad ? "Consigliato per iPad" : "Consigliato")
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
                 }
             }
             .staggered(1)
@@ -1175,6 +1737,9 @@ private struct OnboardingDashboardPage: View {
             NextButton(action: next)
         }
     }
+
+    /// La vista consigliata per questo dispositivo.
+    static var recommended: DashboardMode { WindowClass.isPad ? .calendar : .list }
 
     private func choose(_ mode: DashboardMode) {
         guard model.preferences.dashboardMode != mode else { return }
@@ -1311,6 +1876,14 @@ private struct OnboardingNotificationsPage: View {
             ListGroup {
                 ToggleRow("Promemoria", subtitle: "La sera prima di compiti e verifiche", icon: "bell",
                           isOn: permission($preferences.homeworkReminders))
+                // L'orario direttamente qui (richiesta dell'utente, 4.1), come in Impostazioni › Notifiche ›
+                // Promemoria: sempre al suo posto, spento e grigio finché i promemoria sono spenti.
+                let reminders = preferences.homeworkReminders
+                SelectRow("Orario", icon: "clock", selection: $preferences.reminderHour,
+                          options: (14...22).map { ($0, "\($0):00", nil) })
+                    .disabled(!reminders)
+                    .opacity(reminders ? 1 : 0.5)
+                    .animation(Motion.effects, value: reminders)
             }
             .staggered(3)
         } actions: {
@@ -1318,6 +1891,7 @@ private struct OnboardingNotificationsPage: View {
         }
         .sheet(isPresented: $choosingNews) { NewsChoicesSheet() }
         .onChange(of: model.preferences.homeworkReminders) { Task { await model.rescheduleReminders() } }
+        .onChange(of: model.preferences.reminderHour) { Task { await model.rescheduleReminders() } }
         .onChange(of: model.preferences.notificationsHideDetails) { Task { await model.rescheduleReminders() } }
         .onChange(of: model.preferences.newsNotifications) { NewsNotifications.scheduleBackgroundRefresh(model: model) }
         .m3Dialog("Notifiche disattivate", isPresented: $notificationsDenied,
@@ -1437,7 +2011,7 @@ private struct OnboardingClassevivaPage: View {
                 NextButton(title: model.isCloud ? "Abbina" : "Accedi", isLoading: isLoading, action: signIn)
                     .disabled(username.isEmpty || password.isEmpty || isLoading)
                 if !keyboardOpen {
-                    HStack(spacing: 8) {
+                    OnboardingSecondaryActions {
                         Button {
                             model.startDemo()
                             next()
@@ -1849,6 +2423,9 @@ private struct OnboardingError: View {
 /// come in Impostazioni › Account) e l'uscita.
 private struct OnboardingBCWPage: View {
     @Environment(AppModel.self) private var model
+    @Environment(BCWOrbitModel.self) private var orbit
+    @Environment(\.onboardingWide) private var wide
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let next: () -> Void
 
     private enum Choice: Hashable { case none, create, signIn }
@@ -1879,7 +2456,7 @@ private struct OnboardingBCWPage: View {
     }
 
     var body: some View {
-        OnboardingPage(title: session != nil ? "Sei già dentro" : "Vuoi un account BCW?",
+        OnboardingPage(title: session != nil ? "Sei già dentro" : "Crea un account BCW",
                        subtitle: session != nil ? "Account BCW"
                            : "È facoltativo. Con un nome utente e una password ritrovi tutto su ogni dispositivo.") {
             if let session {
@@ -1887,8 +2464,17 @@ private struct OnboardingBCWPage: View {
                     .staggered(1)
             } else {
                 if choice == .none {
-                    benefits
-                        .staggered(1)
+                    // Le funzioni girano attorno alla nuvola in cima (`BCWOrbit`, richiesta dell'utente,
+                    // 4.1): qui la spiegazione di quella scelta.
+                    // Sull'iPad largo tutte le funzioni in elenco: c'è lo spazio (richiesta dell'utente, 4.1).
+                    Group {
+                        if wide {
+                            BCWFeatureList(autoAdvance: cycles)
+                        } else {
+                            BCWFeatureCard(autoAdvance: cycles)
+                        }
+                    }
+                    .staggered(1)
                 } else {
                     form
                         .transition(.opacity.combined(with: .move(edge: .bottom)))
@@ -1904,7 +2490,7 @@ private struct OnboardingBCWPage: View {
                     Label { Text("Crea un account BCW") } icon: { Icon("userPlus") }
                 }
                 .buttonStyle(.m3(.filled, size: .m, wide: true))
-                HStack(spacing: 8) {
+                OnboardingSecondaryActions {
                     Button("Ho già un account") {
                         withAnimation(Motion.spatial) { choice = .signIn }
                     }
@@ -1936,7 +2522,34 @@ private struct OnboardingBCWPage: View {
         }
         .onAppear {
             if username.isEmpty { username = model.lastCloudUsername ?? "" }
+            updateOrbit()
         }
+        .onChange(of: choice) { updateOrbit() }
+        .onChange(of: session == nil) { updateOrbit() }
+        // Finché non si tocca nulla le funzioni si alternano da sole (non con il movimento ridotto). L'attesa
+        // riparte a ogni cambio, come la pillola dei puntini che si riempie (`FeatureDots`).
+        .task(id: CycleKey(feature: orbit.selected, running: cycles)) {
+            guard cycles else { return }
+            try? await Task.sleep(for: .seconds(BCWOrbitModel.interval))
+            guard !Task.isCancelled, cycles else { return }
+            orbit.show(orbit.selected.next, forward: true, byUser: false)
+        }
+    }
+
+    /// L'orbita si vede senza account e senza il modulo aperto.
+    private func updateOrbit() {
+        let hidden = session != nil || choice != .none
+        guard orbit.hidden != hidden else { return }
+        withAnimation(Motion.spatial) { orbit.hidden = hidden }
+    }
+
+    private var cycles: Bool {
+        session == nil && choice == .none && !orbit.userPicked && BCWOrbitModel.autoAdvanceAllowed(reduceMotion: reduceMotion)
+    }
+
+    private struct CycleKey: Equatable {
+        let feature: BCWFeature
+        let running: Bool
     }
 
     private func signedIn(_ session: BCWSession) -> some View {
@@ -1954,22 +2567,6 @@ private struct OnboardingBCWPage: View {
                 Label { Text("Esci da BCW") } icon: { Icon("logout") }
             }
             .buttonStyle(.m3(.outlined, size: .s, wide: true))
-        }
-    }
-
-    private var benefits: some View {
-        ListGroup {
-            benefit("users", "Tutti i tuoi account insieme", "Più account Classeviva, un solo accesso")
-            benefit("timetable", "Orario e impostazioni ovunque", "Su iPhone, iPad e nella versione web")
-            benefit("lock", "Credenziali cifrate", "Salvate cifrate sul server di BCW")
-        }
-    }
-
-    private func benefit(_ icon: String, _ title: String, _ subtitle: String) -> some View {
-        ListRow(title, subtitle: subtitle) {
-            FormIcon(icon)
-        } trailing: {
-            EmptyView()
         }
     }
 
@@ -2188,7 +2785,7 @@ private struct OnboardingTimetablePage: View {
                     confirmingApply = true
                 }
             }
-            HStack(spacing: 8) {
+            OnboardingSecondaryActions {
                 Button("Cambia le ore") {
                     forward = false
                     DispatchQueue.main.async {
@@ -2295,18 +2892,49 @@ struct DraftWeekGlance: View {
 
 private struct OnboardingDonePage: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.onboardingWide) private var wide
     let finish: (CGPoint?) -> Void
     @State private var frame = CGRect.zero
     @State private var burst = false
 
     private var isSignedIn: Bool { model.phase == .signedIn }
 
+    // Niente nome con un account genitore: sulla tessera c'è quello dello studente.
+    private var title: String {
+        isSignedIn && !model.isDemo && !model.isParentAccount ? "Tutto pronto, \(firstName)!" : "Tutto pronto!"
+    }
+
+    private var text: String {
+        isSignedIn ? "BCW è fatta su misura per te. Puoi rivedere questa introduzione quando vuoi, in Impostazioni › Generale."
+            : "Manca solo l'accesso a Classeviva: lo trovi nella prossima schermata."
+    }
+
     var body: some View {
+        if wide {
+            // Sull'iPad largo i coriandoli escono dalla forma, nella colonna a sinistra.
+            OnboardingCenterPage(title: title, text: text) {
+                finishButton
+            }
+            .sensoryFeedback(.success, trigger: burst)
+            .onAppear { burst = true }
+        } else {
+            narrow
+        }
+    }
+
+    private var finishButton: some View {
+        NextButton(title: isSignedIn ? "Apri BCW" : "Vai all'accesso") {
+            Haptics.success()
+            finish(frame == .zero ? nil : CGPoint(x: frame.midX, y: frame.midY))
+        }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0 }
+    }
+
+    private var narrow: some View {
         VStack(spacing: 0) {
             Spacer(minLength: 16)
             VStack(spacing: 12) {
-                // Niente nome con un account genitore: sulla tessera c'è quello dello studente.
-                Text(isSignedIn && !model.isDemo && !model.isParentAccount ? "Tutto pronto, \(firstName)!" : "Tutto pronto!")
+                Text(title)
                     .font(.m3(40, weight: 500, rounded: true))
                     .tracking(-0.5)
                     .foregroundStyle(Theme.ink)
@@ -2315,8 +2943,7 @@ private struct OnboardingDonePage: View {
                     .lineLimit(2)
                     .accessibilityAddTraits(.isHeader)
                     .staggered(0)
-                Text(isSignedIn ? "BCW è fatta su misura per te. Puoi rivedere questa introduzione quando vuoi, in Impostazioni › Generale."
-                     : "Manca solo l'accesso a Classeviva: lo trovi nella prossima schermata.")
+                Text(text)
                     .font(.m3(16))
                     .foregroundStyle(Theme.secondaryInk)
                     .multilineTextAlignment(.center)
@@ -2325,12 +2952,8 @@ private struct OnboardingDonePage: View {
             }
             .padding(.horizontal, 28)
             Spacer(minLength: 16)
-            NextButton(title: isSignedIn ? "Apri BCW" : "Vai all'accesso") {
-                Haptics.success()
-                finish(frame == .zero ? nil : CGPoint(x: frame.midX, y: frame.midY))
-            }
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0 }
-            .staggered(2)
+            finishButton
+                .staggered(2)
             .padding(.horizontal, 24)
             .padding(.bottom, 12)
         }
@@ -2367,6 +2990,8 @@ private struct ShapeBurst: View {
               size: index.isMultiple(of: 3) ? 26 : 16, spin: index.isMultiple(of: 2) ? 180 : -220)
     }
 
+    /// Più grandi e più lontani attorno alla forma grande dell'iPad largo.
+    var scale: CGFloat = 1
     @State private var flying = false
     @State private var gone = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -2377,10 +3002,10 @@ private struct ShapeBurst: View {
                 ForEach(Self.pieces) { piece in
                     MaterialShape(piece.shape)
                         .fill(color(piece.id))
-                        .frame(width: piece.size, height: piece.size)
+                        .frame(width: piece.size * scale, height: piece.size * scale)
                         .rotationEffect(.degrees(flying ? piece.spin : 0))
-                        .offset(x: flying ? cos(piece.angle * .pi / 180) * piece.distance : 0,
-                                y: flying ? sin(piece.angle * .pi / 180) * piece.distance : 0)
+                        .offset(x: flying ? cos(piece.angle * .pi / 180) * piece.distance * scale : 0,
+                                y: flying ? sin(piece.angle * .pi / 180) * piece.distance * scale : 0)
                         .scaleEffect(flying ? 1 : 0.2)
                         .opacity(gone ? 0 : (flying ? 1 : 0))
                 }

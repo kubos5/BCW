@@ -44,13 +44,29 @@ struct M3ButtonStyle: ButtonStyle {
     }
 }
 
+extension EnvironmentValues {
+    /// Taglia dei pulsanti `.m3` qui dentro, al posto della loro (le azioni dell'introduzione sull'iPad largo
+    /// sono tutte da 56 punti, come sul web).
+    @Entry var m3ButtonSizeOverride: M3ButtonSize?
+}
+
 private struct M3ButtonBody: View {
     let configuration: ButtonStyle.Configuration
     let kind: M3ButtonKind
-    let size: M3ButtonSize
+    private let ownSize: M3ButtonSize
     let wide: Bool
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.m3ButtonSizeOverride) private var sizeOverride
     @State private var hovering = false
+
+    init(configuration: ButtonStyle.Configuration, kind: M3ButtonKind, size: M3ButtonSize, wide: Bool) {
+        self.configuration = configuration
+        self.kind = kind
+        self.ownSize = size
+        self.wide = wide
+    }
+
+    private var size: M3ButtonSize { sizeOverride ?? ownSize }
 
     var body: some View {
         let pressed = configuration.isPressed && isEnabled

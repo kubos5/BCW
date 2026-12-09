@@ -172,8 +172,14 @@ final class WidgetExporter {
     /// Solo DEBUG, `-BCWWidgetNowLesson YES`: per provare i widget veri a qualsiasi ora, gli orari
     /// dell'istantanea si spostano in modo che la prima lezione di oggi sia cominciata da 20 minuti.
     private static func applyTestShift(days: inout [WidgetSnapshot.Day], week: inout [[WidgetSnapshot.Event]], now: Date) {
-        #if DEBUG
-        guard UserDefaults.standard.bool(forKey: "BCWWidgetNowLesson"),
+        #if DEBUG || !APPSTORE
+        #if !APPSTORE
+        // Menu di debug (osservato: cambiandolo l'istantanea si rifà da sé).
+        let forced = DebugOverrides.shared.widgetNowLesson
+        #else
+        let forced = false
+        #endif
+        guard forced || UserDefaults.standard.bool(forKey: "BCWWidgetNowLesson"),
               let first = days.first?.events.filter({ !$0.isBreak }).map(\.start).min() else { return }
         let shift = BCWShared.minutes(of: now) - 20 - first
         func shifted(_ events: [WidgetSnapshot.Event]) -> [WidgetSnapshot.Event] {

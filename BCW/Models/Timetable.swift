@@ -481,6 +481,10 @@ extension TimeOfDay {
 
     /// Minuto attuale del giorno, per l'evento in corso e la linea dell'ora.
     @MainActor static func nowMinutes(of date: Date) -> Int {
+        #if !APPSTORE
+        // Menu di debug: ora simulata dell'orario.
+        if let minute = DebugOverrides.shared.nowMinute { return minute }
+        #endif
         #if DEBUG
         // Per le prove: `-BCWNowMinute 610` fa come se fossero le 10:10.
         if UserDefaults.standard.object(forKey: "BCWNowMinute") != nil {

@@ -1,8 +1,8 @@
-#if DEBUG
+#if DEBUG || !APPSTORE
 import SwiftUI
 import WidgetKit
 
-/// Galleria di prova dei widget (solo DEBUG, `-BCWWidgetGallery YES`): gli stessi widget
+/// Galleria di prova dei widget (DEBUG con `-BCWWidgetGallery YES`, e menu di debug della build GitHub): gli stessi widget
 /// dell'estensione (viste di `Shared/Widgets`) alle loro dimensioni sull'iPhone, con i dati
 /// dell'istantanea che l'app scrive per i widget (o con quelli di esempio), in chiaro o scuro e
 /// nelle modalità di resa. Argomenti: `-BCWWidgetGalleryScheme light|dark`,
@@ -23,9 +23,14 @@ struct WidgetGalleryView: View {
         ?? (UserDefaults.standard.bool(forKey: "BCWWidgetGallerySample") ? .sample : .app)
     @State private var backgroundStyle = WidgetGalleryView.argument("BCWWidgetGalleryBackground")
         .flatMap(WidgetBackgroundStyle.init(rawValue:)) ?? .system
-    private let only = WidgetGalleryView.argument("BCWWidgetGalleryKind").flatMap(BCWWidgetKind.init(rawValue:))
-    /// `-BCWWidgetGalleryKind live`: solo l'attività in diretta.
-    private let liveOnly = WidgetGalleryView.argument("BCWWidgetGalleryKind") == "live"
+    private let only: BCWWidgetKind?
+    /// `-BCWWidgetGalleryKind live` (o dal menu di debug): solo l'attività in diretta.
+    private let liveOnly: Bool
+
+    init(liveOnly: Bool = false) {
+        only = liveOnly ? nil : WidgetGalleryView.argument("BCWWidgetGalleryKind").flatMap(BCWWidgetKind.init(rawValue:))
+        self.liveOnly = liveOnly || WidgetGalleryView.argument("BCWWidgetGalleryKind") == "live"
+    }
 
     static func argument(_ key: String) -> String? { UserDefaults.standard.string(forKey: key) }
 
@@ -70,10 +75,15 @@ struct WidgetGalleryView: View {
         }
     }
 
-    /// Adesso, o il minuto di `-BCWNowMinute` di oggi.
+    /// Adesso, o il minuto di `-BCWNowMinute` (o dell'ora simulata del menu di debug) di oggi.
     private var now: Date {
         let date = Date()
-        guard UserDefaults.standard.object(forKey: "BCWNowMinute") != nil else { return date }
+        #if !APPSTORE
+        let simulated = DebugOverrides.shared.nowMinute != nil
+        #else
+        let simulated = false
+        #endif
+        guard simulated || UserDefaults.standard.object(forKey: "BCWNowMinute") != nil else { return date }
         return BCWShared.date(date, minute: TimeOfDay.nowMinutes(of: date))
     }
 

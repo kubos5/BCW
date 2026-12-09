@@ -3,7 +3,19 @@ import SwiftUI
 /// Sottopagine delle Impostazioni.
 enum SettingsPane: String, CaseIterable, Identifiable {
     case general, appearance, grades, dashboard, timetable, notifications, accounts
+    /// Menu di debug: solo nella build GitHub (`showsDebug`).
+    case debug
     var id: String { rawValue }
+
+    /// La voce Debug c'è solo nella build GitHub (richiesta dell'utente, 4.1), e solo se l'utente la mostra
+    /// (`DebugOverrides.menuVisible`, di serie spenta).
+    static var showsDebug: Bool {
+        #if APPSTORE
+        false
+        #else
+        DebugOverrides.shared.menuVisible
+        #endif
+    }
 
     var title: String {
         switch self {
@@ -14,6 +26,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .timetable: "Orario"
         case .notifications: "Notifiche"
         case .accounts: "Account"
+        case .debug: "Debug"
         }
     }
 
@@ -26,6 +39,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .timetable: "timetable"
         case .notifications: "bellActive"
         case .accounts: "users"
+        case .debug: "tune"
         }
     }
 
@@ -38,6 +52,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .timetable: Theme.subject(3)
         case .notifications: Theme.fair
         case .accounts: Theme.subject(5)
+        case .debug: Theme.error
         }
     }
 
@@ -58,6 +73,12 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .timetable: TimetableSettingsSection()
         case .notifications: NotificationSettingsSection()
         case .accounts: AccountsSettingsPane()
+        case .debug:
+            #if APPSTORE
+            EmptyView()
+            #else
+            DebugMenuContent()
+            #endif
         }
     }
 }
@@ -95,6 +116,11 @@ struct SettingsView: View {
                         ListGroup {
                             selectable(.accounts)
                         }
+                        if SettingsPane.showsDebug {
+                            ListGroup {
+                                selectable(.debug)
+                            }
+                        }
                     }
                 } main: {
                     VStack(spacing: 24) {
@@ -123,6 +149,11 @@ struct SettingsView: View {
                         }
                         ListGroup {
                             link(.accounts)
+                        }
+                        if SettingsPane.showsDebug {
+                            ListGroup {
+                                link(.debug)
+                            }
                         }
                     }
                     .pagePadding()
@@ -272,12 +303,23 @@ struct AboutSettingsSection: View {
     @Environment(OverlayHost.self) private var host: OverlayHost?
     @Environment(\.openURL) private var openURL
     @State private var loadingNotes = false
+    #if !APPSTORE
+    /// Tocchi di fila su "Versione" (entro 2 secondi l'uno dall'altro).
+    @State private var versionTaps = UnobservedValue<(count: Int, last: Date)>((0, .distantPast))
+    #endif
 
     var body: some View {
         ListGroup("Informazioni", footer: model.isCloud
                   ? "BCW (Better ClasseViVa) è un'app non ufficiale, non affiliata a Gruppo Spaggiari Parma S.p.A. Le credenziali sono salvate cifrate nel tuo account BCW e nel Portachiavi."
                   : "BCW (Better ClasseViVa) è un'app non ufficiale, non affiliata a Gruppo Spaggiari Parma S.p.A. Le credenziali restano nel Portachiavi e vanno solo ai server di Classeviva.") {
             ValueRow("Versione", value: AppVersion.installed, monospaced: true)
+                #if !APPSTORE
+                // Via di riserva per il menu di debug nascosto (richiesta dell'utente, 4.1): 7 tocchi, come
+                // le opzioni sviluppatore di Android. Serve quando la voce in "Build GitHub" non c'è (BCW+
+                // simulata come nella build dell'App Store).
+                .contentShape(.rect)
+                .onTapGesture(perform: versionTapped)
+                #endif
             ValueRow("Build", value: BuildVariant.current.title, monospaced: true)
             // Senza un App Group in comune con i widget (IPA installati con alcune app, build con un altro
             // team) i widget non ricevono i dati: lo dicono loro e lo dice anche questa voce (4.1).
@@ -318,6 +360,29 @@ struct AboutSettingsSection: View {
             .buttonStyle(.listRow)
         }
     }
+
+    #if !APPSTORE
+    private func versionTapped() {
+        let debug = DebugOverrides.shared
+        let now = Date()
+        let count = now.timeIntervalSince(versionTaps.value.last) < 2 ? versionTaps.value.count + 1 : 1
+        versionTaps.value = (count, now)
+        guard !debug.menuVisible else {
+            if count >= 3 { host?.showToast("Il menu di debug è già attivo", icon: "tune") }
+            return
+        }
+        if count >= 7 {
+            versionTaps.value = (0, .distantPast)
+            Haptics.success()
+            withAnimation(Motion.spatial) { debug.menuVisible = true }
+            host?.showToast("Menu di debug attivo: lo trovi in fondo alle Impostazioni", icon: "tune")
+        } else if count >= 3 {
+            Haptics.selection()
+            let left = 7 - count
+            host?.showToast(left == 1 ? "Ancora 1 tocco per il menu di debug" : "Ancora \(left) tocchi per il menu di debug", icon: "tune")
+        }
+    }
+    #endif
 
     private func showReleaseNotes() {
         Haptics.tap()

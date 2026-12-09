@@ -58,13 +58,17 @@ extension EnvironmentValues {
     /// Pagina principale di una pila di navigazione (senza freccia indietro). Le pagine aperte da
     /// un'altra non lo ereditano: prendono l'ambiente della pila, non quello della pagina principale.
     @Entry var isRootPage = false
+    /// La pagina sta uscendo (transizione di rimozione, `pageLeaving()`): il suo scorrimento non conta più
+    /// per la barra. Se la parte fissa cambia altezza durante il cambio di pagina (introduzione), la
+    /// pagina che esce finisce sotto la barra e sembrerebbe scorsa.
+    @Entry var pageScrollLeaving = false
 }
 
 extension View {
     /// Segue lo scorrimento per la barra superiore della pagina (da mettere sullo `ScrollView`).
     /// `enabled: false` per uno scorrimento che non sta sotto la barra (la settimana dell'iPad in una card).
     func tracksPageScroll(_ enabled: Bool = true) -> some View {
-        modifier(PageScrollTracker(enabled: enabled))
+        modifier(PageScrollTracker(requested: enabled))
     }
 
     /// Parte fissa in cima a uno scorrimento (settimana o mese di Dashboard e Orario, forma e avanzamento
@@ -80,8 +84,10 @@ extension View {
 }
 
 private struct PageScrollTracker: ViewModifier {
-    let enabled: Bool
+    let requested: Bool
     @Environment(\.pageScroll) private var state
+    @Environment(\.pageScrollLeaving) private var leaving
+    private var enabled: Bool { requested && !leaving }
     /// Ultimo passaggio dello scorrimento, non osservato. Uno scorrimento avvisa solo quando si muove: comparendo (uno
     /// nuovo, es. passando dalla vista Giorno alla Lista dell'Orario o a un altro passaggio
     /// dell'introduzione, o lo stesso tornando sulla pagina) riporta qui dove si trova, altrimenti la

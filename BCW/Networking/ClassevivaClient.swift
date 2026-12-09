@@ -60,6 +60,9 @@ final class URLSessionTransport: Transport {
     }
 
     func send(_ method: HTTPMethod, path: String, body: Data?, token: String?) async throws -> HTTPResult {
+        #if !APPSTORE
+        try await DebugOverrides.shared.simulateNetwork()
+        #endif
         guard let url = URL(string: baseURL.absoluteString + path) else { throw APIError.decoding }
         var request = URLRequest(url: url)
         request.httpMethod = method.rawValue
@@ -287,6 +290,8 @@ final class ClassevivaClient {
     /// ricorda la prima strada che risponde, finché il client vive.
     private enum HomeworkRoute: String { case app, siteToken, siteSession }
     private var homeworkRoute: HomeworkRoute?
+    /// La strada dei compiti che ha risposto per ultima (diagnostica del menu di debug).
+    var homeworkRouteName: String? { homeworkRoute?.rawValue }
     private lazy var web = ClassevivaWebSession()
     static let homeworkPath = "homeworks/index"
 

@@ -39,6 +39,9 @@ struct MainTabView: View {
     /// Zone non sicure attorno alla `TabView` (barra di stato, indicatore della Home): sull'iPad il
     /// ritaglio senza pannello le copre esattamente (`PanelShape`). Cambiano di rado.
     @State private var unsafeArea = EdgeInsets()
+    /// Barra laterale di sistema aperta (iPad con Liquid Glass): Tu esce dall'elenco, perché lì c'è
+    /// l'account in cima (`SidebarAccountHeader`), e resta nella barra delle schede in alto.
+    @State private var sidebarShown = false
 
     enum AppTab: Hashable {
         case dashboard, timetable, grades, you, search
@@ -221,6 +224,12 @@ struct MainTabView: View {
             navigation.requestedSection = nil
             tabSelection.wrappedValue = .section(section)
         }
+        .onChange(of: navigation.openYou) { _, open in
+            guard open else { return }
+            navigation.openYou = false
+            if railOverlayOpen { setRailOverlay(false) }
+            selection = .you
+        }
         #if DEBUG
         .onChange(of: DebugScript.shared.tab) { _, name in
             guard let name else { return }
@@ -253,7 +262,7 @@ struct MainTabView: View {
                     WideTopBar(railWidth: railWidth, railCollapsed: !railPinned && !railOverlayOpen,
                                query: $searchQuery, focus: $searchFocused, isSearching: selection == .search,
                                toggleRail: toggleRail, closeSearch: closeSearch,
-                               openSettings: openSettings, switchAccount: { switchingAccount = true })
+                               openSettings: openSettings, openAccount: openAccount)
                 }
                 HStack(spacing: 0) {
                     if wide {
@@ -312,7 +321,15 @@ struct MainTabView: View {
             tabView
                 .tabViewStyle(.sidebarAdaptable)
                 .tabViewSidebarHeader {
-                    SidebarAccountHeader(model: model) { switchingAccount = true }
+                    SidebarAccountHeader(model: model, selected: selection == .you,
+                                         openYou: {
+                                             // Come le voci di sistema: la barra si chiude solo se sta
+                                             // sopra il contenuto; accanto resta aperta.
+                                             let overlay = TabSidebar.isOverlay
+                                             tabSelection.wrappedValue = .you
+                                             if overlay { TabSidebar.close() }
+                                         },
+                                         switchAccount: { switchingAccount = true })
                         .appTheme()
                 }
                 .tabViewSidebarBottomBar {
@@ -367,6 +384,11 @@ struct MainTabView: View {
                 tabLabel(.you)
             }
             .badge(glass ? model.unreadNoticesCount : 0)
+            // Nella barra laterale (solo con Liquid Glass sull'iPad) Tu è l'account in cima
+            // (`SidebarAccountHeader`, richiesta dell'utente, 4.1). UIKit non ha schede solo nella barra
+            // in alto (`defaultVisibility(.hidden, for: .sidebar)` fisso la toglieva anche da lì): si
+            // nasconde mentre la barra laterale è aperta, quando la barra in alto non c'è.
+            .defaultVisibility(WindowClass.isPad && glass && sidebarShown ? .hidden : .automatic, for: .sidebar)
             Tab(value: AppTab.search, role: .search) {
                 SearchView(query: $searchQuery)
                     .modifier(MaterialTab(reselection: reselections[.search, default: 0]))
@@ -399,6 +421,10 @@ struct MainTabView: View {
         }
         .modifier(SeparateSearchTab())
         .tabBarMinimizeBehavior(glass ? .onScrollDown : .never)
+        .environment(\.sidebarShownSink) { shown in
+            guard shown != sidebarShown else { return }
+            sidebarShown = shown
+        }
     }
 
     /// Barra di navigazione espansa sopra il pannello, con il velo (finestre sotto i 1100 punti).
@@ -485,6 +511,13 @@ struct MainTabView: View {
         navigation.openSettings = true
     }
 
+    /// "Gestisci account" del menu dell'avatar sull'iPad: Tu con la pagina Account.
+    private func openAccount() {
+        if railOverlayOpen { setRailOverlay(false) }
+        selection = .you
+        navigation.openAccount = true
+    }
+
     /// Passando alla finestra stretta le sezioni tornano dentro Tu (la sezione aperta sopra il menu
     /// di Tu) e senza Liquid Glass la ricerca torna nella barra della Dashboard.
     private func windowClassChanged(from old: WindowClass, to new: WindowClass) {
@@ -542,6 +575,10 @@ private struct MaterialTab: ViewModifier {
     @Environment(\.windowClass) private var windowClass
     @Environment(\.phoneLandscape) private var phoneLandscape
 
+    /// Dove sono le schede: con `.sidebar` la barra laterale dell'iPad è aperta.
+    @Environment(\.tabBarPlacement) private var placement
+    @Environment(\.sidebarShownSink) private var sidebarShown
+
     func body(content: Content) -> some View {
         let glass = ThemeStore.shared.liquidGlass
         // Barra di navigazione laterale (iPad largo, iPhone in orizzontale senza Liquid Glass): niente
@@ -559,7 +596,13 @@ private struct MaterialTab: ViewModifier {
             .toolbarVisibility(glass && !hidden ? .automatic : .hidden, for: .tabBar)
             // Le pagine (dentro le loro pile di navigazione) lasciano lo spazio della barra.
             .environment(\.bottomBarInset, glass || hidden || regular ? 0 : M3NavigationBar.height)
+            .onChange(of: placement == .sidebar, initial: true) { _, shown in sidebarShown(shown) }
     }
+}
+
+private extension EnvironmentValues {
+    /// Riceve se le schede sono nella barra laterale aperta (iPad con Liquid Glass) o nella barra in alto.
+    @Entry var sidebarShownSink: (Bool) -> Void = { _ in }
 }
 
 /// Barra di navigazione flottante di Material 3 Expressive: una pillola sospesa sul contenuto con i
