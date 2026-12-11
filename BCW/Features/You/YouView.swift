@@ -4,6 +4,7 @@ struct YouView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.appNavigation) private var navigation
     @Environment(\.windowClass) private var windowClass
+    @Environment(\.phoneLandscape) private var phoneLandscape
     @State private var switchingAccount = false
     @State private var showingSettings = false
     @State private var showingAccount = false
@@ -20,7 +21,9 @@ struct YouView: View {
         PlatformNavigationStack {
             ScrollView {
                 Group {
-                    if isSplit {
+                    if phoneLandscape {
+                        phoneLandscapeLayout
+                    } else if isSplit {
                         wideLayout
                     } else if windowClass == .regular {
                         regularColumnLayout
@@ -50,6 +53,16 @@ struct YouView: View {
                 guard open else { return }
                 navigation?.openSettings = false
                 showingSettings = true
+            }
+            // "Gestisci account" del menu dell'avatar sull'iPad: la pagina Account al posto di quella
+            // aperta in Tu (come `navigate('account')` sul web).
+            .onChange(of: navigation?.openAccount ?? false, initial: true) { _, open in
+                guard open else { return }
+                navigation?.openAccount = false
+                guard !showingAccount else { return }
+                showingSettings = false
+                openedSection = nil
+                showingAccount = true
             }
             .onChange(of: navigation?.pendingSection, initial: true) { _, section in
                 guard let section else { return }
@@ -119,6 +132,23 @@ struct YouView: View {
             attention
             AdaptiveColumns(minimum: 300, spacing: 24) { groups }
             YouFooter()
+        }
+    }
+
+    /// iPhone in orizzontale: il profilo a sinistra, il resto in una colonna a destra (le statistiche
+    /// in una colonna più stretta, come nel layout dell'iPad, troncavano la media).
+    private var phoneLandscapeLayout: some View {
+        HStack(alignment: .top, spacing: 24) {
+            profile
+                .padding(.top, 12)
+                .frame(width: 236)
+            VStack(alignment: .leading, spacing: 24) {
+                stats
+                attention
+                groups
+                YouFooter()
+            }
+            .frame(maxWidth: .infinity)
         }
     }
 
@@ -244,6 +274,7 @@ struct ProfileHero: View {
     @State private var turns = 0.0
 
     var body: some View {
+        let style = model.preferences.plusAvatarStyle
         VStack(spacing: 16) {
             Button {
                 Haptics.soft()
@@ -251,9 +282,15 @@ struct ProfileHero: View {
             } label: {
                 Avatar(initials: model.card?.initials ?? String(model.displayName.prefix(1)), size: 112,
                        shape: .cookie12Sided, rotation: .degrees(turns * 60))
+                    // Con BCW+ il bordo, che gira con la forma (l'emblema sta fuori dal pulsante).
+                    .modifier(PlusAvatarRing(shape: .cookie12Sided, size: 112, rotation: .degrees(turns * 60),
+                                             style: style == .plain ? .plain : .outline))
+                    .contentShape(.circle)
             }
             .buttonStyle(.plain)
             .accessibilityHidden(true)
+            // L'emblema di BCW+ resta fermo, pieno e senza tocchi mentre l'avatar gira.
+            .modifier(PlusEmblemDecoration(size: 112, enabled: style == .emblem))
             VStack(spacing: 4) {
                 Text(model.displayName)
                     .font(.m3(28, weight: 500, rounded: true))
@@ -266,21 +303,30 @@ struct ProfileHero: View {
                         .multilineTextAlignment(.center)
                 }
             }
-            HStack(spacing: 8) {
-                Button(action: manage) {
-                    Label { Text("Gestisci account") } icon: { Icon("manageAccounts") }
-                }
-                .buttonStyle(.m3(.tonal, size: .s))
-                Button(action: switchAccount) {
-                    Label { Text(model.accounts.count > 1 ? "Cambia" : "Aggiungi") } icon: {
-                        Icon(model.accounts.count > 1 ? "switchAccount" : "userPlus")
-                    }
-                }
-                .buttonStyle(.m3(.outlined, size: .s))
+            // Nella colonna stretta dell'iPhone in orizzontale uno sotto l'altro (affiancati venivano troncati).
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { accountButtons }
+                VStack(spacing: 8) { accountButtons }
             }
         }
         .frame(maxWidth: .infinity)
         .padding(.top, 8)
+    }
+}
+
+extension ProfileHero {
+    @ViewBuilder
+    private var accountButtons: some View {
+        Button(action: manage) {
+            Label { Text("Gestisci account") } icon: { Icon("manageAccounts") }
+        }
+        .buttonStyle(.m3(.tonal, size: .s))
+        Button(action: switchAccount) {
+            Label { Text(model.accounts.count > 1 ? "Cambia" : "Aggiungi") } icon: {
+                Icon(model.accounts.count > 1 ? "switchAccount" : "userPlus")
+            }
+        }
+        .buttonStyle(.m3(.outlined, size: .s))
     }
 }
 

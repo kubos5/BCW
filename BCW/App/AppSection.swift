@@ -177,6 +177,11 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
 final class AppNavigation {
     /// Aprire le Impostazioni nella pila di Tu (`YouView` la consuma e la rimette a `false`).
     var openSettings = false
+    /// Scegliere la scheda Tu (menu dell'avatar sull'iPad; `MainTabView` la consuma).
+    var openYou = false
+    /// Aprire la pagina Account nella pila di Tu ("Gestisci account" del menu dell'avatar sull'iPad;
+    /// `YouView` la consuma).
+    var openAccount = false
     /// Pannello da mostrare aprendo le Impostazioni affiancate (`SettingsView` lo consuma).
     var settingsPane: SettingsPane?
     /// Sezione da aprire nella pila di Tu (finestra tornata stretta con la sezione aperta).

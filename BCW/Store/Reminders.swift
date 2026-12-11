@@ -11,7 +11,27 @@ enum Reminders {
         (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])) ?? false
     }
 
-    static func reschedule(events: [AgendaEvent], hour: Int, enabled: Bool, completed: Set<Int>) async {
+    /// Titolo e testo di un promemoria per i compiti e le verifiche di un giorno. Senza dettagli
+    /// (`hidingDetails`) solo quanti sono, senza materie né testi.
+    static func content(for items: [AgendaEvent], hidingDetails: Bool) -> (title: String, body: String) {
+        let tests = items.filter { $0.kind == .test }
+        let homework = items.filter { $0.kind == .homework }
+        if hidingDetails {
+            var parts: [String] = []
+            if !tests.isEmpty { parts.append(tests.count == 1 ? "1 verifica" : "\(tests.count) verifiche") }
+            if !homework.isEmpty { parts.append(homework.count == 1 ? "1 compito" : "\(homework.count) compiti") }
+            return ("Domani: \(parts.joined(separator: " e "))", "Apri BCW per i dettagli")
+        }
+        let title = if !tests.isEmpty {
+            tests.count == 1 ? "Domani: verifica di \(tests[0].title.lowercased())" : "Domani: \(tests.count) verifiche"
+        } else {
+            homework.count == 1 ? "Compiti per domani" : "\(homework.count) compiti per domani"
+        }
+        return (title, items.map { "\($0.title): \($0.notes)" }.joined(separator: "\n"))
+    }
+
+    static func reschedule(events: [AgendaEvent], hour: Int, enabled: Bool, completed: Set<Int>,
+                           hidingDetails: Bool = false) async {
         let center = UNUserNotificationCenter.current()
         let pending = await center.pendingNotificationRequests()
         center.removePendingNotificationRequests(withIdentifiers: pending.map(\.identifier).filter { $0.hasPrefix(prefix) })
@@ -28,14 +48,9 @@ enum Reminders {
             guard let fireDate = CVDate.calendar.date(bySettingHour: hour, minute: 0, second: 0, of: day.adding(days: -1)),
                   fireDate > now else { continue }
             let content = UNMutableNotificationContent()
-            let tests = items.filter { $0.kind == .test }
-            let homework = items.filter { $0.kind == .homework }
-            if !tests.isEmpty {
-                content.title = tests.count == 1 ? "Domani: verifica di \(tests[0].title.lowercased())" : "Domani: \(tests.count) verifiche"
-            } else {
-                content.title = homework.count == 1 ? "Compiti per domani" : "\(homework.count) compiti per domani"
-            }
-            content.body = items.map { "\($0.title): \($0.notes)" }.joined(separator: "\n")
+            let text = Self.content(for: items, hidingDetails: hidingDetails)
+            content.title = text.title
+            content.body = text.body
             content.sound = .default
             let comps = CVDate.calendar.dateComponents([.year, .month, .day, .hour, .minute], from: fireDate)
             let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)

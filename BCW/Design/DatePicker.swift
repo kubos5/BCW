@@ -6,6 +6,7 @@ import SwiftUI
 /// di lato si cambia mese. Lo usano il calendario della Dashboard e la settimana dell'Orario.
 struct M3DatePickerSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     let onPick: (Date) -> Void
     @State private var selection: Date
     @State private var month: Date
@@ -23,57 +24,12 @@ struct M3DatePickerSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 28) {
-                Text("Scegli una data")
-                    .font(.m3(14, weight: 550))
-                    .foregroundStyle(Theme.onSurfaceVariant)
-                Text(selection.it("EEEdMMM").replacingOccurrences(of: ".", with: "").capitalizedFirst)
-                    .font(.m3(32, weight: 450, rounded: true))
-                    .foregroundStyle(Theme.ink)
-                    .contentTransition(.numericText())
+        Group {
+            if landscape {
+                landscapeLayout
+            } else {
+                portraitLayout
             }
-            .padding(.horizontal, 24)
-            .padding(.top, 20)
-            .padding(.bottom, 12)
-            M3Divider()
-
-            monthRow
-                .padding(.horizontal, 12)
-                .padding(.top, 8)
-
-            ZStack(alignment: .top) {
-                if choosingMonth {
-                    monthGrid
-                        .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
-                } else {
-                    dayGrid
-                        .transition(.opacity)
-                }
-            }
-            .frame(height: 300, alignment: .top)
-            .padding(.horizontal, 12)
-
-            HStack(spacing: 4) {
-                Button("Oggi") {
-                    withAnimation(Motion.spatial) {
-                        selection = Date().startOfDay
-                        change(to: Date().startOfMonth)
-                        choosingMonth = false
-                    }
-                }
-                .buttonStyle(.m3(.text))
-                Spacer()
-                Button("Annulla") { dismiss() }
-                    .buttonStyle(.m3(.text))
-                Button("OK") {
-                    onPick(selection)
-                    dismiss()
-                }
-                .buttonStyle(.m3(.text))
-            }
-            .padding(.horizontal, 12)
-            .padding(.bottom, 12)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.surfaceContainerHigh.ignoresSafeArea())
@@ -81,6 +37,100 @@ struct M3DatePickerSheet: View {
         .modifier(PickerPresentation(height: 540))
         .presentationDragIndicator(.hidden)
         .sensoryFeedback(.selection, trigger: selection)
+    }
+
+    /// iPhone in orizzontale (il foglio è alto circa 380 punti): come il selettore di Material 3 in
+    /// orizzontale, la data scelta a sinistra e il mese a destra, con celle più basse.
+    private var landscape: Bool { !WindowClass.isPad && verticalSizeClass == .compact }
+
+    /// Lato delle celle dei giorni.
+    private var cell: CGFloat { landscape ? 34 : 40 }
+
+    private var portraitLayout: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            header
+                .padding(.horizontal, 24)
+                .padding(.top, 20)
+                .padding(.bottom, 12)
+            M3Divider()
+            monthRow
+                .padding(.horizontal, 12)
+                .padding(.top, 8)
+            grids
+                .frame(height: 300, alignment: .top)
+                .padding(.horizontal, 12)
+            actions
+                .padding(.horizontal, 12)
+                .padding(.bottom, 12)
+        }
+    }
+
+    private var landscapeLayout: some View {
+        HStack(alignment: .top, spacing: 0) {
+            header
+                .frame(width: 180, alignment: .leading)
+                .padding(.horizontal, 24)
+                .padding(.top, 20)
+            Rectangle()
+                .fill(Theme.outlineVariant)
+                .frame(width: 1)
+                .frame(maxHeight: .infinity)
+            VStack(spacing: 0) {
+                monthRow
+                grids
+                    .frame(height: 6 * cell + 5 * 2 + 30, alignment: .top)
+                Spacer(minLength: 0)
+                actions
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 4)
+            .padding(.bottom, 8)
+        }
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: landscape ? 16 : 28) {
+            Text("Scegli una data")
+                .font(.m3(14, weight: 550))
+                .foregroundStyle(Theme.onSurfaceVariant)
+            Text(selection.it("EEEdMMM").replacingOccurrences(of: ".", with: "").capitalizedFirst)
+                .font(.m3(32, weight: 450, rounded: true))
+                .foregroundStyle(Theme.ink)
+                .contentTransition(.numericText())
+        }
+    }
+
+    private var grids: some View {
+        ZStack(alignment: .top) {
+            if choosingMonth {
+                monthGrid
+                    .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
+            } else {
+                dayGrid
+                    .transition(.opacity)
+            }
+        }
+    }
+
+    private var actions: some View {
+        HStack(spacing: 4) {
+            Button("Oggi") {
+                withAnimation(Motion.spatial) {
+                    selection = Date().startOfDay
+                    change(to: Date().startOfMonth)
+                    choosingMonth = false
+                }
+            }
+            .buttonStyle(.m3(.text))
+            Spacer()
+            Button("Annulla") { dismiss() }
+                .buttonStyle(.m3(.text))
+            Button("OK") {
+                onPick(selection)
+                dismiss()
+            }
+            .buttonStyle(.m3(.text))
+        }
     }
 
     private var monthRow: some View {
@@ -113,7 +163,7 @@ struct M3DatePickerSheet: View {
     // MARK: Giorni
 
     private var dayGrid: some View {
-        VStack(spacing: 4) {
+        VStack(spacing: landscape ? 2 : 4) {
             HStack(spacing: 0) {
                 ForEach(Self.weekdaySymbols.indices, id: \.self) { index in
                     Text(Self.weekdaySymbols[index])
@@ -122,15 +172,15 @@ struct M3DatePickerSheet: View {
                         .frame(maxWidth: .infinity)
                 }
             }
-            .frame(height: 40)
-            VStack(spacing: 4) {
+            .frame(height: landscape ? 28 : 40)
+            VStack(spacing: landscape ? 2 : 4) {
                 ForEach(Array(rows(of: month).enumerated()), id: \.offset) { _, row in
                     HStack(spacing: 0) {
                         ForEach(row.indices, id: \.self) { index in
                             if let day = row[index] {
                                 dayCell(day)
                             } else {
-                                Color.clear.frame(maxWidth: .infinity).frame(height: 40)
+                                Color.clear.frame(maxWidth: .infinity).frame(height: cell)
                             }
                         }
                     }
@@ -160,7 +210,7 @@ struct M3DatePickerSheet: View {
             Text(day.it("d"))
                 .font(.m3(14, weight: selected || today ? 650 : 450).monospacedDigit())
                 .foregroundStyle(selected ? Theme.onPrimary : (today ? Theme.primary : Theme.ink))
-                .frame(width: 40, height: 40)
+                .frame(width: cell, height: cell)
                 .background {
                     if selected {
                         Circle().fill(Theme.primary)
@@ -203,7 +253,7 @@ struct M3DatePickerSheet: View {
                 Spacer()
                 IconButton("chevronRight", label: "Anno successivo") { changeYear(1) }
             }
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 10) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: landscape ? 4 : 3), spacing: 10) {
                 ForEach(0..<12, id: \.self) { index in
                     let selected = CVDate.calendar.component(.month, from: month) == index + 1
                     Button {
@@ -217,7 +267,7 @@ struct M3DatePickerSheet: View {
                             .font(.m3(15, weight: selected ? 650 : 500))
                             .foregroundStyle(selected ? Theme.onPrimary : Theme.ink)
                             .frame(maxWidth: .infinity)
-                            .frame(height: 44)
+                            .frame(height: landscape ? 36 : 44)
                             .background(selected ? Theme.primary : Theme.surfaceContainerHighest, in: .capsule)
                             .contentShape(.capsule)
                     }
@@ -256,6 +306,7 @@ struct M3DatePickerSheet: View {
 /// all'inserimento con i numeri. Lo apre `TimeField`.
 struct M3TimePickerSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     let onPick: (Int) -> Void
     @State private var hour: Int
     @State private var minute: Int
@@ -277,41 +328,47 @@ struct M3TimePickerSheet: View {
         _minute = State(initialValue: value % 60)
     }
 
+    /// iPhone in orizzontale: come il selettore di Material 3 in orizzontale, riquadri e pulsanti a
+    /// sinistra, quadrante a destra (in colonna non ci stava nel foglio, alto circa 380 punti).
+    private var landscape: Bool { !WindowClass.isPad && verticalSizeClass == .compact }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            Text(typing ? "Inserisci un orario" : "Scegli un orario")
-                .font(.m3(14, weight: 550))
-                .foregroundStyle(Theme.onSurfaceVariant)
-            if typing { inputRow } else { boxes }
-            if !typing {
-                dial
-                    .frame(maxWidth: .infinity)
-                    .transition(.opacity)
-            }
-            if WindowClass.isPad {
-                // Sull'iPad la finestra resta alta come con il quadrante anche inserendo i numeri:
-                // i pulsanti restano in fondo.
-                Spacer(minLength: 0)
-            }
-            HStack(spacing: 4) {
-                IconButton(typing ? "schedule" : "keyboard",
-                           label: typing ? "Scegli dal quadrante" : "Inserisci con la tastiera") {
-                    withAnimation(Motion.spatial) { setTyping(!typing) }
+        Group {
+            if landscape {
+                HStack(alignment: .top, spacing: 32) {
+                    VStack(alignment: .leading, spacing: 20) {
+                        title
+                        if typing { inputRow } else { boxes }
+                        Spacer(minLength: 0)
+                        actions
+                    }
+                    .frame(width: 240)
+                    if !typing {
+                        dial
+                            .transition(.opacity)
+                    }
                 }
-                .padding(.leading, -8)
-                Spacer()
-                Button("Annulla") { dismiss() }
-                    .buttonStyle(.m3(.text))
-                Button("OK") {
-                    if typing { commitTyped() }
-                    onPick(hour * 60 + minute)
-                    dismiss()
+                .frame(maxWidth: .infinity)
+            } else {
+                VStack(alignment: .leading, spacing: 20) {
+                    title
+                    if typing { inputRow } else { boxes }
+                    if !typing {
+                        dial
+                            .frame(maxWidth: .infinity)
+                            .transition(.opacity)
+                    }
+                    if WindowClass.isPad {
+                        // Sull'iPad la finestra resta alta come con il quadrante anche inserendo i numeri:
+                        // i pulsanti restano in fondo.
+                        Spacer(minLength: 0)
+                    }
+                    actions
                 }
-                .buttonStyle(.m3(.text))
             }
         }
         .padding(.horizontal, 24)
-        .padding(.top, 24)
+        .padding(.top, landscape ? 20 : 24)
         .padding(.bottom, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.surfaceContainerHigh.ignoresSafeArea())
@@ -323,6 +380,31 @@ struct M3TimePickerSheet: View {
         #endif
         .presentationDragIndicator(.hidden)
         .sensoryFeedback(.selection, trigger: hour * 60 + minute)
+    }
+
+    private var title: some View {
+        Text(typing ? "Inserisci un orario" : "Scegli un orario")
+            .font(.m3(14, weight: 550))
+            .foregroundStyle(Theme.onSurfaceVariant)
+    }
+
+    private var actions: some View {
+        HStack(spacing: 4) {
+            IconButton(typing ? "schedule" : "keyboard",
+                       label: typing ? "Scegli dal quadrante" : "Inserisci con la tastiera") {
+                withAnimation(Motion.spatial) { setTyping(!typing) }
+            }
+            .padding(.leading, -8)
+            Spacer()
+            Button("Annulla") { dismiss() }
+                .buttonStyle(.m3(.text))
+            Button("OK") {
+                if typing { commitTyped() }
+                onPick(hour * 60 + minute)
+                dismiss()
+            }
+            .buttonStyle(.m3(.text))
+        }
     }
 
     // MARK: Riquadri

@@ -60,6 +60,9 @@ final class URLSessionTransport: Transport {
     }
 
     func send(_ method: HTTPMethod, path: String, body: Data?, token: String?) async throws -> HTTPResult {
+        #if !APPSTORE
+        try await DebugOverrides.shared.simulateNetwork()
+        #endif
         guard let url = URL(string: baseURL.absoluteString + path) else { throw APIError.decoding }
         var request = URLRequest(url: url)
         request.httpMethod = method.rawValue
@@ -287,6 +290,8 @@ final class ClassevivaClient {
     /// ricorda la prima strada che risponde, finché il client vive.
     private enum HomeworkRoute: String { case app, siteToken, siteSession }
     private var homeworkRoute: HomeworkRoute?
+    /// La strada dei compiti che ha risposto per ultima (diagnostica del menu di debug).
+    var homeworkRouteName: String? { homeworkRoute?.rawValue }
     private lazy var web = ClassevivaWebSession()
     static let homeworkPath = "homeworks/index"
 
@@ -360,6 +365,24 @@ final class ClassevivaClient {
     }
 
     private static let homeworkLog = Logger(subsystem: "com.bcw-classeviva.app", category: "Homework")
+
+    // MARK: Giustificazioni online
+
+    /// Configurazione delle giustificazioni online ("libretto web") della scuola.
+    func justificationConfig() async throws -> JustificationConfig {
+        let result = try await raw(.get, "absences/librettowebconf")
+        do {
+            return try JSONDecoder().decode(JustificationConfig.self, from: result.data)
+        } catch {
+            throw APIError.decoding
+        }
+    }
+
+    /// Invia una giustificazione (account genitore): POST JSON su `absences/librettoweb`, come il sito.
+    func justify(_ request: JustificationRequest) async throws {
+        let body = try JSONEncoder().encode(request)
+        _ = try await raw(.post, "absences/librettoweb", body: body)
+    }
 
     /// Ultima risposta salvata, per mostrare subito i dati all'avvio.
     func cached<T: Decodable>(_ type: T.Type, _ studentPath: String) -> T? {

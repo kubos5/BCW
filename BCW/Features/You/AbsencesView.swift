@@ -6,6 +6,9 @@ struct AbsencesView: View {
     @State private var onlyPending = false
     /// iPad largo con la pagina larga almeno 792 punti: contatori e filtri a sinistra, mesi a destra.
     @State private var isSplit = false
+    /// Giustificazioni online della scuola (solo account genitore; `nil` se non attive o non arrivate).
+    @State private var justification: JustificationConfig?
+    @State private var justifying: AbsenceEvent?
 
     private var filtered: [AbsenceEvent] {
         model.absences.filter { a in
@@ -54,6 +57,21 @@ struct AbsencesView: View {
         .widthAtLeast(SplitMetrics.threshold, isOn: $isSplit)
         .themedBackground()
         .pageChrome("Assenze e ritardi", style: .inline)
+        // Account genitore: le giustificazioni online, se la scuola le ha attivate (richiesta dell'utente, 4.1).
+        .task(id: model.sessionID) {
+            justification = model.isParentAccount ? await model.justificationConfig() : nil
+        }
+        .sheet(item: $justifying) { event in
+            if let justification {
+                JustificationSheet(event: event, config: justification)
+            }
+        }
+    }
+
+    /// L'evento si può giustificare da qui (account genitore, tipo attivo, entro i giorni della scuola).
+    private func canJustify(_ event: AbsenceEvent) -> Bool {
+        guard model.isParentAccount, let justification else { return false }
+        return justification.allows(event)
     }
 
     @ViewBuilder
@@ -61,10 +79,17 @@ struct AbsencesView: View {
         if !model.unjustifiedAbsences.isEmpty {
             HStack(spacing: 12) {
                 Icon("alertCircleFill", size: 22)
-                Text(model.unjustifiedAbsences.count == 1
-                     ? "Hai un evento da giustificare"
-                     : "Hai \(model.unjustifiedAbsences.count) eventi da giustificare")
-                    .font(.m3(14, weight: 600))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(model.unjustifiedAbsences.count == 1
+                         ? "Hai un evento da giustificare"
+                         : "Hai \(model.unjustifiedAbsences.count) eventi da giustificare")
+                        .font(.m3(14, weight: 600))
+                    if model.unjustifiedAbsences.contains(where: canJustify) {
+                        Text(model.unjustifiedAbsences.count == 1 ? "Puoi giustificarlo da qui, con «Giustifica»."
+                             : "Puoi giustificarli da qui, con «Giustifica».")
+                            .font(.m3(13))
+                    }
+                }
             }
             .foregroundStyle(Theme.onPoorContainer)
             .padding(.horizontal, 16)
@@ -97,19 +122,30 @@ struct AbsencesView: View {
                 ForEach(byMonth, id: \.0) { month, events in
                     ListGroup(month.monthYear) {
                         ForEach(events) { event in
-                            // Data, icona e stato restano centrati sull'intera riga,
-                            // anche quando dettaglio e motivo occupano più righe.
-                            HStack(spacing: 12) {
-                                VStack(spacing: 0) {
-                                    Text(event.date.it("d"))
-                                        .font(.numeral(22))
-                                        .foregroundStyle(Theme.ink)
-                                    Text(event.date.weekdayShort.uppercased())
-                                        .font(.m3(11, weight: 600))
-                                        .foregroundStyle(Theme.secondaryInk)
+                            VStack(alignment: .leading, spacing: 10) {
+                                // Data, icona e stato restano centrati sull'intera riga,
+                                // anche quando dettaglio e motivo occupano più righe.
+                                HStack(spacing: 12) {
+                                    VStack(spacing: 0) {
+                                        Text(event.date.it("d"))
+                                            .font(.numeral(22))
+                                            .foregroundStyle(Theme.ink)
+                                        Text(event.date.weekdayShort.uppercased())
+                                            .font(.m3(11, weight: 600))
+                                            .foregroundStyle(Theme.secondaryInk)
+                                    }
+                                    .frame(width: 44)
+                                    AbsenceRow(absence: event, showsReason: true)
                                 }
-                                .frame(width: 44)
-                                AbsenceRow(absence: event, showsReason: true)
+                                if canJustify(event) {
+                                    Button {
+                                        justifying = event
+                                    } label: {
+                                        Label { Text(event.isRejected ? "Giustifica di nuovo" : "Giustifica") } icon: { Icon("signature") }
+                                    }
+                                    .buttonStyle(.m3(.tonal, size: .xs))
+                                    .padding(.leading, 56)
+                                }
                             }
                             .padding(.horizontal, 14)
                             .padding(.vertical, 12)

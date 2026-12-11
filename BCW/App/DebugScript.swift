@@ -247,6 +247,32 @@ enum TabSidebar {
         }
     }
 
+    /// La barra laterale è aperta sopra il contenuto (con il velo, come sull'iPad in verticale), non
+    /// accanto. Su iOS la disposizione è sempre `overlap`: il contenuto parte da x = 0 anche con la
+    /// barra accanto (il vecchio controllo sulla posizione la chiudeva sempre, anche in orizzontale:
+    /// segnalato dall'utente, 4.1). Accanto al contenuto UIKit allarga la sua zona sicura dal lato della
+    /// barra; sopra il contenuto no. Va letto prima di cambiare scheda: la scheda nuova potrebbe non
+    /// essere ancora impaginata.
+    static var isOverlay: Bool {
+        controllers().contains { controller in
+            guard !controller.sidebar.isHidden, let content = controller.selectedViewController?.view,
+                  content.window != nil else { return false }
+            let rtl = content.effectiveUserInterfaceLayoutDirection == .rightToLeft
+            let inset = rtl ? content.safeAreaInsets.right : content.safeAreaInsets.left
+            #if DEBUG
+            print("BCW-SIDEBAR inset=\(inset) frame=\(content.frame)")
+            #endif
+            return inset < 1
+        }
+    }
+
+    /// Chiude la barra laterale (come fa il sistema scegliendo una voce quando sta sopra il contenuto).
+    static func close() {
+        for controller in controllers() where !controller.sidebar.isHidden {
+            controller.sidebar.isHidden = true
+        }
+    }
+
     private static func controllers() -> [UITabBarController] {
         var found: [UITabBarController] = []
         for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {

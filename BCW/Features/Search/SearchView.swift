@@ -14,6 +14,7 @@ struct SearchView: View {
     private var trimmed: String { query.trimmingCharacters(in: .whitespaces) }
     @FocusState private var fieldFocused: Bool
     @Environment(\.windowClass) private var windowClass
+    @Environment(\.phoneLandscape) private var phoneLandscape
 
     /// Risultati della ricerca, calcolati una volta per aggiornamento (a ogni lettera digitata):
     /// prima ogni elenco veniva rifiltrato e riordinato più volte, anche una per ogni riga.
@@ -72,9 +73,10 @@ struct SearchView: View {
                     if results.isEmpty {
                         EmptyState("Nessun risultato per \"\(trimmed)\"", icon: "search",
                                    description: "Controlla l'ortografia o prova con un'altra ricerca.")
-                    } else if windowClass == .regular {
-                        // Sull'iPad largo i gruppi di risultati stanno in colonne (come la versione web).
-                        AdaptiveColumns(minimum: 360, spacing: 20) { resultGroups(results) }
+                    } else if windowClass == .regular || phoneLandscape {
+                        // Sull'iPad largo e sull'iPhone in orizzontale i gruppi di risultati stanno in
+                        // colonne (come la versione web).
+                        AdaptiveColumns(minimum: phoneLandscape ? 300 : 360, spacing: 20) { resultGroups(results) }
                     } else {
                         resultGroups(results)
                     }
@@ -85,7 +87,7 @@ struct SearchView: View {
             .padding(.bottom, 32)
             // Sull'iPad largo i suggerimenti sono più stretti della pagina: senza, l'intera pagina si
             // stringeva attorno a loro e ai lati restava lo sfondo bianco di sistema (verificato).
-            .frame(maxWidth: windowClass == .regular ? .infinity : nil, alignment: .leading)
+            .frame(maxWidth: windowClass == .regular || phoneLandscape ? .infinity : nil, alignment: .leading)
             .animation(Motion.spatial, value: trimmed.isEmpty)
         }
         .tracksPageScroll()
@@ -142,6 +144,7 @@ struct SearchView: View {
                 ForEach(agenda.prefix(15)) { event in
                     SegmentCell {
                         AgendaEventRow(event: event, showsDate: true)
+                            .equatable()
                     }
                 }
             }

@@ -93,18 +93,30 @@ struct TimetableGenerationFields: View {
                                 (10, "Ultime 10 settimane", nil), (0, "Tutto l'anno", nil)])
         }
 
+        TimetableBreaksGroup(breaks: $settings.breaks,
+                             suggestedStart: settings.firstHourStart + settings.hourLength * 3 - 10)
+    }
+}
+
+/// Gli intervalli fissi da aggiungere ogni giorno di scuola: nella generazione dalle lezioni e
+/// nell'importazione da Class Timetable (richiesta dell'utente, 4.1).
+struct TimetableBreaksGroup: View {
+    @Binding var breaks: [GenerationSettings.BreakRule]
+    /// Inizio proposto per il primo intervallo; i successivi due ore dopo il precedente.
+    let suggestedStart: Int
+
+    var body: some View {
         ListGroup("Intervalli", footer: "Facoltativi: compaiono sopra le lezioni nei giorni in cui c'è scuola a quell'ora, senza cambiarne la durata. Per toglierne uno usa il pulsante rosso accanto.") {
-            ForEach($settings.breaks) { $rule in
+            ForEach($breaks) { $rule in
                 breakRow($rule)
             }
             ButtonRow("Aggiungi intervallo", icon: "coffee") {
-                let after = settings.breaks.last.map { $0.start + 120 }
-                    ?? (settings.firstHourStart + settings.hourLength * 3 - 10)
-                withAnimation(Motion.spatial) { settings.breaks.append(.init(start: min(after, 23 * 60), duration: 10)) }
+                let after = breaks.last.map { $0.start + 120 } ?? suggestedStart
+                withAnimation(Motion.spatial) { breaks.append(.init(start: min(max(0, after), 23 * 60), duration: 10)) }
             }
-            if !settings.breaks.isEmpty {
+            if !breaks.isEmpty {
                 ButtonRow("Rimuovi gli intervalli", icon: "trash", destructive: true) {
-                    withAnimation(Motion.spatial) { settings.breaks = [] }
+                    withAnimation(Motion.spatial) { breaks = [] }
                 }
             }
         }
@@ -113,7 +125,7 @@ struct TimetableGenerationFields: View {
     /// Un intervallo: inizio, durata e il pulsante per toglierlo.
     private func breakRow(_ rule: Binding<GenerationSettings.BreakRule>) -> some View {
         let id = rule.wrappedValue.id
-        let number = (settings.breaks.firstIndex { $0.id == id } ?? 0) + 1
+        let number = (breaks.firstIndex { $0.id == id } ?? 0) + 1
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 16) {
                 FormIcon("coffee")
@@ -122,7 +134,7 @@ struct TimetableGenerationFields: View {
                     .foregroundStyle(Theme.ink)
                 Spacer(minLength: 0)
                 IconButton("minusCircle", label: "Rimuovi l'intervallo", kind: .danger, size: 32) {
-                    withAnimation(Motion.spatial) { settings.breaks.removeAll { $0.id == id } }
+                    withAnimation(Motion.spatial) { breaks.removeAll { $0.id == id } }
                 }
                 .help("Rimuovi questo intervallo")
             }
@@ -140,33 +152,23 @@ struct TimetableGenerationFields: View {
 
 // MARK: - Impostazioni
 
-/// Attività in diretta "Orario di oggi": avvio automatico (solo su questo dispositivo) e, se iOS le
-/// ha spente per BCW, la strada per riaccenderle.
+/// La voce dell'attività in diretta: apre la sottopagina (`LiveActivitySettingsView`) e dice come va.
 private struct LiveActivitySettingsGroup: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let live = model.liveActivities
-        // L'iPad non ha la Dynamic Island: l'attività sta solo nella schermata di blocco.
-        let places = WindowClass.isPad ? "nella schermata di blocco" : "nella schermata di blocco e nella Dynamic Island"
-        ListGroup("Schermata di blocco", footer: live.areActivitiesEnabled
-            ? "La lezione in corso e il tempo che manca \(places), nei giorni di lezione. Si avvia anche dalla card di oggi, e ogni evento può fare eccezione. Solo su questo dispositivo."
-            : "Le attività in diretta di BCW sono spente nelle Impostazioni di iOS (BCW › Attività in diretta).") {
-            ToggleRow("Attività in diretta", subtitle: "Si avvia da sola nei giorni di lezione", icon: "lockClock",
-                      isOn: Bindable(model.preferences).liveActivities)
-                .disabled(!live.areActivitiesEnabled)
-            // Solo per la Dynamic Island, che sull'iPad non c'è.
-            if !WindowClass.isPad {
-                ToggleRow("Tempo in formato compatto", subtitle: "Ai lati della fotocamera: 1h39, 45min, 15s", icon: "timer",
-                          isOn: Bindable(model.preferences).liveActivityCompactTime)
-                    .disabled(!live.areActivitiesEnabled)
+        let preferences = model.preferences
+        let status = !model.liveActivities.areActivitiesEnabled ? "Spente nelle Impostazioni di iOS"
+            : !preferences.showsTimetableTab ? "Spenta: scheda Orario nascosta"
+            : preferences.liveActivities ? "Si avvia da sola nei giorni di lezione" : "Si avvia dalla card di oggi"
+        ListGroup("Schermata di blocco") {
+            NavigationLink {
+                LiveActivitySettingsView()
+            } label: {
+                NavigationRow("Attività in diretta", subtitle: status, icon: "lockClock")
             }
-            if !live.areActivitiesEnabled {
-                ButtonRow("Apri le Impostazioni di iOS", icon: "externalLink") { Platform.openNotificationSettings() }
-            }
+            .buttonStyle(.listRow)
         }
-        .onChange(of: model.preferences.liveActivities) { model.liveActivities.sync() }
-        .onChange(of: model.preferences.liveActivityCompactTime) { model.liveActivities.sync() }
     }
 }
 
@@ -181,6 +183,7 @@ struct TimetableSettingsSection: View {
     @State private var confirmingDeleteAll = false
     @State private var result: (title: String, message: String)?
     @State private var signingIn = false
+    @State private var importingClassTimetable = false
 
     private var store: TimetableStore { model.timetable }
 
@@ -197,7 +200,7 @@ struct TimetableSettingsSection: View {
                 .buttonStyle(.listRow)
             }
         }
-        ListGroup("Scheda", footer: "Nascosta, la scheda sparisce dalla barra, ma widget e attività in diretta continuano a usare l'orario. Per riaverla torna qui.") {
+        ListGroup("Scheda", footer: "Nascosta, la scheda sparisce dalla barra e l'attività in diretta si spegne; i widget continuano a usare l'orario. Per riaverla torna qui.") {
             ToggleRow("Mostra la scheda Orario", icon: "timetable", isOn: Bindable(model.preferences).showsTimetableTab)
         }
 
@@ -281,6 +284,13 @@ struct TimetableSettingsSection: View {
                   message: "Verranno eliminati tutti gli eventi con note, file e verifiche segnate. Colori e palette salvati restano.") {
             [.cancel(), DialogAction(title: "Elimina l'orario", style: .destructive) { store.deleteAll() }]
         }
+
+        // Da un'altra app (richiesta dell'utente, 4.1): gli orari esportati da Class Timetable.
+        ListGroup("Da un'altra app", footer: "Gli orari esportati da Class Timetable (file .timetable), con i loro colori se vuoi. Prima di importarlo vedi un'anteprima.") {
+            ButtonRow("Importa da Class Timetable…", icon: "download") { importingClassTimetable = true }
+                .disabled(store.owner == nil)
+        }
+        .classTimetableImporter(isPresented: $importingClassTimetable)
 
         if model.isCloud {
             ListGroup("Sincronizzazione", footer: model.isDemo

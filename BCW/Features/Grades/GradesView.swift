@@ -59,6 +59,7 @@ struct GradeBookView: View {
     /// Lo scorrimento della colonna è in cima (solo un `Bool`: cambia di rado).
     @State private var isAtTop = true
     @Environment(\.pageGutter) private var gutter
+    @Environment(\.phoneLandscape) private var phoneLandscape
 
     private var filteredGrades: [Grade] {
         book.grades(in: period)
@@ -183,7 +184,7 @@ struct GradeBookView: View {
     private var splitContent: some View {
         SplitPage(sideWidth: 380, mainMaxWidth: 760, refresh: allowsRefresh ? { await model.loadGrades() } : nil) {
             VStack(alignment: .leading, spacing: 24) {
-                AverageHero(book: book, selectedPeriod: $period, size: 168)
+                AverageHero(book: book, selectedPeriod: $period, size: phoneLandscape ? 136 : 168)
                 TrendCard(book: book, period: period, subjectId: subjectFilter)
                 GradeSimulator(book: book, period: period, suggestedSubject: subjectFilter, collapsible: true)
             }
@@ -376,89 +377,204 @@ struct StatusLine: View {
 /// primario con l'area tonale sotto, la fascia dell'insufficienza nel contenitore rosso e l'ultimo
 /// valore segnato da un punto grande. Toccando o trascinando sul grafico si legge la media di quel
 /// giorno (in grande sopra il grafico).
+///
+/// Trascinando, il punto scelto sta in `TrendSelection`, letto solo dall'intestazione e dal segno
+/// sopra il grafico (`TrendMarker`): il grafico (`TrendChart`, `Equatable`) non si ricostruisce e
+/// non si anima a ogni movimento del dito. Prima la scelta era uno `@State` della card con
+/// `.animation` sul `Chart`: ogni punto nuovo ricostruiva tutti i segni e faceva partire una molla
+/// su tutto il grafico, e le molle sovrapposte si accumulavano finché non si fermavano
+/// (scatti sempre più forti trascinando, segnalati dall'utente, 4.1).
 private struct TrendCard: View {
     let book: GradeBook
     let period: Int?
     let subjectId: Int?
-    @State private var selected: Date?
+    @State private var selection = TrendSelection()
 
     var body: some View {
-        let points = book.runningAverage(for: subjectId, period: period)
+        let points = book.runningAverage(for: subjectId, period: period).map { TrendPoint(date: $0.date, value: $0.value) }
         if points.count >= 2, let last = points.last, let first = points.first {
-            let shown = selected.flatMap { date in
-                points.min { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) }
-            } ?? last
-            let delta = last.value - first.value
             VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Andamento della media")
-                            .font(.m3(14, weight: 600))
-                            .foregroundStyle(Theme.onSurfaceVariant)
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text(GradeFormat.average(shown.value))
-                                .font(.numeral(34, weight: 650))
-                                .foregroundStyle(Theme.ink)
-                                .contentTransition(.numericText(value: shown.value))
-                            Text(selected == nil ? "ultimo voto" : shown.date.longDay)
-                                .font(.m3(13))
-                                .foregroundStyle(Theme.onSurfaceVariant)
-                                .contentTransition(.opacity)
-                        }
-                    }
-                    Spacer(minLength: 8)
-                    StatusChip(text: (delta >= 0 ? "+" : "−") + GradeFormat.average(abs(delta)),
-                               icon: delta >= 0 ? "trendingUp" : "trendingDown",
-                               container: delta >= 0 ? Theme.goodContainer : Theme.poorContainer,
-                               foreground: delta >= 0 ? Theme.onGoodContainer : Theme.onPoorContainer)
-                }
-                Chart {
-                    // Fascia dell'insufficienza.
-                    RectangleMark(yStart: .value("Base", 3), yEnd: .value("Sufficienza", 6))
-                        .foregroundStyle(Theme.poorContainer.opacity(0.15))
-                    ForEach(points.indices, id: \.self) { i in
-                        AreaMark(x: .value("Data", points[i].date), yStart: .value("Base", 3),
-                                 yEnd: .value("Media", points[i].value))
-                            .foregroundStyle(Theme.primary.opacity(0.1))
-                            .interpolationMethod(.monotone)
-                        LineMark(x: .value("Data", points[i].date), y: .value("Media", points[i].value))
-                            .foregroundStyle(Theme.primary)
-                            .lineStyle(StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
-                            .interpolationMethod(.monotone)
-                    }
-                    if selected != nil {
-                        RuleMark(x: .value("Data", shown.date))
-                            .foregroundStyle(Theme.outline)
-                            .lineStyle(StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [2, 4]))
-                    }
-                    PointMark(x: .value("Data", shown.date), y: .value("Media", shown.value))
-                        .symbol {
-                            Circle()
-                                .fill(Theme.primary)
-                                .frame(width: 14, height: 14)
-                                .overlay(Circle().stroke(Theme.surfaceContainerLow, lineWidth: 3))
-                        }
-                }
-                .chartYScale(domain: 3...10)
-                .chartXSelection(value: $selected)
-                .chartYAxis {
-                    AxisMarks(position: .trailing, values: [4, 6, 8, 10]) { _ in
-                        AxisGridLine(stroke: StrokeStyle(lineWidth: 1, dash: [2, 4])).foregroundStyle(Theme.outlineVariant)
-                        AxisValueLabel().font(.m3(11, weight: 500)).foregroundStyle(Theme.onSurfaceVariant)
-                    }
-                }
-                .chartXAxis {
-                    AxisMarks(values: .stride(by: .month)) { _ in
-                        AxisValueLabel(format: .dateTime.month(.abbreviated)).font(.m3(11, weight: 500))
-                            .foregroundStyle(Theme.onSurfaceVariant)
-                    }
-                }
-                .frame(height: 160)
-                .sensoryFeedback(.selection, trigger: shown.date)
-                .animation(Motion.spatialFast, value: shown.date)
+                TrendHeader(points: points, delta: last.value - first.value, selection: selection)
+                TrendChart(points: points, selection: selection)
+                    .equatable()
+                    .frame(height: 160)
             }
             .card(padding: 20, color: Theme.surfaceContainerLow, radius: Theme.radii.xl)
+            // Altri voti (periodo, materia): la scelta vecchia non vale più.
+            .onChange(of: points) { selection.clear() }
         }
+    }
+}
+
+/// Un punto dell'andamento: la media dopo i voti di quel giorno.
+private nonisolated struct TrendPoint: Equatable {
+    let date: Date
+    let value: Double
+}
+
+/// Punto scelto trascinando sul grafico. Cambia (e avvisa chi lo legge) solo quando il dito passa a
+/// un altro punto, non a ogni movimento; il feedback aptico usa sempre lo stesso generatore.
+@Observable
+private final class TrendSelection {
+    private(set) var index: Int?
+    /// Data sotto il dito, come la scrive il grafico: non osservata.
+    @ObservationIgnored private(set) var rawDate: Date?
+    /// Creato al primo cambio di punto: `@State` crea una scelta nuova a ogni ricostruzione della card.
+    @ObservationIgnored private lazy var haptics = UISelectionFeedbackGenerator()
+
+    func select(_ date: Date?, in points: [TrendPoint]) {
+        rawDate = date
+        guard let date, !points.isEmpty else {
+            if index != nil { index = nil }
+            return
+        }
+        let nearest = Self.nearest(to: date, in: points)
+        guard nearest != index else { return }
+        haptics.selectionChanged()
+        index = nearest
+        haptics.prepare()
+    }
+
+    func clear() {
+        rawDate = nil
+        if index != nil { index = nil }
+    }
+
+    /// Indice del punto più vicino (i punti sono in ordine di data): ricerca binaria.
+    private static func nearest(to date: Date, in points: [TrendPoint]) -> Int {
+        var low = 0
+        var high = points.count - 1
+        while low < high {
+            let mid = (low + high) / 2
+            if points[mid].date < date { low = mid + 1 } else { high = mid }
+        }
+        if low > 0, abs(points[low - 1].date.timeIntervalSince(date)) <= abs(points[low].date.timeIntervalSince(date)) {
+            return low - 1
+        }
+        return low
+    }
+}
+
+/// Media del punto scelto (o dell'ultimo voto) e variazione nel periodo.
+private struct TrendHeader: View {
+    let points: [TrendPoint]
+    let delta: Double
+    let selection: TrendSelection
+
+    var body: some View {
+        let index = selection.index.flatMap { $0 < points.count ? $0 : nil }
+        let shown = points[index ?? points.count - 1]
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Andamento della media")
+                    .font(.m3(14, weight: 600))
+                    .foregroundStyle(Theme.onSurfaceVariant)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(GradeFormat.average(shown.value))
+                        .font(.numeral(34, weight: 650))
+                        .foregroundStyle(Theme.ink)
+                    Text(index == nil ? "ultimo voto" : shown.date.longDay)
+                        .font(.m3(13))
+                        .foregroundStyle(Theme.onSurfaceVariant)
+                }
+            }
+            Spacer(minLength: 8)
+            StatusChip(text: (delta >= 0 ? "+" : "−") + GradeFormat.average(abs(delta)),
+                       icon: delta >= 0 ? "trendingUp" : "trendingDown",
+                       container: delta >= 0 ? Theme.goodContainer : Theme.poorContainer,
+                       foreground: delta >= 0 ? Theme.onGoodContainer : Theme.onPoorContainer)
+        }
+    }
+}
+
+/// Il grafico senza la scelta: si ricostruisce solo se cambiano i punti.
+private struct TrendChart: View, Equatable {
+    let points: [TrendPoint]
+    let selection: TrendSelection
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.points == rhs.points }
+
+    var body: some View {
+        Chart {
+            // Fascia dell'insufficienza.
+            RectangleMark(yStart: .value("Base", 3), yEnd: .value("Sufficienza", 6))
+                .foregroundStyle(Theme.poorContainer.opacity(0.15))
+            ForEach(points.indices, id: \.self) { i in
+                AreaMark(x: .value("Data", points[i].date), yStart: .value("Base", 3),
+                         yEnd: .value("Media", points[i].value))
+                    .foregroundStyle(Theme.primary.opacity(0.1))
+                    .interpolationMethod(.monotone)
+                LineMark(x: .value("Data", points[i].date), y: .value("Media", points[i].value))
+                    .foregroundStyle(Theme.primary)
+                    .lineStyle(StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+                    .interpolationMethod(.monotone)
+            }
+        }
+        .chartYScale(domain: 3...10)
+        .chartXSelection(value: Binding(get: { selection.rawDate },
+                                        set: { selection.select($0, in: points) }))
+        .chartYAxis {
+            AxisMarks(position: .trailing, values: [4, 6, 8, 10]) { _ in
+                AxisGridLine(stroke: StrokeStyle(lineWidth: 1, dash: [2, 4])).foregroundStyle(Theme.outlineVariant)
+                AxisValueLabel().font(.m3(11, weight: 500)).foregroundStyle(Theme.onSurfaceVariant)
+            }
+        }
+        .chartXAxis {
+            AxisMarks(values: .stride(by: .month)) { _ in
+                AxisValueLabel(format: .dateTime.month(.abbreviated)).font(.m3(11, weight: 500))
+                    .foregroundStyle(Theme.onSurfaceVariant)
+            }
+        }
+        .chartOverlay { proxy in
+            TrendMarker(proxy: proxy, points: points, selection: selection)
+        }
+    }
+}
+
+/// Linea tratteggiata e punto grande sopra il grafico, al punto scelto (o all'ultimo). Solo questa
+/// vista cambia trascinando: la molla sposta due forme piccole, non ridisegna il grafico.
+private struct TrendMarker: View {
+    let proxy: ChartProxy
+    let points: [TrendPoint]
+    let selection: TrendSelection
+
+    var body: some View {
+        let index = selection.index.flatMap { $0 < points.count ? $0 : nil }
+        let point = points[index ?? points.count - 1]
+        GeometryReader { geometry in
+            if let plotFrame = proxy.plotFrame,
+               let x = proxy.position(forX: point.date),
+               let y = proxy.position(forY: point.value) {
+                let plot = geometry[plotFrame]
+                ZStack {
+                    if index != nil {
+                        VerticalRule()
+                            .stroke(Theme.outline, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [2, 4]))
+                            .frame(width: 2, height: plot.height)
+                            .position(x: plot.minX + x, y: plot.midY)
+                            .transition(.opacity)
+                    }
+                    Circle()
+                        .fill(Theme.primary)
+                        .frame(width: 14, height: 14)
+                        .overlay(Circle().stroke(Theme.surfaceContainerLow, lineWidth: 3))
+                        .position(x: plot.minX + x, y: plot.minY + y)
+                }
+            }
+        }
+        .animation(Motion.spatialFast, value: index)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Linea verticale al centro del suo riquadro.
+private struct VerticalRule: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.midX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
+        return path
     }
 }
 

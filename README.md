@@ -40,7 +40,7 @@ Altrimenti, puoi compilarla in Xcode:
 5. esegui sul simulatore o su un dispositivo collegato via USB
 
 Il progetto usa le cartelle sincronizzate di Xcode 16, quindi qualsiasi file aggiunto in `BCW/` entra automaticamente nel target.
-I widget sono un secondo target (`BCWWidgets`, incorporato nell'app) che condivide con l'app la cartella `Shared/` e l'App Group `group.com.bcw-classeviva.app`: firmando con il proprio team va scelto anche per l'estensione, con un App Group a disposizione del team.
+I widget sono un secondo target (`BCWWidgets`, incorporato nell'app) che condivide con l'app la cartella `Shared/` e un App Group. Firmando con il proprio team basta cambiare l'impostazione di build `BCW_APP_GROUP` del progetto (Build Settings del progetto BCW, oppure `settings.base` in `project.yml`) con un App Group a disposizione del team, oltre al bundle id: non serve cercarlo e sostituirlo nel codice o negli entitlements. Negli IPA installati con AltStore o SideStore i widget funzionano da soli; con installatori o certificati senza App Group dicono "Widget non disponibili".
 In alternativa è incluso un `project.yml` per [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 
 ### Build GitHub e build App Store

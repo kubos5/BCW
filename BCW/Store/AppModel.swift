@@ -125,6 +125,13 @@ final class AppModel {
         accounts.first { $0.id == activeAccountID }
     }
 
+    /// Account genitore (il codice comincia con "G"): l'introduzione non saluta per nome, perché il nome
+    /// sulla tessera è quello dello studente.
+    var isParentAccount: Bool {
+        if let card { return card.usrType == "G" }
+        return activeAccount?.credentials.ident?.uppercased().hasPrefix("G") ?? false
+    }
+
     /// Account a cui si torna uscendo dalla demo: quello da cui è stata aperta, o il primo salvato.
     var accountAfterDemo: SavedAccount? {
         activeAccount ?? accounts.first
@@ -218,7 +225,11 @@ final class AppModel {
     func switchAccount(to id: String) {
         guard let account = accounts.first(where: { $0.id == id }) else { return }
         guard isDemo || account.id != activeAccountID else { return }
-        changeSession { self.activate(account) }
+        // Dalla demo: si esce come con "Esci dalla demo" (cache e orario di prova cancellati).
+        changeSession {
+            if self.isDemo { self.leaveDemo() }
+            self.activate(account)
+        }
     }
 
     /// Cambia sessione con una dissolvenza: l'interfaccia scompare, i dati cambiano senza
@@ -339,6 +350,20 @@ final class AppModel {
         }
     }
 
+    /// Esce da tutti gli account salvati sul dispositivo ("Esci da tutti" dell'introduzione), senza
+    /// passare dall'uno all'altro. Non con l'account BCW (lì si scollega) né nella demo.
+    func removeAllAccounts() {
+        guard cloud == nil, !isDemo else { return }
+        for account in accounts where account.id != activeAccountID {
+            performRemoval(of: account)
+        }
+        if let active = activeAccount {
+            performRemoval(of: active)
+        } else {
+            endSession()
+        }
+    }
+
     private func performRemoval(of account: SavedAccount) {
         let id = account.id
         guard accounts.contains(where: { $0.id == id }) else { return }
@@ -437,7 +462,8 @@ final class AppModel {
     /// giorno. All'avvio dell'app da un widget può arrivare prima della sessione: resta in attesa
     /// finché le schede non compaiono. Senza account non fa nulla.
     func open(_ url: URL) {
-        guard let link = DeepLink(url: url) else { return }
+        // `bcw://app` (tocco sull'attività in diretta con "Apri BCW"): l'app si apre dov'era rimasta.
+        guard let link = DeepLink(url: url), link != .app else { return }
         // BCW+ si apre anche senza account (la schermata dell'acquisto non ne ha bisogno).
         if link == .plus {
             PlusStore.shared.presentPaywall()
@@ -715,7 +741,18 @@ final class AppModel {
     }
 
     func refreshAll() async {
-        guard let client, refreshingClient !== client else { return }
+        guard let client else { return }
+        // Già in corso per questo account (es. quello partito all'avvio mentre gira l'aggiornamento in
+        // background, o un secondo Aggiorna): si aspetta che finisca, così chi chiama ritrova i dati
+        // nuovi e le notifiche già partite. Prima tornava subito: in background l'aggiornamento finiva
+        // prima di quello dell'avvio, iOS sospendeva l'app a metà e le notifiche delle novità
+        // arrivavano solo alla riapertura (segnalato da un utente: "in ritardo, o mai").
+        if refreshingClient === client {
+            while refreshingClient === client {
+                do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+            }
+            return
+        }
         if cloud != nil { Task { await refreshCloud() } }
         refreshingClient = client
         isRefreshing = true
@@ -745,19 +782,34 @@ final class AppModel {
             return
         }
 
+        // Le notifiche delle novità di ogni tipo partono appena arrivano i suoi dati (`loadThenNotify`),
+        // senza aspettare le altre richieste.
+        let session = sessionID
         async let a: Void = loadCard()
-        async let b: Void = loadGrades()
-        async let c: Void = loadAgenda()
-        async let d: Void = loadAbsences()
-        async let e: Void = loadNotices()
-        async let f: Void = loadNotes()
+        async let b: Void = loadThenNotify(.grades, session: session)
+        async let c: Void = loadThenNotify(.agenda, session: session)
+        async let d: Void = loadThenNotify(.absences, session: session)
+        async let e: Void = loadThenNotify(.notices, session: session)
+        async let f: Void = loadThenNotify(.notes, session: session)
         async let g: Void = loadCalendar()
         _ = await (a, b, c, d, e, f, g)
         guard client === self.client else { return }
         lessonsByDay = [:]
         loadedLessonDays = []
         lastUpdated = .now
-        await NewsNotifications.process(model: self)
+    }
+
+    /// Scarica i dati di un tipo di novità e, se l'account è ancora quello, manda le sue notifiche.
+    private func loadThenNotify(_ kind: NewsKind, session: UUID) async {
+        switch kind {
+        case .grades: await loadGrades()
+        case .agenda: await loadAgenda(notifyingFor: session)
+        case .absences: await loadAbsences()
+        case .notices: await loadNotices()
+        case .notes: await loadNotes()
+        }
+        guard session == sessionID else { return }
+        await NewsNotifications.process(model: self, kinds: [kind])
     }
 
     private func offlineMessage(_ error: URLError) -> String {
@@ -819,9 +871,22 @@ final class AppModel {
     }
 
     func loadAgenda() async {
+        await loadAgenda(notifyingFor: nil)
+    }
+
+    /// Agenda e compiti del modulo Compiti. Con `session` le notifiche dei compiti e delle verifiche
+    /// dell'agenda partono appena arriva l'agenda: i compiti del modulo Compiti possono metterci di più
+    /// (fino a tre strade, con l'accesso al sito), e le loro notifiche partono dopo (`loadThenNotify`).
+    private func loadAgenda(notifyingFor session: UUID?) async {
         async let events: String? = run(AgendaResponse.self, agendaPath) { self.updateAgenda(events: $0.events) }
         async let homework: Void = loadHomework()
-        _ = await (events, homework)
+        _ = await events
+        if let session, session == sessionID {
+            // Solo se le novità dell'agenda sono già state viste almeno una volta: la prima volta si
+            // ricordano tutte insieme, compiti compresi (altrimenti questi sembrerebbero nuovi).
+            await NewsNotifications.process(model: self, kinds: [.agenda], establishingBaseline: false)
+        }
+        _ = await homework
         await rescheduleReminders()
     }
 
@@ -844,6 +909,21 @@ final class AppModel {
 
     func loadAbsences() async {
         await run(AbsencesResponse.self, "absences/details") { self.absences = $0.events.sorted { $0.date > $1.date } }
+    }
+
+    // MARK: Giustificazioni (account genitore)
+
+    /// Configurazione delle giustificazioni online della scuola (`nil` senza account o se non risponde).
+    func justificationConfig() async -> JustificationConfig? {
+        guard let client else { return nil }
+        return try? await client.justificationConfig()
+    }
+
+    /// Invia una giustificazione e ricarica le assenze (lo stato diventa "in approvazione").
+    func justify(_ request: JustificationRequest) async throws {
+        guard let client else { throw APIError.notAuthenticated }
+        try await client.justify(request)
+        await loadAbsences()
     }
 
     func loadNotices() async {
@@ -878,7 +958,8 @@ final class AppModel {
     func rescheduleReminders() async {
         await Reminders.reschedule(events: agenda, hour: preferences.reminderHour,
                                    enabled: preferences.homeworkReminders,
-                                   completed: preferences.completedHomework)
+                                   completed: preferences.completedHomework,
+                                   hidingDetails: preferences.notificationsHideDetails)
     }
 
     // MARK: Lezioni
@@ -1050,5 +1131,6 @@ final class AppModel {
         calendarByDay[CVDate.dayKey(day)]
     }
 
-    var unjustifiedAbsences: [AbsenceEvent] { absences.filter { !$0.isJustified } }
+    /// Da giustificare: non quelle già giustificate online, in attesa che la scuola approvi.
+    var unjustifiedAbsences: [AbsenceEvent] { absences.filter { !$0.isJustified && !$0.isAwaitingApproval } }
 }

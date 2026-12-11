@@ -72,9 +72,14 @@ struct AverageWidget: BCWKindWidget { static let widgetKind = BCWWidgetKind.aver
 
 /// Voci della linea temporale: l'istantanea dell'app a ogni istante in cui il widget cambia
 /// (inizio e fine degli eventi dell'orario, mezzanotte). Senza istantanea i widget invitano ad
-/// aprire l'app; nella galleria dei widget di iOS, senza dati veri, si vede l'esempio.
+/// aprire l'app (o, senza contenitore condiviso con l'app, dicono che non sono disponibili); con un
+/// file che non si legge ancora (riavvio, prima del primo sblocco) mostrano il segnaposto e riprovano
+/// poco dopo. Nella galleria dei widget di iOS, senza dati veri, si vede l'esempio.
 nonisolated struct BCWTimelineProvider: AppIntentTimelineProvider {
     let kind: BCWWidgetKind
+
+    /// Attesa prima di rileggere un'istantanea che non si legge.
+    private static let unreadableRetry: TimeInterval = 5 * 60
 
     func placeholder(in context: Context) -> BCWWidgetEntry {
         BCWWidgetEntry(date: Date(), snapshot: .sample())
@@ -82,11 +87,19 @@ nonisolated struct BCWTimelineProvider: AppIntentTimelineProvider {
 
     func snapshot(for configuration: BCWWidgetIntent, in context: Context) async -> BCWWidgetEntry {
         let now = Date()
-        let stored = WidgetSnapshot.load()
-        // Bloccati (build dell'App Store senza BCW+) anche nella galleria: l'anteprima mostra l'invito.
-        let snapshot = context.isPreview && stored?.signedIn != true && stored?.isLocked != true
-            ? .sample(now: now) : stored ?? WidgetSnapshot()
-        return BCWWidgetEntry(date: now, snapshot: snapshot, background: configuration.background.style)
+        let background = configuration.background.style
+        switch WidgetSnapshot.read() {
+        case let .found(stored):
+            // Bloccati (build dell'App Store senza BCW+) anche nella galleria: l'anteprima mostra l'invito.
+            let snapshot = context.isPreview && !stored.signedIn && !stored.isLocked ? .sample(now: now) : stored
+            return BCWWidgetEntry(date: now, snapshot: snapshot, background: background)
+        case .unreadable:
+            // Nella galleria di iOS l'esempio, senza oscurarlo.
+            return BCWWidgetEntry(date: now, snapshot: .sample(now: now), background: background,
+                                  isPlaceholder: !context.isPreview)
+        case .missing:
+            return BCWWidgetEntry(date: now, snapshot: context.isPreview ? .sample(now: now) : .missing(), background: background)
+        }
     }
 
     func timeline(for configuration: BCWWidgetIntent, in context: Context) async -> Timeline<BCWWidgetEntry> {
@@ -94,9 +107,22 @@ nonisolated struct BCWTimelineProvider: AppIntentTimelineProvider {
         WidgetProbe.bump("probeTimelines")
         #endif
         let now = Date()
-        let snapshot = WidgetSnapshot.load() ?? WidgetSnapshot()
+        let background = configuration.background.style
+        let snapshot: WidgetSnapshot
+        switch WidgetSnapshot.read() {
+        case let .found(stored):
+            snapshot = stored
+        case .unreadable:
+            // Non è "nessun accesso": segnaposto e un nuovo tentativo tra poco (prima si vedeva "Apri BCW per
+            // accedere" fino alla mezzanotte successiva, o finché l'app non scriveva un contenuto diverso).
+            let entry = BCWWidgetEntry(date: now, snapshot: .sample(now: now), background: background, isPlaceholder: true)
+            return Timeline(entries: [entry], policy: .after(now.addingTimeInterval(Self.unreadableRetry)))
+        case .missing:
+            // Nessun accesso, oppure (senza App Group in comune con l'app) widget non disponibili.
+            snapshot = .missing()
+        }
         let entries = kind.timelineDates(snapshot: snapshot, now: now).map {
-            BCWWidgetEntry(date: $0, snapshot: snapshot, background: configuration.background.style)
+            BCWWidgetEntry(date: $0, snapshot: snapshot, background: background)
         }
         // Dopo l'ultima voce (la seconda mezzanotte) WidgetKit chiede una nuova linea temporale.
         return Timeline(entries: entries, policy: .atEnd)
@@ -119,6 +145,7 @@ struct BCWWidgetEntryView: View {
         let palette = WidgetPalette(theme: entry.snapshot.theme, colorScheme: colorScheme, look: WidgetLook(renderingMode),
                                     background: entry.background)
         kind.content(snapshot: entry.snapshot, now: entry.date, family: family, palette: palette)
+            .redacted(reason: entry.isPlaceholder ? .placeholder : [])
             .containerBackground(for: .widget) {
                 if family.isAccessory {
                     Color.clear

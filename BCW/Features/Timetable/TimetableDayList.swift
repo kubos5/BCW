@@ -23,6 +23,8 @@ struct TimetableDayList: View {
     var jumpTitle: String?
     var jump: () -> Void = {}
     @Environment(\.windowClass) private var windowClass
+    /// iPhone in orizzontale: il giorno in grande più piccolo, come nella Dashboard (`DayDetail`).
+    @Environment(\.phoneLandscape) private var phoneLandscape
 
     /// Righe dell'elenco: le lezioni di seguito (senza pause tra loro) formano una lista segmentata.
     private enum Row: Identifiable {
@@ -107,7 +109,7 @@ struct TimetableDayList: View {
             HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(relative ? day.relativeDayName : day.it("EEEE").capitalizedFirst)
-                        .font(.m3(40, weight: 500, rounded: true))
+                        .font(.m3(phoneLandscape ? 30 : 40, weight: 500, rounded: true))
                         .tracking(-0.5)
                         .foregroundStyle(Theme.ink)
                         .lineLimit(1)
@@ -163,7 +165,12 @@ struct TimetableDayList: View {
     @ViewBuilder
     private func clusterView(_ cluster: TimetableLayout.Cluster, corners: ListCellCorners) -> some View {
         if cluster.columns == 1, let placed = cluster.blocks.first {
-            EntryBlockCard(block: placed.block, content: content, compact: false, corners: corners, actions: actions)
+            if placed.block.isGroup {
+                // Più ore uguali di seguito: una card sola con gli orari a sinistra.
+                EntryGroupCard(entries: placed.block.entries, content: content, corners: corners, actions: actions)
+            } else {
+                EntryBlockCard(block: placed.block, content: content, compact: false, corners: corners, actions: actions)
+            }
         } else {
             // Eventi contemporanei: uno accanto all'altro.
             HStack(alignment: .top, spacing: 2) {
@@ -233,10 +240,10 @@ extension TimetableDayList: Equatable {
     }
 }
 
-/// Uno o più eventi uguali accostati: una card unica, divisa in righe. Le ore di un gruppo non hanno
-/// un separatore (prima una linea tratteggiata): la barretta della tinta prosegue da un'ora all'altra
-/// come una barra a segmenti, con uno stacco di 4 punti a ogni cambio d'ora (come i gruppi collegati
-/// di Material 3 Expressive), e ogni ora ha il suo orario a sinistra.
+/// Un evento, o più eventi uguali accostati tra eventi contemporanei (versione stretta): una card unica,
+/// divisa in righe. Nella versione stretta la barretta della tinta prosegue da un'ora all'altra come una
+/// barra a segmenti, con uno stacco di 4 punti a ogni cambio d'ora. I gruppi a tutta larghezza sono
+/// `EntryGroupCard`.
 struct EntryBlockCard: View {
     @Environment(AppModel.self) private var model
     let block: TimetableLayout.Block
@@ -260,11 +267,21 @@ struct EntryBlockCard: View {
         VStack(spacing: 0) {
             ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
                 let tint = Theme.timetableColor(entry, store: model.timetable)
+                // La forma vera dell'ora nella card (angoli della card solo in cima alla prima e in fondo
+                // all'ultima): con questa l'anteprima del menu contestuale tiene gli angoli giusti per
+                // tutta l'animazione. Prima era un rettangolo, che iOS mostrava a spigoli vivi per un
+                // istante e poi arrotondava a modo suo.
+                let shape = UnevenRoundedRectangle(topLeadingRadius: index == 0 ? corners.top : 0,
+                                                   bottomLeadingRadius: index == entries.count - 1 ? corners.bottom : 0,
+                                                   bottomTrailingRadius: index == entries.count - 1 ? corners.bottom : 0,
+                                                   topTrailingRadius: index == 0 ? corners.top : 0, style: .continuous)
                 EntryRow(entry: entry, badges: badges(for: entry), compact: compact,
                          showsTitle: index == 0 || !compact, tint: tint, isDraft: content.isDraft,
                          isToday: content.day.isToday, joinsAbove: index > 0, joinsBelow: index < entries.count - 1)
                     .modifier(EntryFill(tint: tint, isDraft: content.isDraft))
-                    .contentShape(.rect)
+                    .clipShape(shape)
+                    .contentShape(.interaction, .rect)
+                    .contentShape(.contextMenuPreview, shape)
                     .onTapGesture { actions.open(entry, content.day) }
                     .contextMenu { EntryContextMenu(entry: entry, isDraft: content.isDraft, actions: actions) }
                     .accessibilityElement(children: .combine)
@@ -279,6 +296,380 @@ struct EntryBlockCard: View {
             }
         }
         .clipShape(corners.shape)
+    }
+}
+
+/// Due o più eventi uguali di seguito nella Lista (disegno dell'utente, 4.1): una card sola, a sinistra
+/// la colonna degli orari (inizio e fine in evidenza, i passaggi da un'ora all'altra piccoli, ognuno sul
+/// suo confine), poi la linea della tinta per tutta l'altezza e a destra materia e dettagli. Ciò che
+/// riguarda una sola ora (in corso, verifica, nota, file, aula diversa) sta a destra, a metà della sua
+/// fascia. Un tocco apre il dettaglio dell'ora toccata; il menu contestuale solleva tutta la card e
+/// sceglie l'ora nei sottomenu.
+struct EntryGroupCard: View {
+    @Environment(AppModel.self) private var model
+    let entries: [TimetableEntry]
+    let content: TimetableDayContent
+    var corners = ListCellCorners(top: Theme.radii.li, bottom: Theme.radii.li)
+    let actions: TimetableActions
+
+    private var barWidth: CGFloat { content.isDraft ? 10 : 4 }
+
+    /// Senza l'opzione "Mostra le verifiche" la lista non segna le verifiche (come `EntryBlockCard`).
+    private func badges(for entry: TimetableEntry) -> EntryBadges {
+        var badges = content.badges[entry.id] ?? EntryBadges()
+        if !model.preferences.timetableShowsTests { badges.isTest = false }
+        return badges
+    }
+
+    var body: some View {
+        let tints = entries.map { Theme.timetableColor($0, store: model.timetable) }
+        Group {
+            if content.day.isToday && !content.isDraft {
+                TimelineView(.periodic(from: .now, by: 30)) { context in
+                    card(tints: tints, minute: TimeOfDay.nowMinutes(of: context.date))
+                }
+            } else {
+                card(tints: tints, minute: nil)
+            }
+        }
+        .modifier(GroupFill(tints: tints, isDraft: content.isDraft))
+        .overlay {
+            if content.isDraft {
+                DraftSheen()
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+            }
+        }
+        .clipShape(corners.shape)
+        // L'anteprima del menu è tutta la card, con i suoi angoli.
+        .contentShape(.contextMenuPreview, corners.shape)
+        .contextMenu { EntryGroupContextMenu(entries: entries, isDraft: content.isDraft, actions: actions) }
+    }
+
+    /// `minute`: minuto attuale, se il giorno è oggi.
+    private func card(tints: [Color], minute: Int?) -> some View {
+        let count = entries.count
+        let ongoing = entries.map { entry in minute.map { $0 >= entry.start && $0 < entry.end } ?? false }
+        let allBadges = entries.map(badges(for:))
+        let teacher = sharedTeacher, room = sharedRoom
+        // Ordine fisso delle parti, che `EntryGroupLayout` riconosce dalla posizione: linea, titolo,
+        // orari (ore + 1), parti delle singole ore, fasce da toccare (sopra a tutto).
+        return EntryGroupLayout(hours: count, barWidth: barWidth) {
+            GroupLine(tints: tints, isDraft: content.isDraft)
+                .accessibilityHidden(true)
+            titleBlock(teacher: teacher, room: room)
+                .accessibilityHidden(true)
+            ForEach(0...count, id: \.self) { index in
+                let edge = index == 0 || index == count
+                Text(TimeOfDay.string(index < count ? entries[index].start : entries[count - 1].end))
+                    .font(edge ? .m3(15, weight: 650).monospacedDigit() : .m3(12).monospacedDigit())
+                    .foregroundStyle(edge ? Theme.ink : Theme.onSurfaceVariant)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .accessibilityHidden(true)
+            }
+            ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+                hourDetails(entry, badges: allBadges[index], ongoing: ongoing[index], tint: tints[index],
+                            showsTeacher: teacher == nil, showsRoom: room == nil)
+                    .accessibilityHidden(true)
+            }
+            ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+                Color.clear
+                    .contentShape(.rect)
+                    .onTapGesture { actions.open(entry, content.day) }
+                    .accessibilityElement()
+                    .accessibilityLabel(accessibilityLabel(entry, badges: allBadges[index], ongoing: ongoing[index]))
+                    .accessibilityAddTraits(.isButton)
+                    // Il menu contestuale è sulla card: con VoiceOver le azioni dell'ora stanno qui.
+                    .accessibilityActions {
+                        if !content.isDraft {
+                            Button("Modifica") { actions.edit(entry) }
+                            Button("Duplica") { actions.duplicate(entry) }
+                            Button("Colora la giornata…") { actions.colorDay(entry.weekday) }
+                            Button("Elimina") { actions.delete(entry) }
+                        }
+                    }
+            }
+        }
+    }
+
+    /// Docente e aula, se sono gli stessi in tutte le ore (il gruppo dipende solo dal nome): stanno
+    /// sotto la materia; altrimenti ogni ora ha i suoi nella sua fascia.
+    private var sharedTeacher: String? {
+        let teacher = entries[0].teacher
+        return entries.allSatisfy { $0.teacher == teacher } ? teacher : nil
+    }
+
+    private var sharedRoom: String? {
+        let room = entries[0].room
+        return entries.allSatisfy { $0.room == room } ? room : nil
+    }
+
+    /// Materia e dettagli comuni a tutte le ore (docente, aula, durata: "2 ore", o "1 h 40 min" con
+    /// ore da 50 minuti).
+    private func titleBlock(teacher: String?, room: String?) -> some View {
+        let first = entries[0]
+        let common = [teacher ?? "", room ?? ""].filter { !$0.isEmpty }
+        let length = TimeOfDay.duration(entries[entries.count - 1].end - first.start)
+        return VStack(alignment: .leading, spacing: 2) {
+            Text(first.displayTitle)
+                .font(.m3(16, weight: 600))
+                .foregroundStyle(Theme.ink)
+                .lineLimit(2)
+            Text((common + [length]).joined(separator: " · "))
+                .font(.m3(12))
+                .foregroundStyle(Theme.secondaryInk)
+                .lineLimit(2)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Ciò che riguarda una sola ora, allineato a destra (vuoto se non c'è nulla).
+    private func hourDetails(_ entry: TimetableEntry, badges: EntryBadges, ongoing: Bool, tint: Color,
+                             showsTeacher: Bool, showsRoom: Bool) -> some View {
+        VStack(alignment: .trailing, spacing: 4) {
+            if ongoing {
+                Pill(text: "In corso", color: tint, filled: true, bold: true)
+            }
+            if badges.isTest {
+                Pill(text: "Verifica", color: Theme.primary, bold: true)
+            }
+            // Docente o aula che cambiano da un'ora all'altra.
+            let details = [showsTeacher ? entry.teacher : "", showsRoom ? entry.room : ""]
+                .filter { !$0.isEmpty }
+            if !details.isEmpty {
+                Text(details.joined(separator: " · "))
+                    .font(.m3(12))
+                    .foregroundStyle(Theme.secondaryInk)
+                    .lineLimit(1)
+            }
+            if badges.hasNote || badges.attachmentCount > 0 {
+                HStack(spacing: 10) {
+                    if badges.hasNote {
+                        HStack(spacing: 3) { Icon("note", size: 14); Text("Nota") }
+                    }
+                    if badges.attachmentCount > 0 {
+                        HStack(spacing: 3) { Icon("paperclip", size: 14); Text("\(badges.attachmentCount)") }
+                    }
+                }
+                .font(.m3(12))
+                .foregroundStyle(Theme.secondaryInk)
+            }
+        }
+    }
+
+    private func accessibilityLabel(_ entry: TimetableEntry, badges: EntryBadges, ongoing: Bool) -> String {
+        var parts = [entry.displayTitle, "dalle \(TimeOfDay.string(entry.start)) alle \(TimeOfDay.string(entry.end))"]
+        parts += [entry.teacher, entry.room].filter { !$0.isEmpty }
+        if ongoing { parts.append("In corso") }
+        if badges.isTest { parts.append("Verifica") }
+        if badges.hasNote { parts.append("Nota") }
+        if badges.attachmentCount > 0 {
+            parts.append(badges.attachmentCount == 1 ? "1 file" : "\(badges.attachmentCount) file")
+        }
+        return parts.joined(separator: ", ")
+    }
+}
+
+/// Disposizione della card di un gruppo (`EntryGroupCard`). Le ore dividono l'altezza in fasce uguali
+/// (almeno `minBand`, di più se il titolo o le parti di un'ora non ci stanno): l'inizio sta in cima
+/// come nelle righe singole, la fine in fondo, i passaggi da un'ora all'altra centrati sul confine
+/// tra due fasce; le parti di un'ora a metà tra il suo inizio e la sua fine (quelle della prima in alto a destra). Le colonne sono quelle
+/// di `EntryRow` (orari larghi 46 punti, poi la barretta), così gruppi e righe singole stanno in fila.
+private struct EntryGroupLayout: Layout {
+    let hours: Int
+    let barWidth: CGFloat
+
+    static let padding: CGFloat = 12
+    static let timeWidth: CGFloat = 46
+    static let trailing: CGFloat = 14
+    static let minBand: CGFloat = 52
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? 320
+        return CGSize(width: width, height: frames(width: width, minHeight: 0, subviews: subviews).height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let result = frames(width: bounds.width, minHeight: bounds.height, subviews: subviews)
+        for (subview, frame) in zip(subviews, result.frames) {
+            subview.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
+                          proposal: ProposedViewSize(frame.size))
+        }
+    }
+
+    private func frames(width: CGFloat, minHeight: CGFloat, subviews: Subviews) -> (height: CGFloat, frames: [CGRect]) {
+        let n = hours
+        guard n > 0, subviews.count == 3 * n + 3 else {
+            return (0, Array(repeating: .zero, count: subviews.count))
+        }
+        let pad = Self.padding
+        let barX = pad + Self.timeWidth + pad
+        let contentX = barX + barWidth + pad
+        let contentRight = width - Self.trailing
+        let contentWidth = max(0, contentRight - contentX)
+        let labels = subviews[2..<(n + 3)]
+        let parts = subviews[(n + 3)..<(2 * n + 3)]
+
+        // Le parti delle ore occupano al massimo poco meno di metà riga (un'aula lunga si tronca).
+        let partProposal = ProposedViewSize(width: (contentWidth * 0.45).rounded(), height: nil)
+        let partSizes = parts.map { $0.sizeThatFits(partProposal) }
+        let labelSizes = labels.map { $0.sizeThatFits(.unspecified) }
+        // Fasce uguali: abbastanza alte perché le parti di due ore vicine non si tocchino.
+        var minBand = Self.minBand
+        for size in partSizes where size.height > 0 { minBand = max(minBand, size.height + 26) }
+
+        /// Altezza della card, fasce e centri degli orari per un titolo alto `titleHeight`: l'inizio in
+        /// cima (allineato al titolo), la fine in fondo, gli altri sui confini tra due fasce.
+        func geometry(titleHeight: CGFloat) -> (total: CGFloat, band: CGFloat, centers: [CGFloat]) {
+            let total = max(CGFloat(n) * minBand, titleHeight + 2 * pad, minHeight)
+            let band = total / CGFloat(n)
+            let centers = labelSizes.enumerated().map { index, size -> CGFloat in
+                switch index {
+                case 0: pad + 1 + size.height / 2
+                case n: total - pad - 1 - size.height / 2
+                default: CGFloat(index) * band
+                }
+            }
+            return (total, band, centers)
+        }
+        /// Le parti della prima ora stanno nell'angolo in alto a destra, come nelle righe singole (richiesta
+        /// dell'utente: a metà fascia la "Verifica" della prima ora sembrava troppo in basso); le altre a
+        /// metà della loro fascia.
+        func partFrame(_ index: Int, centers: [CGFloat]) -> CGRect {
+            let size = partSizes[index]
+            let center = index == 0 ? pad + size.height / 2 : (centers[index] + centers[index + 1]) / 2
+            return CGRect(x: contentRight - size.width, y: center - size.height / 2, width: size.width, height: size.height)
+        }
+        /// Larghezza delle parti accanto al titolo (alto `titleHeight`): solo quelle il titolo le evita.
+        func besideTitle(titleHeight: CGFloat, centers: [CGFloat]) -> CGFloat {
+            (0..<n).filter { partSizes[$0].height > 0 && partFrame($0, centers: centers).minY < pad + titleHeight + 4 }
+                .map { partSizes[$0].width }
+                .max() ?? 0
+        }
+        func measureTitle(width: CGFloat) -> CGFloat {
+            subviews[1].sizeThatFits(ProposedViewSize(width: width, height: nil)).height
+        }
+
+        // Il titolo prende tutta la larghezza, tranne lo spazio delle parti che stanno alla sua altezza
+        // (una verifica nella seconda ora non deve mandare a capo la materia). Stretto, il titolo può
+        // diventare più alto e arrivare alle parti dell'ora dopo: un secondo giro le conta.
+        var titleWidth = contentWidth
+        var height = measureTitle(width: titleWidth)
+        var geo = geometry(titleHeight: height)
+        var beside: CGFloat = 0
+        for _ in 0..<2 {
+            let next = max(beside, besideTitle(titleHeight: height, centers: geo.centers))
+            guard next > beside else { break }
+            beside = next
+            titleWidth = max(0, contentWidth - beside - 8)
+            height = measureTitle(width: titleWidth)
+            geo = geometry(titleHeight: height)
+        }
+        let (total, band, centers) = geo
+
+        var frames: [CGRect] = []
+        frames.append(CGRect(x: barX, y: pad, width: barWidth, height: max(0, total - 2 * pad)))
+        frames.append(CGRect(x: contentX, y: pad, width: titleWidth, height: height))
+        for (index, size) in labelSizes.enumerated() {
+            frames.append(CGRect(x: pad + Self.timeWidth - size.width, y: centers[index] - size.height / 2,
+                                 width: size.width, height: size.height))
+        }
+        for index in 0..<n {
+            frames.append(partFrame(index, centers: centers))
+        }
+        for index in 0..<n {
+            frames.append(CGRect(x: 0, y: CGFloat(index) * band, width: width, height: band))
+        }
+        return (total, frames)
+    }
+}
+
+/// Linea della tinta di un gruppo, per tutta l'altezza (in anteprima un'onda). Se le ore hanno tinte
+/// diverse (palette su una serie) ogni fascia ha la sua.
+private struct GroupLine: View {
+    let tints: [Color]
+    let isDraft: Bool
+
+    var body: some View {
+        let amplitude: CGFloat = isDraft ? 2.5 : 0
+        if tints.allSatisfy({ $0 == tints[0] }) {
+            DraftWaveBar(amplitude: amplitude, color: tints[0])
+        } else {
+            GeometryReader { proxy in
+                LinearGradient(stops: stops(height: proxy.size.height), startPoint: .top, endPoint: .bottom)
+                    .mask(DraftWaveBar(amplitude: amplitude, color: .black))
+            }
+        }
+    }
+
+    /// Le fasce come in `EntryGroupLayout`: la linea comincia e finisce a `padding` dai bordi della card.
+    private func stops(height: CGFloat) -> [Gradient.Stop] {
+        guard height > 0 else { return [] }
+        let pad = EntryGroupLayout.padding
+        let band = (height + 2 * pad) / CGFloat(tints.count)
+        var stops: [Gradient.Stop] = []
+        for (index, tint) in tints.enumerated() {
+            let start = min(max((CGFloat(index) * band - pad) / height, 0), 1)
+            let end = min(max((CGFloat(index + 1) * band - pad) / height, 0), 1)
+            stops.append(Gradient.Stop(color: tint, location: start))
+            stops.append(Gradient.Stop(color: tint, location: end))
+        }
+        return stops
+    }
+}
+
+/// Sfondo di un gruppo: come `EntryFill`; se le ore hanno tinte diverse (palette su una serie) ogni
+/// fascia ha la sua, come le righe singole.
+private struct GroupFill: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+    let tints: [Color]
+    let isDraft: Bool
+
+    func body(content: Content) -> some View {
+        if tints.allSatisfy({ $0 == tints[0] }) {
+            content.modifier(EntryFill(tint: tints[0], isDraft: isDraft))
+        } else {
+            content.background {
+                // Fasce uguali, come in `EntryGroupLayout`.
+                let count = CGFloat(tints.count)
+                let stops = tints.enumerated().flatMap { index, tint in
+                    let color = tint.mix(Theme.surfaceContainerLow, isDraft ? 0.28 : 0.18)
+                    return [Gradient.Stop(color: color, location: CGFloat(index) / count),
+                            Gradient.Stop(color: color, location: CGFloat(index + 1) / count)]
+                }
+                LinearGradient(stops: stops, startPoint: .top, endPoint: .bottom)
+            }
+        }
+    }
+}
+
+/// Menu contestuale di un gruppo: le azioni su una sola ora scelgono l'ora in un sottomenu.
+struct EntryGroupContextMenu: View {
+    let entries: [TimetableEntry]
+    let isDraft: Bool
+    let actions: TimetableActions
+
+    var body: some View {
+        if !isDraft, let first = entries.first {
+            Menu {
+                ForEach(entries) { entry in
+                    Button(entry.timeRange) { actions.edit(entry) }
+                }
+            } label: { Label("Modifica", icon: "edit") }
+            Menu {
+                ForEach(entries) { entry in
+                    Button(entry.timeRange) { actions.duplicate(entry) }
+                }
+            } label: { Label("Duplica", icon: "duplicate") }
+            Button { actions.colorDay(first.weekday) } label: { Label("Colora la giornata…", icon: "palette") }
+            Divider()
+            Menu {
+                ForEach(entries) { entry in
+                    Button(entry.timeRange, role: .destructive) { actions.delete(entry) }
+                }
+            } label: { Label("Elimina", icon: "trash") }
+        }
     }
 }
 
@@ -427,7 +818,8 @@ struct BreakRow: View {
         .opacity(isDraft ? 0.6 : 1)
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
-        .contentShape(.rect)
+        .contentShape(.interaction, .rect)
+        .contentShape(.contextMenuPreview, .capsule)
         .onTapGesture { actions.open(entry, day) }
         .contextMenu { EntryContextMenu(entry: entry, isDraft: isDraft, actions: actions) }
         .accessibilityElement(children: .combine)

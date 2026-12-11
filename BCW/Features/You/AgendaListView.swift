@@ -8,6 +8,7 @@ struct AgendaListView: View {
     @State private var onlyPending = false
     @State private var search = ""
     @Environment(\.windowClass) private var windowClass
+    @Environment(\.phoneLandscape) private var phoneLandscape
 
     private var grouped: [(Date, [AgendaEvent])] {
         let today = Date().startOfDay
@@ -28,8 +29,9 @@ struct AgendaListView: View {
         let grouped = grouped
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                if windowClass == .regular {
-                    // Sull'iPad largo la ricerca sta sulla stessa riga del periodo (come la versione web).
+                if windowClass == .regular || phoneLandscape {
+                    // Sull'iPad largo la ricerca sta sulla stessa riga del periodo (come la versione web);
+                    // anche sull'iPhone in orizzontale, dove l'altezza è poca.
                     HStack(spacing: 12) {
                         SegmentedButtons(selection: $showPast, options: [(false, "In arrivo", nil), (true, "Passati", nil)],
                                          compact: true)
@@ -59,9 +61,9 @@ struct AgendaListView: View {
                     EmptyState("Niente da mostrare", icon: "checklist", description: "Nessun elemento corrisponde ai filtri.")
                 }
 
-                if windowClass == .regular {
-                    // Sull'iPad largo i giorni stanno in colonne.
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 380), spacing: 20, alignment: .top)],
+                if windowClass == .regular || phoneLandscape {
+                    // Sull'iPad largo e sull'iPhone in orizzontale i giorni stanno in colonne.
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: phoneLandscape ? 300 : 380), spacing: 20, alignment: .top)],
                               alignment: .leading, spacing: 20) {
                         days(grouped)
                     }
@@ -94,7 +96,7 @@ struct AgendaListView: View {
         ForEach(grouped, id: \.0) { day, events in
             ListGroup(day.relativeDayName) {
                 ForEach(events) { event in
-                    SegmentCell { AgendaEventRow(event: event) }
+                    SegmentCell { AgendaEventRow(event: event).equatable() }
                 }
             }
         }

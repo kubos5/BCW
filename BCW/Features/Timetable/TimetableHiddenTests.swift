@@ -280,7 +280,7 @@ struct TestHidingRulesView: View {
 
                 if !current.isEmpty {
                     ListGroup {
-                        ButtonRow("Elimina tutte le regole", icon: "trash", destructive: true) { rules.wrappedValue = TestHidingRules() }
+                        ButtonRow("Elimina tutte le regole", icon: "trash", destructive: true) { rules.wrappedValue = .none }
                     }
                 }
             }

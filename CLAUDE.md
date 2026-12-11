@@ -219,10 +219,10 @@ Nome: **BCW** = Better ClasseViVa (W al posto di VV). Ispirata a https://github.
   in Impostazioni e nel menu dell'orario); nel dettaglio e nella vista Giorno si vedono sempre.
   Gruppi di eventi uguali: `TimetableLayout(entries:splitAtBreaks:)`. Nelle viste Lista e Calendario
   (`splitAtBreaks: true`, righe da `listItems`) un intervallo sul passaggio tra due eventi uguali li separa e va tra
-  i due; nella vista Giorno il gruppo resta unito e l'intervallo sta sopra. Nella Lista le ore di un gruppo
-  (`EntryBlockCard`) non hanno più la linea tratteggiata (richiesta dell'utente, 3.3: più Material 3 Expressive): la
-  barretta della tinta è disegnata sotto la riga (`background`) e arriva al bordo tra un'ora e l'altra
-  (`joinsAbove`/`joinsBelow`), così le ore formano una barra a segmenti con 4 punti di stacco.
+  i due; nella vista Giorno il gruppo resta unito e l'intervallo sta sopra. Nella Lista le ore di un gruppo sono una
+  card sola (`EntryGroupCard`, disegno dell'utente, 4.1: vedi "## 4.1 (dicembre 2026)"); `EntryBlockCard`, con la
+  barretta che arriva al bordo tra un'ora e l'altra (`joinsAbove`/`joinsBelow`), resta per gli eventi singoli e per
+  quelli affiancati.
   Dentro `TimetableStore.mutate` non leggere `timetable` (accesso simultaneo → crash): calcolare prima ciò che serve.
   Nella vista Giorno `contentShape` e gesti vanno prima di `.offset` (dopo valgono per la posizione di partenza);
   su iPhone il trascinamento usa `LongPressDragRecognizer` (UIKit): quelli di SwiftUI perdevano contro lo scorrimento.
@@ -295,8 +295,8 @@ Nome: **BCW** = Better ClasseViVa (W al posto di VV). Ispirata a https://github.
   La settimana sta alla stessa altezza nelle due schede (verificato al pixel): con Material la barra di ricerca della
   Dashboard è 4 punti più alta del titolo grande dell'Orario, che per questo ha 4 punti in più sopra la barra.
 - Vista Giorno dell'Orario con Liquid Glass: la barra di sistema segue il primo scorrimento che trova e la vista parte
-  già scorsa alla prima ora, quindi il titolo diventava piccolo; uno `ScrollView` vuoto e fermo prima della vista lo
-  tiene grande.
+  già scorsa alla prima ora, quindi il titolo diventava piccolo; uno `ScrollView` vuoto e fermo lo tiene grande. Dalla
+  4.1 sta dentro la parte fissa (`pinnedHeader`), prima della settimana: nel contenuto non basta più.
 - Lezioni (Dashboard e Registro delle lezioni): `refreshAll` svuota le lezioni già scaricate, quindi chi le mostra
   le richiede di nuovo anche quando cambia `lastUpdated` (prima il Registro restava su "Caricamento…").
 - Cambio di giorno (`Components/DayPager.swift`): `DaySwipe` + `DayPage` + `DaySwipeGesture`. Transizione ad asse
@@ -361,7 +361,8 @@ Nome: **BCW** = Better ClasseViVa (W al posto di VV). Ispirata a https://github.
 - Isolamento: anche l'estensione ha `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`; i tipi di dati e il fornitore della
   linea temporale sono `nonisolated` (`WidgetSnapshot`, `BCWShared`, `TimetableDefaultDay`, `DeepLink`, `BCWWidgetKind`,
   `BCWTimelineProvider`), le viste restano sull'attore principale.
-- App Group `group.com.bcw-classeviva.app` (`Config/BCW.entitlements`, `Config/BCWWidgets.entitlements`). Sul simulatore i
+- App Group `group.com.bcw-classeviva.app` (impostazione di build `BCW_APP_GROUP`, usata da `Config/BCW.entitlements`,
+  `Config/BCWWidgets.entitlements` e dagli Info.plist; nel codice si legge da `AppGroup.identifier`, 4.1). Sul simulatore i
   diritti stanno nella sezione `__entitlements` del binario ("Simulated"): `codesign -d --entitlements` li mostra vuoti,
   ma funziona (verificato: l'estensione legge l'istantanea scritta dall'app).
 - Dati: `WidgetExporter` (`AppModel.widgets`, avviato da `bootstrap`) costruisce `WidgetSnapshot` (JSON in
@@ -528,10 +529,10 @@ Nome: **BCW** = Better ClasseViVa (W al posto di VV). Ispirata a https://github.
   e sono l'unico modo per cifre sempre uguali. Testo allineato a sinistra, spostato della larghezza di ciò che va
   nascosto (misurata con un `Text` invisibile dello stesso carattere), ritagliato con `clipped()`. Lingua fissa con
   `environment(\.locale)`: `.locale()` sul formato viene ignorato nell'attività.
-- Tempo compatto (richiesta dell'utente, novembre 2026; `Preferences.liveActivityCompactTime`, solo su questo dispositivo,
-  Impostazioni › Orario, non sull'iPad; `TimetableActivityState.compactTime`), solo ai lati della fotocamera: "1h39" (due
-  finestre sullo stesso `.time`, ore e minuti, con una "h" tra le due; si arriva a "0h59" se non viene ridisegnata),
-  "45min" e "15s" (`.units` con una sola unità passa da solo dai minuti ai secondi; da 10 minuti in su `valueLength: 2`,
+- Tempo compatto (richiesta dell'utente, novembre 2026; dalla 4.1 è quello di serie e l'interruttore è "Ora estesa",
+  `Preferences.liveActivityExtendedTime`, solo su questo dispositivo, Impostazioni › Orario › Attività in diretta, non
+  sull'iPad; `TimetableActivityState.compactTime`), solo ai lati della fotocamera: "1h39" (vedi "## 4.1 (dicembre
+  2026)" per come sono fatti ore e minuti), "45min" e "15s" (`.units` con una sola unità passa da solo dai minuti ai secondi; da 10 minuti in su `valueLength: 2`,
   quindi "09min"; lingua `pt_PT` perché in italiano l'unità è staccata: "45 min"). Passando da "1min" a "59s" senza
   ridisegno resta un po' di vuoto nell'ultimo minuto. A contenuto scaduto si torna a `Text(timerInterval:)` ("9:59"):
   nessun formato compatto di sistema si ferma a zero (`.components` su `dateRange` non si aggiorna proprio, verificato).
@@ -542,7 +543,7 @@ Nome: **BCW** = Better ClasseViVa (W al posto di VV). Ispirata a https://github.
   processore sotto carico); tocca anche la forma, che non c'entra con il tempo. Non provato con il codice di prima.
   Provati sull'iPhone 15 con l'app chiusa e guardati dall'utente: `0:59:xx`, `1h39`, passaggio alla tazzina a fine fase.
   L'aggiornamento in background sul simulatore non esiste e sul telefono non è stato provato.
-- Avvio e fermata: Impostazioni › Orario › "Attività in diretta" (`Preferences.liveActivities`, di serie sì, solo su
+- Avvio e fermata: Impostazioni › Orario › Attività in diretta (sottopagina dalla 4.1) (`Preferences.liveActivities`, di serie sì, solo su
   questo dispositivo); pulsante a icona nella `TimetableNowCard` (pieno quando è in corso). Fermata a mano o tolta
   dalla schermata di blocco, quel giorno non riparte da sola (`liveActivityStoppedDay`); avviata a mano resta anche
   senza avvio automatico. Senza permesso (`areActivitiesEnabled`) l'interruttore è spento e c'è il collegamento alle
@@ -589,7 +590,7 @@ Nome: **BCW** = Better ClasseViVa (W al posto di VV). Ispirata a https://github.
   lezione tra N secondi, lezioni da 2N, un intervallo da N, verifica alla seconda con un intervallo sovrapposto da mezza
   N; `-BCWLiveActivitySeconds N`, 60 di serie, almeno 130 per vedere i passaggi a tempo), `-BCWLiveActivityLessonLeft S`
   con la prima lezione già in corso che finisce tra S secondi (N maggiore di S/2; 3610 e 610 per il tempo che perde
-  cifre, con `-liveActivityCompactTime YES` per il formato compatto; `simctl terminate` per provare senza aggiornamenti:
+  cifre, con `-liveActivityExtendedTime YES` per il formato esteso; `simctl terminate` per provare senza aggiornamenti:
   in background l'app viene sospesa comunque dopo pochi secondi), `-BCWLiveActivityDemoStart S` la programma tra S
   secondi (poi chiudere l'app). La prova resta salvata (`BCWLiveActivityDemoPlan`) finché non finisce, perché iOS riapre l'app
   senza argomenti; il pulsante della card la ferma come quella vera, e `-BCWLiveActivityDemoPlan '()' -liveActivities NO`
@@ -1089,7 +1090,53 @@ Nome: **BCW** = Better ClasseViVa (W al posto di VV). Ispirata a https://github.
 - Testi: BCW è femminile ("Questa è BCW", "un'app non ufficiale … non è affiliata"). Versione e build in Impostazioni ›
   Generale, codici dell'account in carattere monospazio (`Font.mono`, `ValueRow(monospaced:)`).
 
+### Menu dell'avatar, barra laterale dell'iPad e menu di debug (dicembre 2026)
+- Menu di debug nascosto di serie: Impostazioni › Generale › Build GitHub › "Mostra il menu di debug"
+  (`DebugOverrides.menuVisible`, chiave `debug.menuVisible`); riserva: 7 tocchi su "Versione" in Generale › Informazioni.
+- iPad: l'avatar in alto apre `AccountAvatarMenu`, con le voci del web (`accountMenuItems` in `js/app.js` di BCW-web; richiesta
+  dell'utente, uguale con e senza Liquid Glass): sezione "Account" (o "Account BCW · nome") con gli account (quello attivo
+  spuntato e disattivato, "Demo" nella demo), "Aggiungi account…"/"Abbina un account…", "Prova la demo"; poi "Gestisci
+  account" (Tu › Account, `AppNavigation.openAccount`, consumato da `YouView`), "Impostazioni"; poi "Esci dalla demo…"/"Esci
+  da BCW…"/"Esci da questo account…" con conferma. Verificato sull'iPad con e senza Liquid Glass (demo).
+- Barra laterale con Liquid Glass: Tu non è nell'elenco, al suo posto l'account in cima (`SidebarAccountHeader`: tocco = Tu,
+  pulsante a destra = cambio account). Con Tu aperta l'evidenziazione copre account e pulsante e sporge di 16 punti ai lati
+  (`highlightOutset`), come la pillola delle voci di sistema (16–264 punti in una barra da 280): prima stava solo sotto il
+  nome e il pulsante restava fuori (segnalato dall'utente). Il tocco apre Tu e chiude la barra solo se è sopra il contenuto,
+  come le voci di sistema (`TabSidebar.isOverlay`/`close`). Su iOS `UITabBarControllerSidebarLayout` è sempre "overlap":
+  il contenuto parte da x = 0 anche con la barra accanto, quindi il controllo vecchio (`minX < 1`) la chiudeva sempre
+  (segnalato dall'utente). Ora conta il margine sicuro del contenuto verso la barra: 280 accanto (orizzontale), 0 sopra
+  (verticale) (verificato sull'iPad Pro 13", messaggi `BCW-SIDEBAR` in DEBUG).
+  UIKit non ha schede solo nella barra in alto: Tu ha `defaultVisibility(.hidden, for: .sidebar)` solo mentre la barra
+  laterale è aperta (`tabBarPlacement == .sidebar`, letto in `MaterialTab`). Con `.hidden()` l'app si chiudeva con Tu
+  aperta ("Attempt to select tab … not in the current tabs"); con `defaultVisibility` no (verificato). All'apertura Tu
+  sparisce dalla barra in alto un fotogramma prima che diventi la barra laterale.
+  Il logo sta all'altezza del pulsante della barra laterale (`logoLift` 63, `-BCWSidebarLogoLift N`), senza logo nelle
+  finestre con i controlli (`WindowControlsPresenceReader`, non provato).
+- Introduzione, passaggio account BCW ("Crea un account BCW", prima "Vuoi un account BCW?"): carosello con scorrimento
+  di lato, tocco = funzione successiva, pillola che si riempie nel tempo, nuvola = riprende lo scorrimento automatico;
+  niente velo né scorrimento del contenuto che entra (`onboardingPageLeaving`, `fits` con `containerSize` già senza la
+  barra fissa). Il suggerimento sotto la card resta sempre "Tocca le icone per saperne di più" (richiesta dell'utente:
+  niente "Tocca la nuvola per riprendere" dopo un tocco). Sull'iPad largo al posto della card c'è `BCWFeatureList`
+  (richiesta dell'utente: riempire la colonna destra): le sei funzioni una sotto l'altra in una lista segmentata,
+  quella in vista piena (`secondaryContainer`, forma nel primario come nell'orbita) con attorno alla forma un contorno
+  che si disegna nel tempo (richiesta dell'utente, al posto della barra in fondo alla riga): `MaterialShapeContour`
+  (`MaterialShapeOutline` a 4 punti, campionato in 240 punti con raggi dal centro, dall'alto in senso orario, in cache)
+  con `.trim(to:)` di `TimedFill`; dopo un tocco il contorno è intero. Il tracciato di `MaterialShapeOutline` non va
+  bene con `trim`: è un'unione con inizio e verso a caso e pezzi staccati (riccioli e tratti sparsi, visti).
+  Suggerimento fisso "Tocca una funzione per fermarti lì" (non con il movimento ridotto). Sta anche nell'orizzontale
+  (`-BCWFakeWindow 1180x820`) senza scorrere.
+- Cambio di passaggio con la parte fissa che si accorcia (es. account BCW → orario, 363 → 152 punti): la pagina che entra
+  riceve subito il margine finale della `safeAreaBar`, quella che esce lo interpola, quindi il contenuto nuovo stava
+  sotto la parte fissa ancora alta e con Liquid Glass l'effetto del bordo lo sfocava (segnalato dall'utente andando
+  avanti; indietro era già a posto). Ora il contenuto della pagina che entra parte più in basso della differenza
+  (`headerHeight`, `entryLift`, transizione `onboardingEntryLift` che passa il valore animato nell'ambiente) e sale con
+  la stessa molla; l'effetto del bordo c'è solo a pagina scorsa (`scrolled`). Solo il contenuto: con tutta la pagina
+  anche i pulsanti in basso salivano da fuori. Verificato registrando sull'iPhone 17, avanti e indietro, con e senza
+  Liquid Glass.
+
 ## Convenzioni
+- Versioni: ogni volta che cambia il numero di versione (`MARKETING_VERSION`, es. 4.0.1 → 4.1) va incrementato anche
+  il numero di build (`CURRENT_PROJECT_VERSION`, in tutte le configurazioni di app ed estensione). Con la 4.1 è 3.
 - Testi UI e commenti in italiano. Stile: liste segmentate, `StatusChip`, `FilterChip`, `StatTile` (anche in griglie
   collegate con `corners`), `GradeBadge`, `AverageRing`,
   `Pill` (stati su una riga, con versione abbreviata).
@@ -1109,3 +1156,281 @@ Nome: **BCW** = Better ClasseViVa (W al posto di VV). Ispirata a https://github.
   4.0: le descrizioni delle Impostazioni sono state accorciate tutte). I dettagli tecnici vanno qui, non nell'app.
 - README: niente trattini lunghi, niente grassetto/corsivo nelle parti aggiunte, tabelle solo se indispensabili.
 - Non usare nero/bianco puri come sfondo; usare sempre i colori di `Theme`.
+
+## 4.1 (build 3, novembre 2026)
+- Introduzione: niente "Forme e movimento"; nuovo passaggio "Non perderti le cose importanti" (`OnboardingNotificationsPage`,
+  anteprima `NotificationsOverviewPreview`): Novità con sotto "Scegli le novità" (foglio `NewsChoicesSheet`: i tipi uno per uno e
+  "Nascondi i dettagli") e i Promemoria in un gruppo a parte. Titoli e spiegazioni dei passaggi centrati. Colori quattro per riga
+  (`EvenRows`, come Android); rivedendola il colore di prima ha un contorno tenue (`Theme.outline`) che segue la forma
+  (`MaterialShapeOutline`: la forma gonfiata, non ingrandita) e "Continua" lo tiene. "Salta" chiede conferma e il cerchio dei
+  colori parte dal pulsante "Salta" del dialogo (`DialogAction(locatedAction:)`, che riceve il centro del pulsante). "Sei già
+  dentro" per Classeviva e account BCW (schema dell'utente; `OnboardingAccountHero/Card`, uscita da più account con le card che
+  scorrono; l'account BCW ha la nuvola al posto delle iniziali; "Rivedi impostazioni" = `CloudReviewSheet`, senza "Esci da BCW",
+  che sta già nella pagina: `CloudAccountSection(showsSignOut:)`). Fine senza nome per gli account genitore
+  (`AppModel.isParentAccount`). Sull'iPad la spaziatura della barra laterale (`RailDensity`, di serie Spaziosa). Prove:
+  `-BCWOnboardingAccounts N`, `-BCWOnboardingBCWUser nome`, `-BCWLoginError credenziali|sessione|…` (solo aspetto, niente rete).
+- "Hai bisogno di aiuto?" sotto gli errori di accesso (`LoginErrorBox`, `SupportTopic`: ancore di bcw.kubos5.com/support, in Safari).
+- Notifiche: Novità in alto, "Nascondi i dettagli" (`Preferences.notificationsHideDetails`, anche nei promemoria), Promemoria in una
+  sottopagina con l'anteprima (`ReminderSettingsView`). Affidabilità: `refreshAll` aspetta quello in corso invece di tornare
+  subito, le notifiche partono per tipo appena arrivano i dati (`loadThenNotify`), `BackgroundRefresh.run` fa l'avvio prima di
+  programmare il successivo, un aggiornamento in corso finisce anche andando in secondo piano (`BackgroundActivity`).
+- Liquid Glass che riportava alla pagina principale di Tu: `tabReselection` valeva 0 con il vetro e N senza, quindi cambiando
+  interruttore sembrava un nuovo tocco sulla scheda. Ora è sempre N e chi lo legge ignora i cambi con il vetro (verificato).
+- Menu contestuali: `cellContextMenu` solleva tutta la cella (le righe vanno usate con `.equatable()`: senza, `Group(subviews:)`
+  ne calcolava il corpo prima dell'ambiente di `ListGroup`); nell'Orario ogni ora ha la sua forma per l'anteprima. La voce disegna
+  da sé lo sfondo e lo dice a `ListGroup` (`CellDrawsBackgroundKey`), che non ne mette un altro sotto: trascinando l'anteprima
+  sollevata nella Dashboard si vedeva una seconda forma al suo posto (segnalato dall'utente).
+- Dialoghi, menu e avvisi di Material: l'ombra sta solo sulla forma di sfondo (sull'intera vista finiva anche sotto i testi).
+- Fogli (`sheetChrome`): i pulsanti della barra chiamano le azioni dell'ultimo aggiornamento (`SheetActionBox`, con `revision`
+  che rifà il corpo a ogni aggiornamento). Prima SwiftUI teneva la barra di prima quando cambiava solo l'azione: "Sposta gli
+  orari" applicava i minuti scelti prima (+5 invece di +15, con e senza Liquid Glass) e l'importazione da Class Timetable perdeva
+  gli intervalli appena aggiunti (verificato sul simulatore, anche dopo la correzione).
+- Accesso: "Rivedi l'introduzione" non salta più passando da Account BCW a Classeviva (`FooterLinksLayout` al posto di
+  `ViewThatFits`, che con i due moduli usava rami diversi e quindi viste diverse; verificato fotogramma per fotogramma).
+- `TestHidingRules.unmatched` di serie acceso ("Elimina tutte le regole" usa `.none`). `PageJump`: con Liquid Glass "Domani"/"Oggi"
+  in un vetro suo (`ToolbarSpacer`). Bacheca senza vetro: solo l'icona delle due spunte (`.m3Icon(.primary)`).
+- Class Timetable: `ClassTimetableFile` (ZIP con `Events.xml` o property list, lettore ZIP minimo con Compression), foglio
+  `ClassTimetableImportSheet`, da Impostazioni › Orario (non dal FAB, richiesta dell'utente) e da "Apri con BCW" (tipo importato
+  in `Info-iOS.plist`). Intervalli da aggiungere come nella generazione (`TimetableBreaksGroup`, `TimetableGenerator.breaks`:
+  nei giorni con lezione a quell'ora); `DraftWeekGlance` (anche nell'introduzione) disegna gli intervalli come pillole e divide
+  le ore uguali dove c'è un intervallo. Autotest dell'orario con il file d'esempio dell'utente; `-BCWOpenFile percorso` lo apre
+  (un file in Download non si legge dal simulatore: copiarlo altrove).
+- Giustificazioni (account genitore): `absences/librettowebconf` e POST `absences/librettoweb` (campi da BetterViva), `JustificationSheet`;
+  provate solo con la demo (`-BCWDemoParent YES`). BCW+ in Tu: vedi "Emblema di BCW+"
+  nella sezione di dicembre (il marchio a 45 gradi, `PlusBadge`, non c'è più).
+
+## 4.1 (dicembre 2026)
+Seconda serie di richieste dell'utente per la 4.1. Verificato sul simulatore (iPhone 17 e iPad Pro 13", iOS 27) dove non è
+detto altro.
+
+### Parti fisse in alto
+- Settimana o mese di Dashboard e Orario (telefono e iPad stretto, con bozza e avvisi dell'Orario) e intestazione
+  dell'introduzione sono una `safeAreaBar` (`pinnedHeader` in `Page.swift`): il contenuto scorre sotto. Prima stavano in un
+  `VStack` sopra lo scorrimento e il contenuto veniva tagliato di netto. Con Liquid Glass la barra è trasparente e iOS mette
+  l'effetto del bordo (sfocatura con una linea sottile) sotto barra di sistema e settimana insieme. Senza, l'effetto è spento
+  (`scrollEdgeEffectHidden`) e lo sfondo è `PageBarBackground`, lo stesso di `TopAppBar`/`SearchAppBar`: `surface`, che
+  diventa `surface-container` con `Motion.effects` a pagina scorsa. Un ramo solo per i due aspetti: con due, cambiando
+  Liquid Glass il contenuto si rifaceva da capo.
+- `PageScrollState` è condiviso con la barra superiore (una superficie sola). `tracksPageScroll(_ enabled:)` misura solo i
+  passaggi (`PageScrollState.stage(offset:)`: non scorso, scorso, titolo uscito), non ogni fotogramma. Ogni scorrimento ha il
+  suo id (`update(_:offset:)`, `remove`, `reset`; vale il più scorso): con due scorrimenti in vista (Bacheca affiancata,
+  Lista e Giorno durante la dissolvenza) l'ultimo che si muoveva vinceva. L'introduzione chiama `reset()` a ogni passaggio.
+  Ricorda l'ultimo passaggio (`UnobservedValue`) e lo riapplica quando ricompare.
+- Vista Giorno dell'Orario con Liquid Glass: `stillScroll` sta **dentro** la parte fissa, prima della settimana. Nel
+  contenuto, accanto alla timeline (o come sfondo), la barra di sistema prendeva la timeline e il titolo diventava piccolo
+  (verificato: dentro la `safeAreaBar` resta grande anche scorrendo).
+- La vista Calendario della Dashboard senza vetro a pagina scorsa resta leggibile (giorni fuori dal mese senza forma, numeri
+  in grigio); bozza, avviso dell'allineamento e barra della modifica con Liquid Glass leggibili.
+
+### Collegamenti tra le schede
+- "Mostra in Orario" (menu "Vista e filtri" della Dashboard, dopo "Vai a oggi") e "Mostra in Dashboard" (in cima a "Opzioni
+  dell'orario", spento con la bozza in anteprima) usano `model.openedLink`, come i widget. "Mostra in Orario" non c'è con la
+  scheda Orario nascosta; senza BCW+ c'è e `MainTabView` cancella il collegamento (la scheda bloccata invita all'acquisto).
+- La scheda di arrivo cambia giorno con la transizione solo se è in vista (`isOnScreen`), altrimenti senza animazioni. Un
+  collegamento arrivato prima della prima comparsa dell'Orario lo prende `adjustInitialDay` (`consumeLink` aspetta
+  `adjustedInitialDay`). Prove: `-BCWScript "6:action=totimetable;12:action=todashboard"`.
+
+### Orario: ore uguali di seguito
+- Nella Lista un gruppo di ore uguali è `EntryGroupCard` (`TimetableDayList.swift`, schizzo dell'utente): colonna degli orari
+  da 46 punti (inizio e fine grandi, passaggi piccoli in `onSurfaceVariant`), linea della tinta per tutta l'altezza
+  (`GroupLine`, onda nella bozza), con tinte diverse linea e sfondo (`GroupFill`) per fascia; a destra materia, docente e
+  aula solo se uguali in tutte le ore, durata del gruppo (`TimeOfDay.duration`). Ciò che riguarda un'ora sola (In corso,
+  Verifica, nota, file, docente o aula diversi) sta a metà della sua fascia. `EntryGroupLayout`: fasce uguali da almeno 52
+  punti, il titolo evita solo le parti alla sua altezza; le parti vanno passate nell'ordine linea, titolo, orari (ore + 1),
+  parti delle ore, fasce da toccare. Il tocco apre l'ora toccata; il menu contestuale solleva la card e sceglie l'ora nei
+  sottomenu (`EntryGroupContextMenu`); con VoiceOver ogni ora è un pulsante.
+
+### Dettaglio di un evento da un collegamento
+- `bcw://orario?giorno=…&evento=<id>` (`DeepLink.timetableEvent`) apre il dettaglio. Se il giorno è oggi apre l'ora del gruppo
+  in corso (l'attività porta l'id della prima). Prima chiude i fogli dell'orario senza modifiche (verifiche nascoste,
+  selettore della data, dettaglio senza modifiche) e lascia stare quelli con lavoro in corso (editor, palette, spostamento,
+  generatore, dettaglio con modifiche, domanda sugli altri eventi, selettori di file e foto: `hasPendingChanges`); in quel
+  caso resta solo il giorno.
+- Il dettaglio aspetta (`pendingDetail`, `schedulePendingDetail`): 450 ms, poi controlla `PresentedSheet.state`
+  (`Platform.swift`: `presentedViewController` della finestra in primo piano; `closing` = in chiusura, riprova fino a 4 volte
+  ogni 250 ms). Con un foglio presentato fuori dall'Orario (cambio account, BCW+, altre schede) non compare. Sotto il blocco
+  con Face ID o con l'introduzione aperta (`appIsBlocked` nell'ambiente, da `RootView`) aspetta lo sblocco. Se l'evento non
+  c'è più resta il giorno. Verificati con `simctl openurl` a freddo, a caldo, con Liquid Glass, con il blocco (volto non
+  riconosciuto: niente; sbloccato: il dettaglio) e con il cambio account aperto; il tocco vero sull'attività no.
+- I `.m3Dialog` del dettaglio ("Errore", "Applicare le modifiche anche agli altri eventi…") stanno prima di `.m3Sheet()`,
+  cioè dentro l'`overlayHost` del foglio: dopo finivano dietro il foglio e "Fine" e la X sembravano non fare nulla (bug della
+  4.0). Regola generale: un dialogo di un foglio va prima di `.m3Sheet()`.
+
+### Attività in diretta
+- Ora compatta di serie: l'interruttore è "Ora estesa" (`Preferences.liveActivityExtendedTime`, solo su questo dispositivo;
+  la chiave vecchia `liveActivityCompactTime` si toglie all'avvio). `ActivityIslandTimer` sotto l'ora usa una finestra su
+  `.units` in `pt_PT` ("-59min", "-9min", "-59s"); da un'ora "1h" più i minuti presi dalla fine del testo in swahili
+  (`minutesStyle`, "saa -01 na dak 23", `minutesCut`; senza un taglio valido "1h 23min"). Nel minuto esatto delle ore piene
+  si vede "1h" (il testo swahili non ha i minuti a zero): limite accettato. Sotto `staleFloor` sempre
+  `Text(timerInterval:)`. Nel formato esteso il tempo è allineato verso la fotocamera ("9:59").
+- Azione al tocco (`Preferences.liveActivityTapAction`, `LiveActivityTapAction`): "Apri BCW" (`bcw://app`, ignorato da
+  `AppModel.open`), "Apri l'orario" (di serie), "Mostra l'evento". Sta nello stato (`tapAction`); `widgetURL` usa
+  `TimetableActivityState.url(dayKey:isStale:)` secondo la fase al momento del disegno (lezione, intervallo `breakID` o
+  lezione dopo, giorno a lezioni finite).
+- Sottopagina Impostazioni › Orario › Attività in diretta (`LiveActivitySettingsView`, voce `LiveActivitySettingsGroup` con lo
+  stato come sottotitolo): interruttore, Impostazioni di iOS, "Ora estesa" (solo iPhone), "Toccando l'attività".
+- Scheda Orario nascosta = nessuna attività: `currentWishes` vuoto, quella in corso o programmata si chiude subito (senza
+  "Lezioni finite" né giorno fermato); l'interruttore (`Preferences.liveActivitiesSwitch`, anche nell'introduzione) è spento
+  e disabilitato ma il valore salvato resta. `LiveActivityManager.observePreferences` riallinea a ogni cambio.
+- Isola stretta (in orizzontale è verticale; `isDynamicIslandLimitedInWidth`, `DynamicIslandWidthSwitch`): a destra un anello
+  di avanzamento (`limitedRing` = 26) al posto del tempo; `TimetableActivityIsland.forcesLimitedWidth` nella galleria.
+- Espansa "Lezioni finite" (solo la forma): cerchio da 40 spostato di `concentricShift` per essere concentrico con l'angolo
+  dell'isola (misurato sull'iPhone 17, scarto ~1 px; altri modelli no). Prova: `-BCWLiveActivityLastLeft S`.
+
+### Widget
+- "Accedi" ad accesso fatto: l'App Group era fisso nel codice; con AltStore/SideStore i gruppi diventano
+  `<gruppo>.<TEAMID>` e con certificati senza gruppi non ce ne sono, quindi `containerURL` era `nil`. `Shared/AppGroup.swift`
+  sceglie tra `BCWAppGroup` degli Info.plist (impostazione `BCW_APP_GROUP`), `ALTAppGroups`, i gruppi di
+  `embedded.mobileprovision`, `<gruppo>.<team>` e `group.<bundle id>`; vale un candidato se la cartella `Widgets` si crea. Un
+  risultato vuoto si rifà dopo 60 s. L'app scrive in tutti i contenitori, l'estensione legge il più recente. Senza
+  contenitore: `UnavailableWidgetView` ("Widget non disponibili") e avviso in Impostazioni › Generale › Informazioni
+  (`AppGroup.sharesWithWidgets`). Istantanea illeggibile (prima del primo sblocco): segnaposto `.redacted` e nuovo tentativo
+  dopo 5 minuti. NaN codificati come testo. Prove: `-BCWAppGroupOverride none`, `-BCWWidgetGallerySource unavailable`,
+  `BCW-APPGROUP`. Non provato con un IPA di AltStore, SideStore o Feather.
+- Orario medio su due colonne (`TimetableRowList(columns: 2)`): dall'alto a sinistra, poi a destra, la lezione in corso in
+  cima alla prima; `ViewThatFits` prova numero di lezioni (max 8), stile, divisione; gruppi per colonna. Righe strette
+  (`TimetableLessonRow(narrow:)`): ora larga 40 punti ("10:00" è largo circa 38), 6 punti prima della tinta, materia fino
+  all'85%, aula solo se entra, lezione in corso senza docente.
+- Prossima verifica: nel biscotto solo giorno e mese abbreviato (`WidgetDates.monthShort`); il conto alla rovescia ("Domani",
+  "Tra 5 giorni") in un chip tonale sotto "VERIFICA"; in basso "Lunedì · 9:00".
+
+### BCW+
+- Acquisto promosso: `PlusStore.start()` parte da `BCWApp.init`, così `PurchaseIntent.intents` ascolta anche all'avvio a
+  freddo dall'App Store; transazioni solo con i dati leggibili (`ProtectedData`). Con BCW+ già attiva solo un avviso;
+  altrimenti `pendingRequest = .promotedPurchase`, mostrato da `PlusRequestPresenter` (mai con `isBlocked`, dopo
+  l'introduzione, quando nessun altro foglio è aperto) e avviato da `PlusPaywallView` (0,45 s dopo). Build GitHub: solo
+  l'avviso che BCW+ è inclusa. `Product.PromotionInfo.updateProductVisibility`: nascosta dopo l'acquisto, di nuovo visibile
+  dopo un rimborso (`plusPromotionVisibility`).
+- "Riscatta un codice" accanto a "Ripristina acquisti" e in Impostazioni › Generale › BCW+ (senza acquisto)
+  (`PlusCodeRedemption`: da iOS 27 `offerCodeRedemption(options:isPresented:onCompletion:)`, con iOS 26 quella vecchia).
+  BCW+ arrivata da fuori (codice, "Chiedi di acquistare", altro dispositivo, ultimi 2 giorni) apre il grazie
+  (`opensOnThanks`). `Config/BCW.storekit` ha un codice d'offerta di prova.
+- Prove: `-BCWPurchaseIntentTest YES` (con `-BCWPurchaseIntentDelay N`), `BCW-PLUS` nella console. Sul telefono:
+  `itms-services://?action=purchaseIntent&bundleId=com.bcw-classeviva.app&productIdentifier=com.bcw_classeviva.app.plus`.
+- App Store Connect: BCW+ › App Store Image (`Config/AppStore/BCWPlus-1024.png`) › Promote on the App Store; va approvata con
+  una versione che contiene questo codice (fino a 24 ore dopo). Codici: BCW+ › Offer Codes (monouso, personalizzati,
+  sandbox; 10 offerte attive, codici validi solo con l'app distribuita). Non verificati: foglio dei codici con StoreKit
+  Testing, acquisto promosso vero, `PromotionInfo` in sandbox.
+
+### iPhone in orizzontale
+- Richiesta dell'utente: un layout vero ispirato all'iPad, non quello verticale allargato. Ambiente `phoneLandscape`
+  (`WindowLayoutReader`, solo iPhone, senza animazione: la struttura cambia sotto la rotazione di sistema); misurato su uno
+  sfondo che ignora le zone sicure (`Color.clear.ignoresSafeArea()`), non sulla radice: la radice si accorcia con la
+  tastiera e su un iPhone piccolo in verticale (SE con Zoom schermo) l'altezza rimasta scendeva sotto la larghezza
+  (revisione finale; lo stesso per `windowIsLandscape` dell'iPad). Fogli (`m3Sheet`) con `phoneLandscape = false`;
+  selettori della data e dell'orario e BCW+ guardano `verticalSizeClass == .compact && !isPad`.
+- Misure (`enum PhoneLandscape`): colonne laterali da 272 (380 sull'iPad), barra di navigazione laterale da 80
+  (`PhoneLandscapeRail`, senza Liquid Glass, al posto della barra in basso; ignora la tastiera come la barra in basso),
+  ore della settimana da 44. `widePage`/`WidthThreshold.resolve`: sull'iPhone in orizzontale le soglie fino a 792 valgono
+  vere, quindi le pagine si affiancano come sull'iPad. `TopAppBar(compact:)` alta 52 (64), `SearchAppBar` 48 (56),
+  `PageBarBackground` anche sotto le zone non sicure ai lati. `IslandSideReader`: lato della Dynamic Island dall'orientamento
+  della scena (KVO e `layoutSubviews`, sempre al giro dopo): con l'isola a destra la barra prende la zona a sinistra.
+- Orario: la vista Giorno è la settimana (`CalendarBar(showsDays: false)`, intestazioni "Lun 7"), come sull'iPad; la Dashboard
+  scorre il mese insieme ai prossimi giorni; giorno in grande a 30 punti nella Lista. Bacheca: la riga dei dati passa su
+  due righe se non c'è posto (`ViewThatFits`); introduzione: parte fissa larga quanto la finestra, `OnboardingHero` in
+  una colonna da 280.
+- Bacheca e Impostazioni in colonna aprono la pagina dalla selezione (`selected`/`collapsedNotice`, `pane`/`collapsedPane`)
+  e non con un `NavigationLink`: ruotando due volte riappariva sopra la pagina aperta una scelta vecchia.
+- Prove: `-BCWOrientation landscape|landscapeLeft|landscapeRight|portrait` (all'avvio) o `-BCWScript "N:orientation=…"`
+  (rotazione vera: all'avvio in verticale dopo uno stato orizzontale la vista Giorno può partire da un'ora sbagliata, ruotando
+  no). Il trascinamento degli eventi nella settimana vuole un `touch_path` fermo circa 600 ms. Sul simulatore la tastiera su
+  schermo compare solo se il campo prende il fuoco con un tocco vero.
+- Limiti: il FAB copre in parte l'ultima colonna della settimana; con Liquid Glass la settimana mostra circa due ore e mezza;
+  in modifica la barra degli strumenti copre il centro della settimana; con la tastiera aperta la pagina, più alta dello
+  spazio rimasto, sale di circa 20 punti insieme alla barra laterale. Non provati iPhone SE, mini, Pro Max né il telefono vero.
+
+### Altro
+- Barre d'avanzamento ondulate: dritte finché la parte piena è più corta di una lunghezza d'onda, poi l'onda cresce fino a
+  1,5 lunghezze d'onda (`WaveRamp.scale(length:wavelength:)`, anche nei widget; `RingShape` con la lunghezza dell'arco).
+  Le linee che non sono avanzamenti (intervalli, bozza) restano ondulate. Verificato sulla card "Adesso" (2, 4 e 6 minuti).
+- Andamento della media: la selezione sta in `TrendSelection` (`@Observable`, data grezza `@ObservationIgnored`, indice che
+  cambia solo al cambio di punto), grafico `TrendChart` `Equatable`, segno scelto `TrendMarker` nel `chartOverlay` (unica
+  vista animata). Prima ogni movimento ricostruiva il grafico e accumulava molle. Non mettere `.animation` né stato osservato
+  con i valori grezzi della selezione sul `Chart` (misurato: thread principale al 15% trascinando).
+- "Esci dalla demo" solo nella demo senza account salvati; con account si esce toccandone uno (`switchAccount` passa da
+  `leaveDemo()`).
+- iPad con Liquid Glass: `SidebarBottomActions` con 16 punti ai lati (Impostazioni toccava il bordo); verificato.
+  `-BCWSidebarBottomInset N` (solo DEBUG).
+- Introduzione: sull'iPad le anteprime di Material 3 e Liquid Glass sono un iPad disegnato (`PadInterfacePreview`), in
+  orizzontale se la finestra è più larga che alta (`windowIsLandscape`); prova `-BCWOnboardingPadPreview
+  landscape|portrait|phone`. "Cosa ti serve?" con la scheda Orario spenta: "Attività in diretta" e "Verifiche nell'orario"
+  disabilitate al 50%. "Salta" senza conferma rivedendola con un accesso fatto (`isReplay`), cerchio dal pulsante
+  (`SkipButton`).
+- Verifiche nascoste, aggiornando alla 4.1 (`TimetableStore.markTestRuleDefaults41`, una volta per account, chiave
+  `testRuleDefaults41`): se le regole sono quelle di serie della 4.0 (tutte vuote, `TestHidingRules.none`) diventano quelle
+  nuove (verifiche senza lezione nascoste). Un account senza orario salvato viene segnato subito. Non coperto: un account BCW
+  senza orario sul dispositivo che lo riceve dal server già della 4.0 (`applyRemote` non lo aggiorna).
+- Gruppi di ore uguali (`EntryGroupLayout`): le parti della prima ora ("Verifica", "In corso"…) stanno nell'angolo in alto a
+  destra come nelle righe singole, quelle delle ore dopo a metà della loro fascia.
+- Emblema di BCW+ (disegno dell'utente): in Tu, con BCW+ acquistata, l'avatar ha il contorno ondulato (`PlusAvatarRing`,
+  `MaterialShapeOutline`, gira con l'avatar) e attorno `PlusEmblem` (fermo): un cerchio nel primario a 0,685 volte l'avatar,
+  interrotto in alto da "BCW+" e in basso da "SBLOCCATO" (Google Sans Flex 850, ROND 100, 0,165 volte l'avatar, "BCW+" 0,195 perché il "+" finisca
+  all'altezza della fine dell'arco destro, con la base delle maiuscole alla stessa distanza dal cerchio; in `Theme.ink`),
+  scritte lettera per lettera in un `Canvas` con il centro delle maiuscole sul cerchio; gli archi finiscono arrotondati a
+  `padding` dalle scritte (richiesta dell'utente: nel disegno erano tagliati). Gli archi sono due tracciati: in uno solo
+  `addRelativeArc` univa il secondo al primo con una linea dritta. Impostazioni › Generale › BCW+ › Immagine profilo
+  (`Preferences.plusAvatarStyle`, `PlusAvatarStyle`: Emblema, Contorno, Semplice; sincronizzata come impostazione). Sull'iPad
+  l'avatar in alto a destra ha sempre solo il contorno, qualunque sia la scelta (richiesta dell'utente). In Tu l'emblema
+  (`PlusEmblemDecoration`) sta fuori dal pulsante dell'avatar: premendo sbiadiscono e girano solo biscotto e contorno, e
+  solo il cerchio dell'avatar si tocca. Provati con
+  `-plusAvatarStyle emblem|outline|plain`, chiaro e scuro, Liquid Glass, iPhone in orizzontale e iPad.
+- Server BCW: l'indirizzo predefinito non si mostra; `BCWServer.displayName` ("Server ufficiale di BCW" o l'host),
+  `isOfficial`, `inSentence`; l'indirizzo ufficiale scritto a mano vale come quello predefinito.
+
+### Introduzione sull'iPad largo
+- Richiesta dell'utente: come la versione web desktop. Da 840 punti (sotto 816 si torna indietro), solo con `WindowClass.isPad`
+  e `windowClass == .regular` (`OnboardingView.wide`, ambiente `onboardingWide`): barra in alto (indietro, avanzamento,
+  Salta) su `surfaceContainer` e un pannello `surface` (angoli `radii.xli`, largo al massimo 1240, alto al massimo 820) in
+  due colonne (`OnboardingColumns(.proportional)`: 5/12 e 7/12 con 56 punti in mezzo, come la griglia 5fr/7fr del web). A
+  sinistra titolo e spiegazione (`OnboardingAsideHeading`, 40 e 16 punti, mandati da `OnboardingPage` con
+  `onboardingHeadingSink`) sopra la forma o l'orbita; a destra il contenuto e le azioni in fila, allineate a destra con la
+  principale per ultima (`OnboardingActionsLayout(wide:)`, come `.ob-actions` del web, a capo se non ci stanno). Il
+  passaggio resta nello stesso posto della gerarchia: cambiando finestra i campi non ripartono.
+- Due azioni secondarie affiancate (`OnboardingSecondaryActions`): nella finestra stretta un `HStack`, sull'iPad largo il
+  solo contenuto, che diventa voci della fila (come `display: contents`). Dentro un `HStack` misurato a misura ideale i due
+  pulsanti si dividevano lo spazio a metà e il primo veniva troncato ("Ho già un…").
+- Dashboard: `RecommendationBadge` sotto la scelta consigliata (`OnboardingDashboardPage.recommended`): "Consigliato" sotto
+  Lista sull'iPhone, "Consigliato per iPad" sotto Calendario sull'iPad.
+- Notifiche: sotto l'interruttore dei Promemoria la riga "Orario" (`SelectRow` su `reminderHour`, come in Impostazioni),
+  disabilitata e al 50% con i promemoria spenti; cambiando l'ora i promemoria si riprogrammano.
+- Account BCW (`OnboardingBCWOrbit.swift`, schema dell'utente): la nuvola al centro (la disegna `OnboardingHero`, così si
+  trasforma dalla forma del passaggio prima), due orbite (interna liscia, esterna ondulata, `WavyCircle`) con tre funzioni
+  ciascuna (`BCWFeature`: account, orario, aspetto, compiti fatti, dispositivi, credenziali cifrate) in forme di M3
+  Expressive, in versi opposti (54 e 80 s a giro) con le icone dritte. Toccando una funzione o i puntini cambia la
+  spiegazione (`BCWFeatureCard`, alta quanto la più lunga; sull'iPad largo `BCWFeatureList`); finché non si tocca nulla si alternano ogni 4,5 s. Stato in
+  `BCWOrbitModel` (forma e passaggio stanno in rami diversi). Con il modulo aperto o un account già fatto torna la forma;
+  con il movimento ridotto niente rotazione né alternanza.
+- Rotazioni senza fine: `.animation(.linear…repeatForever) { $0.rotationEffect(…) }`, cioè solo sulla rotazione; altrimenti
+  anche comparsa, scelta e misure seguirebbero l'animazione senza fine. Con un'animazione di SwiftUI la parte toccabile
+  resta dove partiva: il tocco è un `SpatialTapGesture` sull'orbita che calcola dove si trova ogni funzione in quell'istante
+  (`spinStart`).
+- Verificato sull'iPad Pro 13" in verticale e con `-BCWFakeWindow 1180x820`, tutti i passaggi.
+
+### Menu di debug (solo build GitHub)
+- Richiesta dell'utente: Impostazioni › Debug (`SettingsPane.debug`, ultimo gruppo, icona `tune` nel colore dell'errore),
+  nella build GitHub anche in Release. `DebugMenuView.swift` e `DebugOverrides.swift` sono dentro `#if !APPSTORE` e nella
+  build dell'App Store non vengono compilati (`SettingsPane.showsDebug` falso). Ciò che serve al menu e prima era solo DEBUG
+  è `#if DEBUG || !APPSTORE`: galleria dei widget (`WidgetGalleryView(liveOnly:)`), prova dell'attività in diretta e
+  `sampleItems`, lezione in corso nei widget (`applyTestShift`), codice d'offerta finto. I messaggi `BCW-LIVE` restano DEBUG.
+- `DebugOverrides.shared` (`@Observable`). Salvati (servono anche ai widget e dopo un riavvio): BCW+ (`plus`: Build GitHub,
+  App Store senza BCW+, App Store con BCW+; `debug.plus`, anche come argomento `-debug.plus appStoreUnlocked`) e lezione in
+  corso nei widget (`debug.widgetNowLesson`). Solo finché l'app resta aperta: ora simulata (`nowMinute`, letta da
+  `TimeOfDay.nowMinutes` e dalla galleria, non dai widget veri), rete lenta (3 s) o assente (`simulateNetwork`, in
+  `URLSessionTransport.send` e nella demo), classe della finestra dell'iPad (`WindowLayout.resolve`), animazioni lente
+  (`layer.speed` 0,2 delle finestre). Con una prova attiva in cima c'è "Togli tutte le prove".
+- BCW+ simulata: `BuildVariant.current` è calcolata (la build vera è `BuildVariant.compiled`), `PlusStore.isPurchased`
+  legge l'override, acquisto, ripristino e codici riescono subito senza StoreKit (`simulatesStore`) e l'acquisto passa a "con
+  BCW+". Tutto ciò che legge `isUnlocked` segue da sé, anche i widget (`WidgetExporter` legge l'override dentro
+  l'osservazione). Verificati: emblema in Tu, scheda Orario bloccata, acquisto finto con il grazie, banner delle Impostazioni.
+- Sezioni: BCW+ (schermata, grazie, acquisto promosso); Schermate (introduzione da un passaggio, `Onboarding.present(fromStep:)`
+  con `debugStartStep`; note di rilascio e avviso di versione nuova con l'ultima release, `UpdateChecker.debugPresent`; errore
+  in cima; attività chiusa da iOS); Interfaccia; Rete e dati (aggiorna, svuota la cache, strada dei compiti); Widget
+  (galleria a tutto schermo, ricarica, widget aggiunti, istantanea, App Group); Attività in diretta (prova con durata e
+  inizio scelti, `LiveActivityManager.startDemo`, tutte le fasi, "Chiudi tutte le attività", che segna il giorno come
+  fermato); Notifiche (permesso, promemoria in programma, notifica di prova tra 5 s, "Rendi nuove le ultime novità" con
+  `NewsNotifications.forgetLatest`, ripianifica, aggiornamento in background); Diagnostica (versione, build, sistema,
+  accesso; "Copia la diagnostica" senza nomi né credenziali).
+- Sul simulatore i menu di sistema delle `SelectRow` con Liquid Glass si aprono solo con un `touch_path` di circa 60 ms
+  (con 130 ms o `tap` no).
+- Verificati sul simulatore: build GitHub (Debug) sull'iPad e sull'iPhone 17; la build GitHub in Release compila e ha il
+  menu; la build dell'App Store compila e il binario non lo contiene (nessuna sua stringa).

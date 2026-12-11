@@ -25,6 +25,14 @@
           "locale" : "it_IT"
         }
       ],
+      "offerCodes" : [
+        {
+          "displayPrice" : "0.00",
+          "internalID" : "6755000002",
+          "paymentMode" : "free",
+          "referenceName" : "BCW+ in regalo (prova)"
+        }
+      ],
       "productID" : "com.bcw_classeviva.app.plus",
       "referenceName" : "BCW+",
       "type" : "NonConsumable"

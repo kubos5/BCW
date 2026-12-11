@@ -159,6 +159,24 @@ final class UpdateChecker {
         UserDefaults.standard.set(Date().addingTimeInterval(Self.snoozeInterval), forKey: Self.snoozedUntilKey)
     }
 
+    #if !APPSTORE
+    /// Menu di debug: il foglio delle note dell'ultima release pubblicata o quello della versione nuova (anche
+    /// se non è più recente di quella installata). `false` se GitHub non risponde.
+    func debugPresent(update: Bool) async -> Bool {
+        guard let releases = await fetchReleases() else { return false }
+        let published = releases.filter { $0.draft != true && $0.prerelease != true }
+        guard let latest = published.max(by: { $0.version < $1.version }) else { return false }
+        withAnimation(Motion.spatial) { sheet = update ? .update(latest) : .releaseNotes(latest) }
+        return true
+    }
+
+    /// Menu di debug: dimentica "Più tardi" e l'ultimo controllo, così all'apertura si controlla di nuovo.
+    func debugResetChecks() {
+        let defaults = UserDefaults.standard
+        for key in [Self.snoozedVersionKey, Self.snoozedUntilKey, Self.lastCheckKey] { defaults.removeObject(forKey: key) }
+    }
+    #endif
+
     // MARK: Note della versione installata
 
     private func presentPendingNotes() async -> Bool {

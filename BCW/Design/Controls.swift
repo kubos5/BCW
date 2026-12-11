@@ -44,13 +44,29 @@ struct M3ButtonStyle: ButtonStyle {
     }
 }
 
+extension EnvironmentValues {
+    /// Taglia dei pulsanti `.m3` qui dentro, al posto della loro (le azioni dell'introduzione sull'iPad largo
+    /// sono tutte da 56 punti, come sul web).
+    @Entry var m3ButtonSizeOverride: M3ButtonSize?
+}
+
 private struct M3ButtonBody: View {
     let configuration: ButtonStyle.Configuration
     let kind: M3ButtonKind
-    let size: M3ButtonSize
+    private let ownSize: M3ButtonSize
     let wide: Bool
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.m3ButtonSizeOverride) private var sizeOverride
     @State private var hovering = false
+
+    init(configuration: ButtonStyle.Configuration, kind: M3ButtonKind, size: M3ButtonSize, wide: Bool) {
+        self.configuration = configuration
+        self.kind = kind
+        self.ownSize = size
+        self.wide = wide
+    }
+
+    private var size: M3ButtonSize { sizeOverride ?? ownSize }
 
     var body: some View {
         let pressed = configuration.isPressed && isEnabled
@@ -130,7 +146,8 @@ extension ButtonStyle where Self == M3ButtonStyle {
 // MARK: - Pulsanti a icona
 
 enum M3IconButtonKind {
-    case standard, filled, tonal, outlined, selected, danger
+    /// `primary`: l'icona nel colore primario, senza contenitore (come "Leggi tutto" di BCW per Android).
+    case standard, filled, tonal, outlined, selected, danger, primary
 }
 
 /// Pulsante a icona di Material 3 (40 punti): alla pressione il cerchio diventa un quadrato
@@ -178,6 +195,7 @@ private struct M3IconButtonBody: View {
         case .filled: return Theme.onPrimary
         case .tonal, .selected: return Theme.onSecondaryContainer
         case .danger: return Theme.error
+        case .primary: return Theme.primary
         default: return Theme.onSurfaceVariant
         }
     }

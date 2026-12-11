@@ -15,6 +15,9 @@ struct BCWApp: App {
         AppIconGenerator.runIfRequested()
         WidgetSelfTest.runIfRequested()
         #endif
+        // BCW+: transazioni e acquisti promossi sull'App Store, ascoltati da subito (anche quando l'App Store
+        // apre l'app a freddo per un acquisto promosso).
+        PlusStore.shared.start()
     }
 
     var body: some Scene {
@@ -39,6 +42,12 @@ struct RootView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
     @State private var lock = BiometricLock()
+    /// Orario di Class Timetable aperto da un'altra app ("Apri con BCW").
+    @State private var openedTimetable: ClassTimetableImportRequest?
+    @State private var openedFileError: String?
+    /// File aperto con "Apri con BCW" ad app chiusa, arrivato prima della fine dell'avvio: si apre appena si
+    /// sa se c'è un account (prima diceva "Accedi a un account" anche con un account salvato).
+    @State private var pendingFileURL: URL?
     #if DEBUG
     /// Galleria di prova dei widget (`-BCWWidgetGallery YES`).
     @State private var showsWidgetGallery = UserDefaults.standard.bool(forKey: "BCWWidgetGallery")
@@ -59,6 +68,9 @@ struct RootView: View {
                 Group {
                     MainTabView()
                 }
+                // Sotto il blocco con Face ID e l'introduzione niente fogli aperti da un collegamento
+                // (il dettaglio dell'evento dall'attività in diretta aspetta lo sblocco).
+                .environment(\.appIsBlocked, lock.isLocked || Onboarding.shared.isPresented)
                 // Cambiando account tutto scompare e riappare con i nuovi dati (`changeSession`).
                 .opacity(model.isChangingSession ? 0 : 1)
                 .background(Theme.background.ignoresSafeArea())
@@ -112,6 +124,10 @@ struct RootView: View {
         .appTheme()
         .modifier(AppIconStatusReporter())
         .modifier(LiveActivityFailureReporter())
+        // Acquisto promosso sull'App Store, grazie dopo un codice: non sopra avvio, introduzione e blocco.
+        .modifier(PlusRequestPresenter(isBlocked: model.phase == .launching || (lock.isLocked && model.phase == .signedIn)
+                                           || model.isChangingSession,
+                                       isOnboarding: Onboarding.shared.isPresented))
         .overlayHost()
         // Classe della finestra (iPad largo o layout dell'iPhone), anche per menu e dialoghi.
         .modifier(WindowLayoutReader())
@@ -134,10 +150,14 @@ struct RootView: View {
             DebugScript.shared.start()
             #endif
             model.bootstrap()
-            PlusStore.shared.start()
             #if DEBUG
             // Per le prove: `-BCWPaywall YES` apre la schermata di BCW+ (build dell'App Store).
             if UserDefaults.standard.bool(forKey: "BCWPaywall") { PlusStore.shared.presentPaywall() }
+            // `-BCWOpenFile /percorso/Orario.timetable` fa come "Apri con BCW" da un'altra app.
+            if let path = UserDefaults.standard.string(forKey: "BCWOpenFile") {
+                try? await Task.sleep(for: .seconds(1))
+                openFile(URL(fileURLWithPath: path))
+            }
             PlusPromoImage.generateIfRequested()
             StoreAssets.generateIfRequested()
             #endif
@@ -156,12 +176,31 @@ struct RootView: View {
         .onChange(of: lock.isLocked) { _, locked in
             if !locked { Task { await presentReleaseSheetIfNeeded() } }
         }
-        // Collegamenti `bcw://` dei widget (scheda e giorno).
-        .onOpenURL { model.open($0) }
+        // Collegamenti `bcw://` dei widget (scheda e giorno) e file `.timetable` aperti da un'altra app.
+        .onOpenURL { url in
+            if url.isFileURL { openFile(url) } else { model.open(url) }
+        }
+        .onChange(of: model.phase) { _, phase in
+            if phase != .launching, let url = pendingFileURL {
+                pendingFileURL = nil
+                openFile(url)
+            }
+        }
+        .sheet(item: $openedTimetable) { request in
+            ClassTimetableImportSheet(request: request)
+                .environment(model)
+                .appTheme()
+        }
+        .m3Dialog("Importazione non riuscita", isPresented: Binding(get: { openedFileError != nil },
+                                                                    set: { if !$0 { openedFileError = nil } }),
+                  message: openedFileError) {
+            [.cancel("OK")]
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background {
                 NewsNotifications.scheduleBackgroundRefresh(model: model)
                 model.widgets.flush()
+                finishRefreshInBackground()
             }
             if phase == .active {
                 AppIconController.shared.sceneBecameActive()
@@ -180,6 +219,11 @@ struct RootView: View {
             if phase == .active, lock.isLocked { Task { await lock.unlock() } }
         }
     }
+}
+
+extension EnvironmentValues {
+    /// Vero sotto il blocco con Face ID o con l'introduzione aperta: le schede non aprono fogli da sé.
+    @Entry var appIsBlocked = false
 }
 
 extension RootView {
@@ -206,6 +250,41 @@ extension RootView {
         await UpdateChecker.shared.presentIfNeeded(updateAlerts: model.preferences.updateAlerts)
     }
 
+    /// Un aggiornamento in corso quando l'app va in secondo piano finisce lo stesso (iOS concede circa
+    /// 30 secondi): senza, l'app veniva sospesa a metà e le notifiche delle novità arrivavano solo alla
+    /// riapertura.
+    private func finishRefreshInBackground() {
+        guard model.isRefreshing else { return }
+        let activity = BackgroundActivity(name: "BCW-refresh")
+        Task {
+            await model.refreshAll()
+            activity.end()
+        }
+    }
+
+    /// Un orario di Class Timetable aperto da un'altra app (Condividi › BCW): si importa nell'account attivo,
+    /// con l'anteprima. Serve un account (e, nella build dell'App Store, BCW+).
+    private func openFile(_ url: URL) {
+        guard url.pathExtension.lowercased() == "timetable" else { return }
+        if model.phase == .launching {
+            pendingFileURL = url
+            return
+        }
+        guard model.phase == .signedIn, model.timetable.owner != nil else {
+            openedFileError = "Accedi a un account per importare l'orario."
+            return
+        }
+        guard PlusStore.shared.isUnlocked else {
+            PlusStore.shared.presentPaywall()
+            return
+        }
+        do {
+            openedTimetable = try ClassTimetableImportRequest.read(url)
+        } catch {
+            openedFileError = error.localizedDescription
+        }
+    }
+
     /// Invia le modifiche in attesa per l'account BCW anche se l'app va in secondo piano.
     private func flushCloudChanges() {
         let task = UIApplication.shared.beginBackgroundTask(withName: "BCW-sync", expirationHandler: nil)
@@ -213,6 +292,22 @@ extension RootView {
             await model.cloudSync.flush()
             UIApplication.shared.endBackgroundTask(task)
         }
+    }
+}
+
+/// Tempo in più chiesto a iOS andando in secondo piano: finisce con `end()` o, allo scadere, da sé
+/// (senza, iOS chiuderebbe l'app).
+final class BackgroundActivity {
+    private var id: UIBackgroundTaskIdentifier = .invalid
+
+    init(name: String) {
+        id = UIApplication.shared.beginBackgroundTask(withName: name) { [weak self] in self?.end() }
+    }
+
+    func end() {
+        guard id != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(id)
+        id = .invalid
     }
 }
 

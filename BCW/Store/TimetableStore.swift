@@ -50,11 +50,31 @@ final class TimetableStore {
               let stored = try? TimetableBackup.decoder().decode(Timetable.self, from: data) else {
             timetable = Timetable()
             rebuildIndex()
+            // Senza un orario salvato le regole nuove valgono già: niente da aggiornare più avanti.
+            _ = markTestRuleDefaults41()
             return
         }
         timetable = stored
+        if markTestRuleDefaults41(), timetable.testRules == .none {
+            timetable.testRules = TestHidingRules()
+            save()
+        }
         rebuildIndex()
         removeUnreferencedFiles()
+    }
+
+    /// Aggiornando alla 4.1 (una volta per account): chi non aveva mai toccato le regole delle verifiche
+    /// nascoste (tutte vuote, come di serie nella 4.0) riceve quelle nuove, con le verifiche senza lezione
+    /// nascoste (richiesta dell'utente). Un orario della 4.0 salvava sempre `unmatched: false`, quindi
+    /// "mai toccate" = uguali a `TestHidingRules.none`. Restituisce `true` la prima volta per l'account; un
+    /// account senza orario viene segnato subito, così "Elimina tutte le regole" fatto dopo non torna indietro.
+    private func markTestRuleDefaults41() -> Bool {
+        guard let owner else { return false }
+        let key = "testRuleDefaults41"
+        var done = Set(UserDefaults.standard.stringArray(forKey: key) ?? [])
+        guard done.insert(Self.safeName(owner)).inserted else { return false }
+        UserDefaults.standard.set(done.sorted(), forKey: key)
+        return true
     }
 
     /// Elimina tutti i dati dell'orario di un proprietario (usato per la demo).
@@ -642,6 +662,31 @@ final class TimetableStore {
             table.generation = generatedSettings
         }
         self.draft = nil
+        removeUnreferencedFiles()
+    }
+
+    /// Importa gli eventi di un altro orario (Class Timetable): sostituisce gli eventi o aggiunge solo
+    /// quelli che non si sovrappongono, come la bozza. Con orari fuori dalle mezz'ore passa da sé
+    /// all'allineamento libero, che li tiene esatti. Colori, palette e regole delle verifiche restano.
+    func importEntries(_ entries: [TimetableEntry], replacing: Bool) {
+        // Fuori da `mutate`: lì dentro non si legge `timetable`.
+        let current = timetable.entries
+        let added = replacing ? entries : entries.filter { new in
+            !current.contains { old in
+                old.weekday == new.weekday && old.isBreak == new.isBreak && old.start < new.end && new.start < old.end
+            }
+        }
+        let needsFree = alignment == .automatic && added.contains { !$0.isAutoAligned }
+        mutate { table in
+            if needsFree { table.alignment = .free }
+            if replacing {
+                table.entries = added
+                table.occurrences = [:]
+            } else {
+                table.entries.append(contentsOf: added)
+            }
+        }
+        draft = nil
         removeUnreferencedFiles()
     }
 

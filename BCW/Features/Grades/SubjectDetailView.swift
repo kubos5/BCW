@@ -3,6 +3,7 @@ import SwiftUI
 
 struct SubjectDetailView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.phoneLandscape) private var phoneLandscape
     let subjectId: Int
     let book: GradeBook
     var subjects: [Subject] = []
@@ -63,13 +64,14 @@ struct SubjectDetailView: View {
             if isSplit {
                 SplitPage(sideWidth: 360, mainMaxWidth: 760) {
                     VStack(alignment: .leading, spacing: 20) {
-                        header(ringSize: 140)
+                        header(ringSize: phoneLandscape ? 120 : 140)
                         periodPicker
                         SubjectGradeTools(grades: grades, book: book, period: period, subjectId: subjectId)
                     }
                 } main: {
                     VStack(alignment: .leading, spacing: 20) {
-                        chart(height: 240)
+                        // Sull'iPhone in orizzontale più basso: lo schermo è alto circa 400 punti.
+                        chart(height: phoneLandscape ? 180 : 240)
                         gradesSection
                     }
                 }

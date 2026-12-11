@@ -388,8 +388,9 @@ nonisolated struct TestHidingRules: Codable, Equatable {
     var periods: [Period] = []
     /// Parole che, nel testo della verifica, la nascondono.
     var keywords: [String] = []
-    /// Verifiche di materie che non sono nell'orario quel giorno.
-    var unmatched = false
+    /// Verifiche di materie che non sono nell'orario quel giorno. Di serie sì (richiesta dell'utente, 4.1):
+    /// di solito sono verifiche segnate nel giorno sbagliato.
+    var unmatched = true
 
     struct Period: Codable, Equatable, Identifiable {
         var id = UUID()
@@ -399,6 +400,13 @@ nonisolated struct TestHidingRules: Codable, Equatable {
 
     init() {}
 
+    /// Nessuna regola, neanche quella delle verifiche senza lezione ("Elimina tutte le regole").
+    static var none: TestHidingRules {
+        var rules = TestHidingRules()
+        rules.unmatched = false
+        return rules
+    }
+
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         teachers = (try? c.decodeIfPresent(Set<String>.self, forKey: .teachers)) ?? []
@@ -406,7 +414,7 @@ nonisolated struct TestHidingRules: Codable, Equatable {
         weekdays = (try? c.decodeIfPresent(Set<Int>.self, forKey: .weekdays)) ?? []
         periods = (try? c.decodeIfPresent([Period].self, forKey: .periods)) ?? []
         keywords = (try? c.decodeIfPresent([String].self, forKey: .keywords)) ?? []
-        unmatched = (try? c.decodeIfPresent(Bool.self, forKey: .unmatched)) ?? false
+        unmatched = (try? c.decodeIfPresent(Bool.self, forKey: .unmatched)) ?? true
     }
 
     var isEmpty: Bool {
@@ -473,6 +481,10 @@ extension TimeOfDay {
 
     /// Minuto attuale del giorno, per l'evento in corso e la linea dell'ora.
     @MainActor static func nowMinutes(of date: Date) -> Int {
+        #if !APPSTORE
+        // Menu di debug: ora simulata dell'orario.
+        if let minute = DebugOverrides.shared.nowMinute { return minute }
+        #endif
         #if DEBUG
         // Per le prove: `-BCWNowMinute 610` fa come se fossero le 10:10.
         if UserDefaults.standard.object(forKey: "BCWNowMinute") != nil {

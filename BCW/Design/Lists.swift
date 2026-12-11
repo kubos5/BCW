@@ -35,6 +35,7 @@ struct ListGroup<Content: View>: View {
                         // `.environment` leggerebbe ancora quelli predefiniti.
                         subviews[index]
                             .environment(\.listCellCorners, corners)
+                            .environment(\.listCellColor, background ?? Theme.card)
                             .modifier(ListCellBackground(color: background, corners: corners))
                     }
                 }
@@ -59,6 +60,10 @@ struct ListCellCorners: Equatable {
 
 extension EnvironmentValues {
     @Entry var listCellCorners = ListCellCorners(top: 20, bottom: 20)
+    /// Colore dello sfondo della voce (per le anteprime dei menu contestuali, `cellContextMenu`).
+    @Entry var listCellColor: Color? = nil
+    /// Margini della `SegmentCell` che contiene la voce (`nil` fuori da una `SegmentCell`).
+    @Entry var segmentCellInsets: EdgeInsets? = nil
     /// Le voci disegnano da sé lo sfondo (es. quelle scelte nel contenitore secondario).
     @Entry var listCellOwnsBackground = false
 }
@@ -70,9 +75,21 @@ private struct ListCellBackground: ViewModifier {
     func body(content: Content) -> some View {
         content
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(color ?? Theme.card, in: corners.shape)
+            // Una voce con `cellContextMenu` disegna da sé lo stesso sfondo: questo resterebbe al suo
+            // posto sotto l'anteprima sollevata (segnalato dall'utente, 4.1).
+            .backgroundPreferenceValue(CellDrawsBackgroundKey.self) { drawsOwn in
+                corners.shape.fill(drawsOwn ? Color.clear : color ?? Theme.card)
+            }
+            // Solo per questa voce: una lista dentro una voce non tocca la voce di fuori.
+            .transformPreference(CellDrawsBackgroundKey.self) { $0 = false }
             .clipShape(corners.shape)
     }
+}
+
+/// La voce disegna da sé lo sfondo della cella (`cellContextMenu`).
+private struct CellDrawsBackgroundKey: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
 }
 
 /// Titolo di una lista (14 punti, nel colore primario).
@@ -523,5 +540,45 @@ struct TextFieldRow: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
         .frame(minHeight: 56)
+    }
+}
+
+// MARK: - Menu contestuali delle voci
+
+extension View {
+    /// Menu contestuale di una voce di una lista segmentata: l'anteprima sollevata è tutta la cella, con il
+    /// suo sfondo e i suoi angoli, non solo il testo e le icone (prima nella Dashboard si sollevava solo
+    /// il contenuto). Dentro una `SegmentCell` la vista si allarga dei margini della cella per il menu e
+    /// poi li restituisce, quindi l'impaginazione non cambia.
+    ///
+    /// Angoli e colore arrivano da `ListGroup` con l'ambiente delle voci. La riga va usata con
+    /// `.equatable()` (verificato): senza, `Group(subviews:)` ne calcolava il corpo mentre raccoglieva le
+    /// voci, prima che l'ambiente fosse applicato, e l'anteprima tornava al solo contenuto.
+    func cellContextMenu<MenuItems: View>(@ViewBuilder _ menuItems: @escaping () -> MenuItems) -> some View {
+        modifier(CellContextMenu(menuItems: menuItems))
+    }
+}
+
+private struct CellContextMenu<MenuItems: View>: ViewModifier {
+    let menuItems: () -> MenuItems
+    @Environment(\.segmentCellInsets) private var insets
+    @Environment(\.listCellCorners) private var corners
+    @Environment(\.listCellColor) private var color
+
+    func body(content: Content) -> some View {
+        if let insets, let color {
+            content
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(insets)
+                .background(color, in: corners.shape)
+                .contentShape(.contextMenuPreview, corners.shape)
+                .contextMenu(menuItems: menuItems)
+                .padding(EdgeInsets(top: -insets.top, leading: -insets.leading,
+                                    bottom: -insets.bottom, trailing: -insets.trailing))
+                // Al posto di quello di `ListGroup`, che sotto l'anteprima sollevata si vedrebbe.
+                .preference(key: CellDrawsBackgroundKey.self, value: true)
+        } else {
+            content.contextMenu(menuItems: menuItems)
+        }
     }
 }

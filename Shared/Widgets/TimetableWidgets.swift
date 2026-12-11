@@ -332,7 +332,9 @@ private struct CompactLessonRow: View {
 
 // MARK: Medio e grande
 
-/// Medio: il giorno e le lezioni da quella in corso (o dalla prossima).
+/// Medio: il giorno e le lezioni da quella in corso (o dalla prossima) su due colonne (richiesta
+/// dell'utente, 4.1): si legge dall'alto della colonna a sinistra, poi quella a destra; la lezione in
+/// corso sta in cima alla prima.
 private struct TimetableMediumView: View {
     let day: TimetableWidgetDay
     let palette: WidgetPalette
@@ -340,7 +342,7 @@ private struct TimetableMediumView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             TimetableWidgetHeader(day: day, palette: palette, titleSize: 20)
-            TimetableRowList(day: day, blocks: blocks, palette: palette, showsHiddenCount: false)
+            TimetableRowList(day: day, blocks: blocks, palette: palette, showsHiddenCount: false, columns: 2)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
     }
@@ -380,6 +382,12 @@ private struct TimetableLargeView: View {
 /// angoli esterni dei gruppi sono piccoli (con quelli ampi dell'app le righe sembravano pillole).
 /// Mostra le righe che entrano, nello stile più comodo possibile: prima va via lo spazio in più
 /// delle righe e la seconda riga di quella in corso, poi le ultime lezioni ("+N altre lezioni").
+///
+/// Con due colonne (widget medio) le lezioni si leggono dall'alto della colonna a sinistra, poi
+/// quella a destra. Un gruppo diviso tra le colonne ha gli angoli esterni in fondo alla prima e in
+/// cima alla seconda; un intervallo proprio tra le due colonne non lascia stacchi. A parità di
+/// lezioni e stile si preferiscono colonne con lo stesso numero di righe (o una in più a sinistra),
+/// poi con più righe a destra (la lezione in corso, più alta, sta a sinistra).
 private struct TimetableRowList: View {
     /// Righe su una riga più alta o stretta.
     enum Style {
@@ -395,9 +403,15 @@ private struct TimetableRowList: View {
     let palette: WidgetPalette
     /// "+N altre lezioni" sotto l'ultima riga (nel medio una riga in più vale di più).
     var showsHiddenCount = true
+    /// 1 o 2 colonne.
+    var columns = 1
 
     /// Stacco tra due gruppi, dove c'era un intervallo.
     private static let groupGap: CGFloat = 5
+    /// Spazio tra le due colonne.
+    private static let columnGap: CGFloat = 8
+    /// Lezioni al massimo in due colonne (quattro righe per colonna non entrano comunque).
+    private static let maxTwoColumnLessons = 8
 
     private struct Variant: Identifiable {
         let count: Int
@@ -405,13 +419,21 @@ private struct TimetableRowList: View {
         /// La lezione in corso su due righe (con fino a quando, aula e docente).
         let expandsCurrent: Bool
         let hidden: Int
-        var id: String { "\(count)-\(style)-\(expandsCurrent)" }
+        /// Lezioni nella colonna a sinistra (con una colonna sola, tutte).
+        let leading: Int
+        /// Su due colonne solo se a destra c'è qualcosa: una lezione sola resta larga quanto il widget.
+        var isSplit: Bool { leading < count }
+        var id: String { "\(count)-\(style)-\(expandsCurrent)-\(leading)" }
     }
 
     var body: some View {
         ViewThatFits(in: .vertical) {
             ForEach(variants) { variant in
-                list(variant)
+                if variant.isSplit {
+                    twoColumns(variant)
+                } else {
+                    list(variant)
+                }
             }
         }
     }
@@ -421,24 +443,29 @@ private struct TimetableRowList: View {
     private var variants: [Variant] {
         let lessons = lessonCount
         let layouts: [(Style, Bool)] = [(.relaxed, true), (.compact, true), (.compact, false)]
-        return (1...max(1, lessons)).reversed().flatMap { count in
-            layouts.map { Variant(count: count, style: $0.0, expandsCurrent: $0.1, hidden: lessons - min(count, lessons)) }
+        let most = columns > 1 ? min(lessons, Self.maxTwoColumnLessons) : lessons
+        return (1...max(1, most)).reversed().flatMap { count in
+            layouts.flatMap { layout in
+                leadingCounts(count).map {
+                    Variant(count: count, style: layout.0, expandsCurrent: layout.1,
+                            hidden: lessons - min(count, lessons), leading: $0)
+                }
+            }
         }
     }
 
+    /// Quante lezioni mettere nella colonna a sinistra, nell'ordine in cui provarle.
+    private func leadingCounts(_ count: Int) -> [Int] {
+        guard columns > 1, count > 1 else { return [count] }
+        let half = (count + 1) / 2
+        // Pari: uguali, poi due in più a destra, poi due in più a sinistra. Dispari: una in più a sinistra,
+        // poi una in più a destra, poi tre in più a sinistra (i gruppi hanno stacchi diversi).
+        return [half, half - 1, half + 1].filter { $0 >= 1 && $0 < count }
+    }
+
     private func list(_ variant: Variant) -> some View {
-        let corner = palette.radii.s
-        return VStack(alignment: .leading, spacing: Self.groupGap) {
-            ForEach(groups(count: variant.count), id: \.first!.id) { group in
-                VStack(spacing: 2) {
-                    ForEach(Array(group.enumerated()), id: \.element.id) { index, block in
-                        TimetableLessonRow(day: day, block: block, palette: palette, style: variant.style,
-                                           expandsCurrent: variant.expandsCurrent,
-                                           corners: (index == 0 ? corner : palette.radii.xs,
-                                                     index == group.count - 1 ? corner : palette.radii.xs))
-                    }
-                }
-            }
+        VStack(alignment: .leading, spacing: Self.groupGap) {
+            column(groups(shownBlocks(count: variant.count)), variant: variant, narrow: false)
             if variant.hidden > 0, showsHiddenCount {
                 Text(variant.hidden == 1 ? "+1 altra lezione" : "+\(variant.hidden) altre lezioni")
                     .font(palette.font(11, weight: 600))
@@ -448,25 +475,70 @@ private struct TimetableRowList: View {
         }
     }
 
-    /// Le prime `count` lezioni in gruppi: un intervallo, o più di 5 minuti tra una lezione e la
-    /// successiva, chiudono il gruppo.
-    private func groups(count: Int) -> [[TimetableBlock]] {
+    private func twoColumns(_ variant: Variant) -> some View {
+        let shown = shownBlocks(count: variant.count)
+        // Si divide prima della lezione numero `leading + 1`: un intervallo proprio lì resta in fondo alla
+        // prima colonna, dove (come in cima alla seconda) non lascia stacchi.
+        var seen = 0
+        let split = shown.firstIndex { block in
+            guard !block.isBreak else { return false }
+            seen += 1
+            return seen > variant.leading
+        } ?? shown.endIndex
+        return HStack(alignment: .top, spacing: Self.columnGap) {
+            column(groups(Array(shown[..<split])), variant: variant, narrow: true)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            column(groups(Array(shown[split...])), variant: variant, narrow: true)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        }
+    }
+
+    private func column(_ groups: [[TimetableBlock]], variant: Variant, narrow: Bool) -> some View {
+        let corner = palette.radii.s
+        return VStack(alignment: .leading, spacing: Self.groupGap) {
+            ForEach(groups, id: \.first!.id) { group in
+                VStack(spacing: 2) {
+                    ForEach(Array(group.enumerated()), id: \.element.id) { index, block in
+                        TimetableLessonRow(day: day, block: block, palette: palette, style: variant.style,
+                                           expandsCurrent: variant.expandsCurrent, narrow: narrow,
+                                           corners: (index == 0 ? corner : palette.radii.xs,
+                                                     index == group.count - 1 ? corner : palette.radii.xs))
+                    }
+                }
+            }
+        }
+    }
+
+    /// I blocchi (intervalli compresi) fino alla lezione numero `count`.
+    private func shownBlocks(count: Int) -> [TimetableBlock] {
+        var shown = 0
+        var result: [TimetableBlock] = []
+        for block in blocks {
+            if !block.isBreak {
+                guard shown < count else { break }
+                shown += 1
+            }
+            result.append(block)
+        }
+        return result
+    }
+
+    /// Le lezioni in gruppi: un intervallo, o più di 5 minuti tra una lezione e la successiva,
+    /// chiudono il gruppo.
+    private func groups(_ blocks: [TimetableBlock]) -> [[TimetableBlock]] {
         var groups: [[TimetableBlock]] = []
         var current: [TimetableBlock] = []
-        var shown = 0
         for block in blocks {
             if block.isBreak {
                 if !current.isEmpty { groups.append(current) }
                 current = []
                 continue
             }
-            guard shown < count else { break }
             if let previous = current.last, block.start > previous.end + 5 {
                 groups.append(current)
                 current = []
             }
             current.append(block)
-            shown += 1
         }
         if !current.isEmpty { groups.append(current) }
         return groups
@@ -475,13 +547,15 @@ private struct TimetableRowList: View {
 
 /// Riga di una lezione come nella lista della scheda Orario: ora, tinta e materia (con l'aula).
 /// Quella in corso sta nel contenitore primario, più alta, con "In corso" a destra e sotto la
-/// materia fino a quando, l'aula e il docente; quelle finite sono sbiadite.
+/// materia fino a quando, l'aula e il docente; quelle finite sono sbiadite. Stretta (una delle due
+/// colonne del medio): meno spazio attorno all'ora, l'aula solo se entra per intero e niente docente.
 private struct TimetableLessonRow: View {
     let day: TimetableWidgetDay
     let block: TimetableBlock
     let palette: WidgetPalette
     let style: TimetableRowList.Style
     var expandsCurrent = true
+    var narrow = false
     let corners: (top: CGFloat, bottom: CGFloat)
 
     var body: some View {
@@ -489,7 +563,7 @@ private struct TimetableLessonRow: View {
         let expanded = isCurrent && expandsCurrent
         let foreground = isCurrent ? palette.onContainer("primary") : palette.ink
         let secondary = isCurrent ? palette.onContainer("primary").opacity(0.8) : palette.secondaryInk
-        HStack(alignment: .center, spacing: 10) {
+        HStack(alignment: .center, spacing: narrow ? 6 : 10) {
             VStack(alignment: .trailing, spacing: 0) {
                 Text(TimeOfDay.string(block.start))
                     .font(palette.numeral(13, weight: 650))
@@ -502,7 +576,8 @@ private struct TimetableLessonRow: View {
             }
             .lineLimit(1)
             .fixedSize()
-            .frame(width: 42, alignment: .trailing)
+            // "10:00" in grassetto è largo circa 38 punti: con 36 sbordava fino al margine della riga.
+            .frame(width: narrow ? 40 : 42, alignment: .trailing)
             RoundedRectangle(cornerRadius: 2, style: .continuous)
                 .fill(palette.tint(block.first.tint))
                 .frame(width: 4)
@@ -517,6 +592,12 @@ private struct TimetableLessonRow: View {
                         titleLine(foreground: foreground, secondary: secondary, showsRoom: false, showsBadge: true)
                         titleLine(foreground: foreground, secondary: secondary, showsRoom: false, showsBadge: false)
                     }
+                } else if narrow {
+                    // L'aula solo se entra per intero (tagliata a metà accanto alla materia non si legge).
+                    ViewThatFits(in: .horizontal) {
+                        titleLine(foreground: foreground, secondary: secondary, showsRoom: true, showsBadge: true)
+                        titleLine(foreground: foreground, secondary: secondary, showsRoom: false, showsBadge: true)
+                    }
                 } else {
                     titleLine(foreground: foreground, secondary: secondary, showsRoom: true, showsBadge: true)
                 }
@@ -530,8 +611,8 @@ private struct TimetableLessonRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.vertical, expanded ? 9 : (style == .relaxed ? 8 : 5))
-        .padding(.leading, 4)
-        .padding(.trailing, 10)
+        .padding(.leading, narrow ? 6 : 4)
+        .padding(.trailing, narrow ? 8 : 10)
         // Lo spazio che avanza si divide tra le righe, fino a un'altezza comoda.
         .frame(maxHeight: expanded ? 60 : style.maxHeight)
         .background(isCurrent ? palette.container("primary") : palette.eventFill(block.first.tint),
@@ -548,11 +629,14 @@ private struct TimetableLessonRow: View {
                 .font(palette.font(day.isCurrent(block) && expandsCurrent ? 15 : (style == .compact ? 13 : 14), weight: 600))
                 .foregroundStyle(foreground)
                 .lineLimit(1)
+                // Stretta: prima di troncare la materia la si rimpicciolisce un poco.
+                .minimumScaleFactor(narrow ? 0.85 : 1)
             if showsRoom, !block.room.isEmpty {
                 Text(block.room)
                     .font(palette.font(11))
                     .foregroundStyle(secondary)
                     .lineLimit(1)
+                    .fixedSize(horizontal: narrow, vertical: false)
                     .layoutPriority(-1)
             }
             Spacer(minLength: 0)
@@ -582,7 +666,7 @@ private struct TimetableLessonRow: View {
 
     private var currentDetail: String {
         var parts = ["Fino alle \(TimeOfDay.string(block.end))"]
-        parts += [block.room, block.teacher].filter { !$0.isEmpty }
+        parts += (narrow ? [block.room] : [block.room, block.teacher]).filter { !$0.isEmpty }
         return parts.joined(separator: " · ")
     }
 }

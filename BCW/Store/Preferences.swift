@@ -10,6 +10,24 @@ enum DashboardMode: String, CaseIterable, Identifiable {
     var icon: String { self == .list ? "list" : "calendar" }
 }
 
+/// Aspetto dell'immagine profilo in Tu con BCW+ (Impostazioni › Generale › BCW+, richiesta dell'utente, 4.1).
+enum PlusAvatarStyle: String, CaseIterable, Identifiable {
+    /// L'emblema: contorno ondulato, cerchio esterno e le scritte "BCW+" e "SBLOCCATO".
+    case emblem
+    /// Solo il contorno ondulato attorno all'avatar.
+    case outline
+    /// L'avatar senza decorazioni.
+    case plain
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .emblem: "Emblema"
+        case .outline: "Contorno"
+        case .plain: "Semplice"
+        }
+    }
+}
+
 /// Vista della scheda Orario.
 enum TimetableMode: String, CaseIterable, Identifiable {
     case list, calendar, day
@@ -173,14 +191,27 @@ final class Preferences {
     /// Attività in diretta "Orario di oggi" avviata da sola nei giorni con lezioni (solo su questo
     /// dispositivo, come le notifiche).
     var liveActivities: Bool { didSet { defaults.set(liveActivities, forKey: "liveActivities") } }
-    /// Tempo in formato compatto ("1h39", "45min", "15s") nella Dynamic Island, ai lati della
-    /// fotocamera (solo su questo dispositivo, come le attività in diretta).
-    var liveActivityCompactTime: Bool {
-        didSet { defaults.set(liveActivityCompactTime, forKey: "liveActivityCompactTime") }
+    /// Tempo in formato esteso ("1:23:45") nella Dynamic Island, ai lati della fotocamera; di serie è
+    /// compatto ("1h23", "45min", "15s"). Richiesta dell'utente (4.1): prima l'interruttore era il
+    /// contrario ("Tempo in formato compatto", `liveActivityCompactTime`, spento di serie). Solo su
+    /// questo dispositivo, come le attività in diretta.
+    var liveActivityExtendedTime: Bool {
+        didSet { defaults.set(liveActivityExtendedTime, forKey: "liveActivityExtendedTime") }
+    }
+    /// Cosa fa un tocco sull'attività in diretta (di serie l'Orario sul giorno, come prima). Solo su
+    /// questo dispositivo.
+    var liveActivityTapAction: LiveActivityTapAction {
+        didSet { defaults.set(liveActivityTapAction.rawValue, forKey: "liveActivityTapAction") }
     }
     /// Tipi di novità per cui arriva una notifica (`NewsNotifications`).
     var newsNotifications: Set<NewsKind> {
         didSet { defaults.set(newsNotifications.map(\.rawValue), forKey: "newsNotifications") }
+    }
+    /// Notifiche senza i dettagli (voti, testi, docenti): dicono solo cosa c'è di nuovo, per la privacy
+    /// o per non rovinarsi la sorpresa (richiesta dell'utente, 4.1). Solo su questo dispositivo, come le
+    /// notifiche.
+    var notificationsHideDetails: Bool {
+        didSet { defaults.set(notificationsHideDetails, forKey: "notificationsHideDetails") }
     }
     /// La scheda Orario nella barra delle schede (Impostazioni › Orario). Nascosta, l'orario resta
     /// per widget e attività in diretta.
@@ -190,6 +221,11 @@ final class Preferences {
     /// Banner di BCW+ (o della build GitHub) in cima alle Impostazioni. Si nasconde solo dopo
     /// l'acquisto o nella build GitHub; si rimostra da Impostazioni › Generale (solo su questo dispositivo).
     var showsPlusBanner: Bool { didSet { defaults.set(showsPlusBanner, forKey: "showsPlusBanner") } }
+    /// Aspetto dell'immagine profilo in Tu con BCW+ (sincronizzato come impostazione). Non tocca il bordo
+    /// dell'avatar in alto a destra sull'iPad.
+    var plusAvatarStyle: PlusAvatarStyle {
+        didSet { defaults.set(plusAvatarStyle.rawValue, forKey: "plusAvatarStyle"); syncedChanged() }
+    }
     /// Build GitHub: avviso quando su GitHub c'è una versione nuova (Impostazioni › Generale, solo su
     /// questo dispositivo). La build dell'App Store non avvisa: si aggiorna da sola.
     var updateAlerts: Bool { didSet { defaults.set(updateAlerts, forKey: "updateAlerts") } }
@@ -219,11 +255,16 @@ final class Preferences {
         titleAbbreviation = TitleAbbreviation(rawValue: defaults.string(forKey: "titleAbbreviation") ?? "") ?? .automatic
         collapsedSections = Set(defaults.stringArray(forKey: "collapsedSections") ?? [])
         newsNotifications = Set((defaults.stringArray(forKey: "newsNotifications") ?? []).compactMap(NewsKind.init(rawValue:)))
+        notificationsHideDetails = defaults.bool(forKey: "notificationsHideDetails")
         // `bool(forKey:)` legge anche i valori passati come argomenti di avvio (`-liveActivities NO`).
         liveActivities = defaults.object(forKey: "liveActivities") == nil || defaults.bool(forKey: "liveActivities")
-        liveActivityCompactTime = defaults.bool(forKey: "liveActivityCompactTime")
+        liveActivityExtendedTime = defaults.bool(forKey: "liveActivityExtendedTime")
+        liveActivityTapAction = LiveActivityTapAction(rawValue: defaults.string(forKey: "liveActivityTapAction") ?? "") ?? .timetable
+        // L'interruttore del formato compatto (4.0) è stato invertito: si riparte dal compatto.
+        defaults.removeObject(forKey: "liveActivityCompactTime")
         showsTimetableTab = defaults.object(forKey: "showsTimetableTab") == nil || defaults.bool(forKey: "showsTimetableTab")
         showsPlusBanner = defaults.object(forKey: "showsPlusBanner") == nil || defaults.bool(forKey: "showsPlusBanner")
+        plusAvatarStyle = PlusAvatarStyle(rawValue: defaults.string(forKey: "plusAvatarStyle") ?? "") ?? .emblem
         updateAlerts = defaults.object(forKey: "updateAlerts") == nil || defaults.bool(forKey: "updateAlerts")
         // La barra di avanzamento della giornata (3.2.1) non c'è più.
         defaults.removeObject(forKey: "showsDayProgress")
@@ -262,6 +303,7 @@ final class Preferences {
             "titleAbbreviation": .string(titleAbbreviation.rawValue),
             "appearance": .string(appearance.rawValue),
             "showsTimetableTab": .bool(showsTimetableTab),
+            "plusAvatarStyle": .string(plusAvatarStyle.rawValue),
         ]
     }
 
@@ -302,6 +344,9 @@ final class Preferences {
             appearance = value
         }
         if let value = values["showsTimetableTab"]?.bool, value != showsTimetableTab { showsTimetableTab = value }
+        if let value = values["plusAvatarStyle"]?.string.flatMap(PlusAvatarStyle.init(rawValue:)), value != plusAvatarStyle {
+            plusAvatarStyle = value
+        }
     }
 
     func isCollapsed(_ section: DashboardSection) -> Bool { collapsedSections.contains(section.rawValue) }

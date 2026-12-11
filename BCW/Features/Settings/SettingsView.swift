@@ -3,7 +3,19 @@ import SwiftUI
 /// Sottopagine delle Impostazioni.
 enum SettingsPane: String, CaseIterable, Identifiable {
     case general, appearance, grades, dashboard, timetable, notifications, accounts
+    /// Menu di debug: solo nella build GitHub (`showsDebug`).
+    case debug
     var id: String { rawValue }
+
+    /// La voce Debug c'è solo nella build GitHub (richiesta dell'utente, 4.1), e solo se l'utente la mostra
+    /// (`DebugOverrides.menuVisible`, di serie spenta).
+    static var showsDebug: Bool {
+        #if APPSTORE
+        false
+        #else
+        DebugOverrides.shared.menuVisible
+        #endif
+    }
 
     var title: String {
         switch self {
@@ -14,6 +26,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .timetable: "Orario"
         case .notifications: "Notifiche"
         case .accounts: "Account"
+        case .debug: "Debug"
         }
     }
 
@@ -26,6 +39,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .timetable: "timetable"
         case .notifications: "bellActive"
         case .accounts: "users"
+        case .debug: "tune"
         }
     }
 
@@ -38,6 +52,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .timetable: Theme.subject(3)
         case .notifications: Theme.fair
         case .accounts: Theme.subject(5)
+        case .debug: Theme.error
         }
     }
 
@@ -58,6 +73,12 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .timetable: TimetableSettingsSection()
         case .notifications: NotificationSettingsSection()
         case .accounts: AccountsSettingsPane()
+        case .debug:
+            #if APPSTORE
+            EmptyView()
+            #else
+            DebugMenuContent()
+            #endif
         }
     }
 }
@@ -95,6 +116,11 @@ struct SettingsView: View {
                         ListGroup {
                             selectable(.accounts)
                         }
+                        if SettingsPane.showsDebug {
+                            ListGroup {
+                                selectable(.debug)
+                            }
+                        }
                     }
                 } main: {
                     VStack(spacing: 24) {
@@ -122,13 +148,12 @@ struct SettingsView: View {
                             link(.notifications)
                         }
                         ListGroup {
-                            NavigationLink {
-                                AccountView()
-                            } label: {
-                                NavigationRow(SettingsPane.accounts.title, icon: SettingsPane.accounts.icon,
-                                              tint: SettingsPane.accounts.tint)
+                            link(.accounts)
+                        }
+                        if SettingsPane.showsDebug {
+                            ListGroup {
+                                link(.debug)
                             }
-                            .buttonStyle(.listRow)
                         }
                     }
                     .pagePadding()
@@ -147,7 +172,7 @@ struct SettingsView: View {
             }
             .dismissesWhenSplit()
         }
-        // Sull'iPhone la pagina non si affianca mai, quindi questo non scatta.
+        // Anche ruotando l'iPhone dall'orizzontale al verticale.
         .onChange(of: isSplit) { _, split in
             // Di nuovo affiancata il pannello aperto nella pila si chiude da sé (`dismissesWhenSplit`)
             // e `pane` è ancora quello: ricompare accanto all'elenco.
@@ -166,9 +191,13 @@ struct SettingsView: View {
         }
     }
 
+    /// Voce dell'elenco in colonna: apre il pannello nella pila e lo sceglie, così ruotando l'iPhone (o
+    /// allargando la finestra) passa accanto all'elenco quello aperto per ultimo, non una scelta vecchia.
     private func link(_ pane: SettingsPane) -> some View {
-        NavigationLink {
-            SettingsPaneView(pane: pane)
+        Button {
+            self.pane = pane
+            paneChosen = true
+            collapsedPane = pane
         } label: {
             NavigationRow(pane.title, icon: pane.icon, tint: pane.tint)
         }
@@ -238,95 +267,6 @@ struct GradeSettingsSection: View {
     }
 }
 
-struct NotificationSettingsSection: View {
-    @Environment(AppModel.self) private var model
-    @State private var notificationsDenied = false
-    /// "Aggiorna app in background" spento (o limitato) per BCW: le novità arrivano solo aprendola.
-    @State private var backgroundRefreshUnavailable = false
-
-    var body: some View {
-        @Bindable var preferences = model.preferences
-
-        ListGroup("Promemoria", footer: "Ricevi una notifica la sera prima di ogni compito o verifica. I compiti segnati come fatti vengono saltati.") {
-            ToggleRow("Promemoria compiti e verifiche", icon: "bell", isOn: $preferences.homeworkReminders)
-                .onChange(of: preferences.homeworkReminders) { _, enabled in
-                    Task {
-                        if enabled {
-                            let granted = await Reminders.requestAuthorization()
-                            if !granted {
-                                notificationsDenied = true
-                                model.preferences.homeworkReminders = false
-                            }
-                        }
-                        await model.rescheduleReminders()
-                    }
-                }
-            if preferences.homeworkReminders {
-                SelectRow("Orario", icon: "clock", selection: $preferences.reminderHour,
-                          options: (14...22).map { ($0, "\($0):00", nil) })
-                    .onChange(of: preferences.reminderHour) { Task { await model.rescheduleReminders() } }
-            }
-            ShareLink(item: AgendaCalendarFile(events: model.agenda.filter { $0.begin >= Date().startOfDay },
-                                               reminderHour: preferences.homeworkReminders ? preferences.reminderHour : nil),
-                      preview: SharePreview("Agenda di BCW")) {
-                ListRow("Esporta l'agenda nel Calendario", titleColor: Theme.primary, leading: {
-                    FormIcon("calendarPlus", color: Theme.primary)
-                }, trailing: { EmptyView() })
-            }
-            .buttonStyle(.listRow)
-        }
-        .m3Dialog("Notifiche disattivate", isPresented: $notificationsDenied,
-                  message: "Per ricevere i promemoria consenti le notifiche a BCW nelle Impostazioni di iOS.") {
-            [.cancel("OK"), DialogAction(title: "Apri Impostazioni", style: .strong) {
-                Platform.openNotificationSettings()
-            }]
-        }
-
-        ListGroup("Novità", footer: "Una notifica per ogni novità, anche con BCW in secondo piano. È iOS a decidere quando aggiornare: possono arrivare in ritardo, e non arrivano se chiudi BCW dal selettore delle app.") {
-            if !preferences.newsNotifications.isEmpty && backgroundRefreshUnavailable {
-                Button {
-                    Platform.openNotificationSettings()
-                } label: {
-                    ListRow("Aggiornamento in background spento",
-                            subtitle: "Le notifiche arrivano solo aprendo BCW. Tocca per attivarlo nelle Impostazioni di iOS.",
-                            titleColor: Theme.error) {
-                        FormIcon("alertTriangle", color: Theme.error)
-                    } trailing: {
-                        Icon("externalLink", size: 18)
-                            .foregroundStyle(Theme.onSurfaceVariant)
-                    }
-                }
-                .buttonStyle(.listRow)
-            }
-            ForEach(NewsKind.allCases) { kind in
-                ToggleRow(kind.title, icon: kind.icon, isOn: Binding {
-                    preferences.newsNotifications.contains(kind)
-                } set: { isOn in
-                    if isOn { enableNews(kind) } else { preferences.newsNotifications.remove(kind) }
-                })
-            }
-        }
-        .onChange(of: preferences.newsNotifications) {
-            NewsNotifications.scheduleBackgroundRefresh(model: model)
-        }
-        .onAppear { backgroundRefreshUnavailable = BackgroundRefresh.isUnavailable }
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.backgroundRefreshStatusDidChangeNotification)) { _ in
-            backgroundRefreshUnavailable = BackgroundRefresh.isUnavailable
-        }
-    }
-
-    /// Attiva un tipo di novità chiedendo prima il permesso per le notifiche.
-    private func enableNews(_ kind: NewsKind) {
-        model.preferences.newsNotifications.insert(kind)
-        Task {
-            if !(await Reminders.requestAuthorization()) {
-                notificationsDenied = true
-                model.preferences.newsNotifications.remove(kind)
-            }
-        }
-    }
-}
-
 struct DashboardSettingsSection: View {
     @Environment(AppModel.self) private var model
 
@@ -363,13 +303,34 @@ struct AboutSettingsSection: View {
     @Environment(OverlayHost.self) private var host: OverlayHost?
     @Environment(\.openURL) private var openURL
     @State private var loadingNotes = false
+    #if !APPSTORE
+    /// Tocchi di fila su "Versione" (entro 2 secondi l'uno dall'altro).
+    @State private var versionTaps = UnobservedValue<(count: Int, last: Date)>((0, .distantPast))
+    #endif
 
     var body: some View {
         ListGroup("Informazioni", footer: model.isCloud
                   ? "BCW (Better ClasseViVa) è un'app non ufficiale, non affiliata a Gruppo Spaggiari Parma S.p.A. Le credenziali sono salvate cifrate nel tuo account BCW e nel Portachiavi."
                   : "BCW (Better ClasseViVa) è un'app non ufficiale, non affiliata a Gruppo Spaggiari Parma S.p.A. Le credenziali restano nel Portachiavi e vanno solo ai server di Classeviva.") {
             ValueRow("Versione", value: AppVersion.installed, monospaced: true)
+                #if !APPSTORE
+                // Via di riserva per il menu di debug nascosto (richiesta dell'utente, 4.1): 7 tocchi, come
+                // le opzioni sviluppatore di Android. Serve quando la voce in "Build GitHub" non c'è (BCW+
+                // simulata come nella build dell'App Store).
+                .contentShape(.rect)
+                .onTapGesture(perform: versionTapped)
+                #endif
             ValueRow("Build", value: BuildVariant.current.title, monospaced: true)
+            // Senza un App Group in comune con i widget (IPA installati con alcune app, build con un altro
+            // team) i widget non ricevono i dati: lo dicono loro e lo dice anche questa voce (4.1).
+            if !WidgetExporter.isSharedStorageAvailable {
+                ListRow("Widget non disponibili",
+                        subtitle: "Questa installazione di BCW non ha un App Group in comune con i widget.") {
+                    FormIcon("widgets")
+                } trailing: {
+                    EmptyView()
+                }
+            }
             // Le note della release su GitHub (richiesta dell'utente, 4.0), nello stesso foglio che si apre
             // dopo un aggiornamento.
             Button(action: showReleaseNotes) {
@@ -399,6 +360,29 @@ struct AboutSettingsSection: View {
             .buttonStyle(.listRow)
         }
     }
+
+    #if !APPSTORE
+    private func versionTapped() {
+        let debug = DebugOverrides.shared
+        let now = Date()
+        let count = now.timeIntervalSince(versionTaps.value.last) < 2 ? versionTaps.value.count + 1 : 1
+        versionTaps.value = (count, now)
+        guard !debug.menuVisible else {
+            if count >= 3 { host?.showToast("Il menu di debug è già attivo", icon: "tune") }
+            return
+        }
+        if count >= 7 {
+            versionTaps.value = (0, .distantPast)
+            Haptics.success()
+            withAnimation(Motion.spatial) { debug.menuVisible = true }
+            host?.showToast("Menu di debug attivo: lo trovi in fondo alle Impostazioni", icon: "tune")
+        } else if count >= 3 {
+            Haptics.selection()
+            let left = 7 - count
+            host?.showToast(left == 1 ? "Ancora 1 tocco per il menu di debug" : "Ancora \(left) tocchi per il menu di debug", icon: "tune")
+        }
+    }
+    #endif
 
     private func showReleaseNotes() {
         Haptics.tap()
@@ -501,6 +485,17 @@ struct AppearanceSettingsSection: View {
 
         ListGroup("Interfaccia", footer: "Con Liquid Glass barre e menu sono quelli di sistema, in vetro. Senza, tutta l'interfaccia è in Material 3 Expressive, come BCW per il web.") {
             ToggleRow("Liquid Glass", subtitle: theme.liquidGlass ? "Sì" : "No", icon: "sparkles", isOn: $theme.liquidGlass)
+        }
+
+        // Sull'iPad: la spaziatura della barra di navigazione laterale, come nella versione web (4.0.1).
+        if WindowClass.isPad {
+            ListGroup("Barra laterale", footer: theme.liquidGlass
+                      ? "Quanto sono vicine le sezioni nella barra a sinistra. Con Liquid Glass la barra è quella di sistema: la spaziatura vale senza."
+                      : "Quanto sono vicine le sezioni nella barra a sinistra, con la finestra larga. Vale solo per questo iPad.") {
+                SelectRow("Spaziatura", subtitle: theme.railDensity.subtitle, icon: "densityMedium",
+                          selection: $theme.railDensity.animation(Motion.spatial),
+                          options: RailDensity.allCases.map { ($0, $0.title, nil) })
+            }
         }
 
         ListGroup("Colore d'accento", footer: "Tutti i colori di BCW nascono da quello scelto, con i colori dinamici di Material 3. Materie, voti e assenze tengono i loro colori.") {
@@ -967,6 +962,10 @@ struct AccountsSection: View {
 
     private var footer: String {
         let tap = "Tocca un account per passare ad esso."
+        // Nella demo si esce toccando un account (il popup non ha più "Esci dalla demo").
+        if model.isDemo, !model.accounts.isEmpty {
+            return "Stai usando la demo: tocca un account per uscire e tornare ai tuoi dati."
+        }
         if model.isCloud {
             let base = "Gli account Classeviva abbinati all'account BCW \(model.cloud?.user.username ?? ""): li ritrovi accedendo con l'account BCW su qualsiasi dispositivo."
             return model.accounts.count > 1 ? "\(base) \(tap)" : base

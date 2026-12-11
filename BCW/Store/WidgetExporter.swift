@@ -22,6 +22,13 @@ final class WidgetExporter {
     /// L'ultima istantanea scritta su disco, per non riscrivere (e ricaricare) lo stesso contenuto.
     @ObservationIgnored private var written: WidgetSnapshot?
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
+    /// I widget non sono ancora stati ricaricati da questo processo.
+    @ObservationIgnored private var needsInitialReload = true
+
+    /// I widget possono leggere i dati dell'app: c'è un contenitore condiviso e, per quanto dice il profilo
+    /// dell'estensione, anche i widget lo hanno (`AppGroup.sharesWithWidgets`). Senza, Impostazioni ›
+    /// Generale › Informazioni lo dice.
+    static var isSharedStorageAvailable: Bool { AppGroup.sharesWithWidgets }
 
     /// Attesa prima di ricostruire: unisce i cambiamenti ravvicinati.
     private static let delay: Duration = .milliseconds(700)
@@ -60,6 +67,11 @@ final class WidgetExporter {
         pending?.cancel()
         pending = nil
         guard let model else { return }
+        // Avviata in background prima del primo sblocco (attività programmata, aggiornamento in background)
+        // l'app non legge preferenze né Portachiavi: un'istantanea fatta così direbbe "nessun accesso" (e
+        // chiuderebbe l'attività in diretta). Non si scrive nulla: il processo esce allo sblocco
+        // (`ProtectedData.restartWhenAvailableIfNeeded`) e i widget tengono l'istantanea di prima.
+        guard ProtectedData.isAvailableAtLaunch else { return }
         var snapshot: WidgetSnapshot?
         withObservationTracking {
             snapshot = Self.makeSnapshot(model: model)
@@ -71,10 +83,20 @@ final class WidgetExporter {
         current = snapshot
         // L'attività in diretta usa gli stessi dati (e controlla da sé se qualcosa è cambiato).
         model.liveActivities.update(snapshot: snapshot)
-        if let written, written.hasSameContent(as: snapshot) { return }
+        if let written, written.hasSameContent(as: snapshot) {
+            // Stesso contenuto già su disco: i widget lo hanno, ma la prima volta in questo processo li si
+            // ricarica comunque. Una linea temporale fatta senza dati (es. dopo un riavvio, con il file ancora
+            // protetto) resterebbe altrimenti fino alla mezzanotte, perché il contenuto non cambia.
+            if needsInitialReload {
+                needsInitialReload = false
+                WidgetCenter.shared.reloadAllTimelines()
+            }
+            return
+        }
         do {
             try snapshot.save()
             written = snapshot
+            needsInitialReload = false
             WidgetCenter.shared.reloadAllTimelines()
         } catch {
             #if DEBUG
@@ -150,8 +172,14 @@ final class WidgetExporter {
     /// Solo DEBUG, `-BCWWidgetNowLesson YES`: per provare i widget veri a qualsiasi ora, gli orari
     /// dell'istantanea si spostano in modo che la prima lezione di oggi sia cominciata da 20 minuti.
     private static func applyTestShift(days: inout [WidgetSnapshot.Day], week: inout [[WidgetSnapshot.Event]], now: Date) {
-        #if DEBUG
-        guard UserDefaults.standard.bool(forKey: "BCWWidgetNowLesson"),
+        #if DEBUG || !APPSTORE
+        #if !APPSTORE
+        // Menu di debug (osservato: cambiandolo l'istantanea si rifà da sé).
+        let forced = DebugOverrides.shared.widgetNowLesson
+        #else
+        let forced = false
+        #endif
+        guard forced || UserDefaults.standard.bool(forKey: "BCWWidgetNowLesson"),
               let first = days.first?.events.filter({ !$0.isBreak }).map(\.start).min() else { return }
         let shift = BCWShared.minutes(of: now) - 20 - first
         func shifted(_ events: [WidgetSnapshot.Event]) -> [WidgetSnapshot.Event] {

@@ -32,6 +32,14 @@ nonisolated struct WindowLayout: Equatable, Sendable {
 
     @MainActor static func resolve(width: CGFloat, sizeClass: UserInterfaceSizeClass?, previous: WindowLayout) -> WindowLayout {
         guard WindowClass.isPad else { return WindowLayout() }
+        #if !APPSTORE
+        // Menu di debug: classe della finestra forzata.
+        switch DebugOverrides.shared.windowClass {
+        case .automatic: break
+        case .compact: return WindowLayout()
+        case .regular: return WindowLayout(windowClass: .regular, railExpands: width >= WindowClass.railExpandedWidth)
+        }
+        #endif
         #if DEBUG
         // Per le prove: `-BCWWindowClass compact|regular` forza la classe (solo su iPad), anche a
         // finestra aperta con lo script di prova (`class=compact`).
@@ -58,6 +66,32 @@ extension EnvironmentValues {
     @Entry var railExpands = false
     /// Margine laterale delle pagine: 16 punti, 24 sull'iPad con la finestra larga.
     @Entry var pageGutter: CGFloat = 16
+    /// iPad con la finestra più larga che alta (sempre falso sull'iPhone): l'iPad disegnato nelle
+    /// anteprime dell'introduzione è in orizzontale.
+    @Entry var windowIsLandscape = false
+    /// iPhone in orizzontale (sempre falso sull'iPad e nei fogli): schermo molto più largo che alto.
+    /// Barra di navigazione laterale al posto di quella in basso, titoli piccoli, pagine affiancate
+    /// come sull'iPad largo ma con le misure del telefono (`PhoneLandscape`). La classe della
+    /// finestra resta `compact`: le parti solo dell'iPad (sezioni di Tu tra le schede, barra
+    /// superiore, pannello) non ci sono.
+    @Entry var phoneLandscape = false
+}
+
+extension EnvironmentValues {
+    /// Pagine affiancate e colonne: iPad con la finestra larga o iPhone in orizzontale.
+    var widePage: Bool { windowClass == .regular || phoneLandscape }
+}
+
+/// Misure dell'iPhone in orizzontale (circa 874 × 402 punti sull'iPhone 17, con 62 punti di zona non
+/// sicura ai lati e 21 in basso): poco spazio in altezza, quindi colonne laterali strette e
+/// componenti più bassi.
+enum PhoneLandscape {
+    /// Larghezza massima delle colonne laterali delle pagine affiancate (380 sull'iPad).
+    static let sideWidth: CGFloat = 272
+    /// Barra di navigazione laterale (senza Liquid Glass).
+    static let railWidth: CGFloat = 80
+    /// Ore della settimana dell'Orario (52 sull'iPad, 60 nella vista Giorno del telefono).
+    static let hourHeight: CGFloat = 44
 }
 
 /// Misura la finestra e mette la sua classe nell'ambiente (in `RootView`, dopo `overlayHost`
@@ -68,11 +102,32 @@ struct WindowLayoutReader: ViewModifier {
     /// Ultima larghezza misurata, per ricalcolare la classe quando cambia solo la classe di
     /// dimensione (non osservata: cambia a ogni passo del ridimensionamento).
     @State private var width = UnobservedValue<CGFloat>(0)
+    @State private var landscape = false
+    @State private var phoneLandscape = false
 
     func body(content: Content) -> some View {
-        content
+        let isPad = WindowClass.isPad
+        return content
             .environment(\.windowClass, layout.windowClass)
             .environment(\.railExpands, layout.railExpands)
+            .environment(\.windowIsLandscape, landscape)
+            .environment(\.phoneLandscape, phoneLandscape)
+            // L'orientamento si misura su uno sfondo che ignora le zone sicure: la radice si accorcia con la
+            // tastiera, e su un iPhone piccolo in verticale (o sull'iPad) l'altezza rimasta poteva scendere
+            // sotto la larghezza mentre si scriveva.
+            .background {
+                Color.clear
+                    .ignoresSafeArea()
+                    // Solo il passaggio (un `Bool`), e solo sull'iPad.
+                    .onGeometryChange(for: Bool.self) { isPad && $0.size.width > $0.size.height } action: { landscape = $0 }
+                    // iPhone in orizzontale: anche qui solo il passaggio, senza animazione (la struttura cambia di
+                    // colpo, sotto la rotazione di sistema).
+                    .onGeometryChange(for: Bool.self) { !isPad && $0.size.width > $0.size.height } action: { value in
+                        var transaction = Transaction()
+                        transaction.disablesAnimations = true
+                        withTransaction(transaction) { phoneLandscape = value }
+                    }
+            }
             .onGeometryChange(for: WindowLayout.self) { proxy in
                 WindowLayout.resolve(width: proxy.size.width, sizeClass: sizeClass, previous: layout)
             } action: { new in
@@ -82,6 +137,11 @@ struct WindowLayoutReader: ViewModifier {
             .onChange(of: sizeClass) { _, sizeClass in
                 update(WindowLayout.resolve(width: width.value, sizeClass: sizeClass, previous: layout))
             }
+            #if !APPSTORE
+            .onChange(of: DebugOverrides.shared.windowClass) {
+                update(WindowLayout.resolve(width: width.value, sizeClass: sizeClass, previous: layout))
+            }
+            #endif
             #if DEBUG
             .onChange(of: DebugScript.shared.windowClass) {
                 update(WindowLayout.resolve(width: width.value, sizeClass: sizeClass, previous: layout))
@@ -99,7 +159,7 @@ struct WindowLayoutReader: ViewModifier {
 }
 
 #if DEBUG
-/// Per le prove: `-BCWOrientation landscape|portrait` chiede a iOS di ruotare la finestra
+/// Per le prove: `-BCWOrientation landscape|landscapeLeft|portrait` chiede a iOS di ruotare la finestra
 /// (`simctl` non sa ruotare il simulatore).
 enum DebugOrientation {
     static func applyIfRequested() {
@@ -109,7 +169,9 @@ enum DebugOrientation {
     static func apply(_ value: String) {
         let mask: UIInterfaceOrientationMask
         switch value {
-        case "landscape": mask = .landscapeRight
+        // `landscape`: isola a sinistra; `landscapeLeft`: isola a destra.
+        case "landscape", "landscapeRight": mask = .landscapeRight
+        case "landscapeLeft": mask = .landscapeLeft
         case "portrait": mask = .portrait
         default: return
         }

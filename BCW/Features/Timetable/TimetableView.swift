@@ -12,6 +12,7 @@ struct TimetableView: View {
     /// Per nascondere la barra delle schede durante la modifica (al suo posto la barra degli strumenti).
     @Environment(\.tabChrome) private var tabChrome
     @Environment(\.windowClass) private var windowClass
+    @Environment(\.phoneLandscape) private var phoneLandscape
     @Environment(\.pageGutter) private var gutter
     /// Cambia quando si tocca di nuovo la scheda Orario (richiesta dell'utente): il primo tocco porta in
     /// cima la Lista, il successivo (già in cima) al giorno con il prossimo evento (`defaultDay`). Nella
@@ -48,6 +49,14 @@ struct TimetableView: View {
     @State private var showsWeek = false
     /// …con il mese e il riepilogo a sinistra (pagina da 1000 punti).
     @State private var weekSide = false
+    /// L'orario è in vista (non coperto da un'altra scheda): un giorno chiesto da fuori (widget,
+    /// "Mostra in Orario" della Dashboard) cambia con la transizione solo se si vede.
+    @State private var isOnScreen = false
+    /// Dettaglio chiesto dall'attività in diretta, aperto appena si può (`presentPendingDetail`).
+    @State private var pendingDetail: TimetableDetailRequest?
+    /// Il dettaglio aperto ha qualcosa da non perdere: un collegamento non lo chiude.
+    @State private var detailHasPendingChanges = false
+    @Environment(\.appIsBlocked) private var appIsBlocked
 
     struct PaletteWeekday: Identifiable {
         let weekday: Int
@@ -110,14 +119,14 @@ struct TimetableView: View {
                     }
                 }
                 .pageChrome(isEditing ? "Modifica orario" : "Orario",
-                            subtitle: nil, style: .inline) {
+                            subtitle: nil, style: .inline, jump: barJump) {
                     barActions
                 }
                 .sheet(item: $editor) { request in
                     TimetableEntryEditor(request: request)
                 }
                 .sheet(item: $detail) { request in
-                    TimetableEntryDetail(request: request) { entry in
+                    TimetableEntryDetail(request: request, hasPendingChanges: $detailHasPendingChanges) { entry in
                         // Il dettaglio si chiude e si apre l'editor.
                         Task {
                             try? await Task.sleep(for: .milliseconds(450))
@@ -178,15 +187,33 @@ struct TimetableView: View {
                 // Con una bozza in anteprima non si modifica l'orario.
                 .onChange(of: store.draft == nil) { _, noDraft in if !noDraft { setEditing(false) } }
                 .onChange(of: isEditing || store.draft != nil, initial: true) { _, hides in tabChrome?.hidesBar = hides }
-                .onAppear { tabChrome?.hidesBar = isEditing || store.draft != nil }
-                .onDisappear { tabChrome?.hidesBar = false }
+                .onAppear {
+                    isOnScreen = true
+                    tabChrome?.hidesBar = isEditing || store.draft != nil
+                    // La scheda è comparsa dopo il collegamento (cambio di scheda lento).
+                    if pendingDetail != nil { schedulePendingDetail() }
+                }
+                .onDisappear {
+                    isOnScreen = false
+                    tabChrome?.hidesBar = false
+                    pendingDetail = nil
+                }
+                // Sbloccata l'app (Face ID) o chiusa l'introduzione: il dettaglio in attesa.
+                .onChange(of: appIsBlocked) { _, blocked in
+                    if !blocked, pendingDetail != nil { schedulePendingDetail() }
+                }
                 #if DEBUG
                 .task { await DebugTimetable.prepareIfRequested(model: model) }
                 // Script di prova (`-BCWScript`): giorno dopo o prima, settimana dopo, modifica, vista.
                 .debugAction("next") { select(selectedDay.adding(days: 1)) }
                 .debugAction("prev") { select(selectedDay.adding(days: -1)) }
+                // "Mostra in Dashboard" del menu.
+                .debugAction("todashboard") { model.openedLink = .dashboard(selectedDay) }
                 .debugAction("nextweek") { select(selectedDay.adding(days: 7)) }
                 .debugAction("editing") { setEditing(!isEditing) }
+                // Lista scorsa sotto la settimana e di nuovo in cima (sfondo della parte ferma, 4.1).
+                .debugAction("scroll") { withAnimation(Motion.spatialSlow) { listScroll.scrollTo(y: 300) } }
+                .debugAction("top") { withAnimation(Motion.spatialSlow) { listScroll.scrollTo(edge: .top) } }
                 .debugAction("mode") {
                     withAnimation(Motion.spatial) { model.preferences.timetableMode = mode == .day ? .list : .day }
                 }
@@ -224,9 +251,10 @@ struct TimetableView: View {
         }
         #endif
         selectedDay = defaultDay
-        if case let .timetable(day) = model.openedLink {
+        if let link = model.openedLink, link.timetableDay.isTimetable {
             model.openedLink = nil
-            selectedDay = (day ?? defaultDay).startOfDay
+            selectedDay = (link.timetableDay.day ?? defaultDay).startOfDay
+            openEventDetail(link)
         }
     }
 
@@ -269,12 +297,94 @@ struct TimetableView: View {
         defaultDayTick += 1
     }
 
-    /// Apre il giorno chiesto da un widget (`bcw://orario?giorno=…`); senza giorno quello predefinito.
+    /// Apre il giorno chiesto da un widget (`bcw://orario?giorno=…`), dall'attività in diretta (anche il
+    /// dettaglio dell'evento, `&evento=…`) o da "Mostra in Orario" della Dashboard; senza giorno quello
+    /// predefinito. Con l'orario in vista cambia con la transizione, altrimenti senza animazioni: la scheda
+    /// compare già sul giorno.
     private func consumeLink() {
-        guard case let .timetable(day) = model.openedLink else { return }
+        // Prima della prima comparsa il collegamento lo prende `adjustInitialDay`, che altrimenti
+        // rimetterebbe il giorno predefinito.
+        guard adjustedInitialDay, let link = model.openedLink, link.timetableDay.isTimetable else { return }
         model.openedLink = nil
-        if isEditing { setEditing(false) }
-        select(day ?? defaultDay)
+        let target = (link.timetableDay.day ?? defaultDay).startOfDay
+        if isOnScreen {
+            if isEditing { setEditing(false) }
+            select(target)
+        } else {
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                isEditing = false
+                selectedDay = target
+                // Il giorno nuovo parte in cima (la Lista di prima poteva essere scorsa).
+                listScroll.scrollTo(edge: .top)
+            }
+        }
+        openEventDetail(link)
+    }
+
+    /// Il dettaglio dell'evento di `bcw://orario?giorno=…&evento=…` (tocco sull'attività in diretta con
+    /// "Mostra l'evento"). Se l'evento non c'è più (eliminato, o di un altro account) resta solo il giorno.
+    /// Un foglio dell'orario senza nulla in sospeso (selettore della data, verifiche nascoste, un altro
+    /// dettaglio) lascia il posto al dettaglio; uno con qualcosa da non perdere (editor, generatore,
+    /// "Sposta gli orari", colori, dettaglio con modifiche da applicare agli altri eventi) resta aperto e si
+    /// apre solo il giorno.
+    private func openEventDetail(_ link: DeepLink) {
+        guard case let .timetableEvent(day, event) = link, let id = UUID(uuidString: event),
+              let entry = store.entry(id: id) else { return }
+        // L'attività unisce le ore uguali di seguito e porta l'evento della prima: oggi, se è in corso
+        // un'ora successiva dello stesso gruppo, si apre quella.
+        var shown = entry
+        if !entry.isBreak, day.isToday {
+            let now = TimeOfDay.nowMinutes(of: Date())
+            if !(entry.start..<entry.end).contains(now),
+               let current = store.entries(on: day).first(where: {
+                   !$0.isBreak && $0.start > entry.start && $0.start <= now && now < $0.end
+                       && $0.displayTitle == entry.displayTitle && $0.room == entry.room
+               }) {
+                shown = current
+            }
+        }
+        let request = TimetableDetailRequest(entryID: shown.id, day: day.startOfDay)
+        if editor != nil || paletteWeekday != nil || shiftingWeekday != nil || showingGenerator
+            || (detail != nil && detailHasPendingChanges) {
+            pendingDetail = nil
+            return
+        }
+        showingHiddenTests = false
+        pickingDate = false
+        detail = nil
+        pendingDetail = request
+        schedulePendingDetail()
+    }
+
+    /// Sempre dopo un attimo: la scheda può essere appena diventata quella scelta (un foglio presentato
+    /// nello stesso aggiornamento partirebbe da un controller non ancora nella finestra) e un foglio
+    /// dell'orario appena chiuso deve finire di scendere.
+    private func schedulePendingDetail(attempt: Int = 0) {
+        let request = pendingDetail
+        Task {
+            try? await Task.sleep(for: .milliseconds(attempt == 0 ? 450 : 250))
+            guard let request, pendingDetail?.id == request.id else { return }
+            presentPendingDetail(attempt: attempt)
+        }
+    }
+
+    /// Apre il dettaglio in attesa se si può: non sotto il blocco con Face ID o l'introduzione (lo apre lo
+    /// sblocco), solo con l'orario in vista. Con un foglio di un'altra parte dell'app (cambio account, note
+    /// di rilascio, BCW+, un foglio della Dashboard) iOS non presenterebbe il dettaglio: resta il giorno.
+    private func presentPendingDetail(attempt: Int) {
+        guard let request = pendingDetail, !appIsBlocked, isOnScreen else { return }
+        switch PresentedSheet.state {
+        case .closing where attempt < 4:
+            // Un foglio sta ancora scendendo: si riprova tra poco.
+            schedulePendingDetail(attempt: attempt + 1)
+        case .none where detail == nil:
+            pendingDetail = nil
+            detail = request
+        default:
+            pendingDetail = nil
+        }
     }
 
     private func setEditing(_ editing: Bool) {
@@ -295,31 +405,37 @@ struct TimetableView: View {
 
     // MARK: Barra
 
+    /// Il pulsante del giorno predefinito ("Oggi", "Domani"…) c'è solo se il giorno scelto è un altro, come
+    /// "Domani" nella Dashboard. Senza Liquid Glass (e sull'iPad largo) sta accanto al giorno in grande,
+    /// come nella Dashboard; nella settimana dell'iPad, che non ha il giorno in grande, sta nella barra.
+    /// Con Liquid Glass ha un vetro suo (`PageJump`).
+    private var barJump: PageJump? {
+        let regular = windowClass == .regular
+        // La settimana (iPad largo, iPhone in orizzontale) non ha il giorno in grande.
+        let week = (regular || phoneLandscape) && mode == .day
+        guard showsJump && ((ThemeStore.shared.liquidGlass && !regular) || isEditing || week) else {
+            return nil
+        }
+        let target = defaultDay
+        return PageJump(title: jumpTitle(target), help: "Vai a \(jumpTitle(target).lowercased())", shortcut: "t") {
+            select(target)
+        }
+    }
+
     @ViewBuilder
     private var barActions: some View {
-        // Il pulsante del giorno predefinito ("Oggi", "Domani"…) c'è solo se il giorno scelto è un
-        // altro, come "Domani" nella Dashboard. Senza Liquid Glass (e sull'iPad largo) sta accanto
-        // al giorno in grande, come nella Dashboard; nella settimana dell'iPad, che non ha il giorno
-        // in grande, sta nella barra.
-        let regular = windowClass == .regular
-        if showsJump && ((ThemeStore.shared.liquidGlass && !regular) || isEditing || (regular && mode == .day)) {
-            let target = defaultDay
-            BarTextButton(title: jumpTitle(target)) { select(target) }
-                .keyboardShortcut("t")
-                .help("Vai a \(jumpTitle(target).lowercased())")
-                .transition(.scale(scale: 0.6).combined(with: .opacity))
-        }
+        let wide = windowClass == .regular || phoneLandscape
         if !isEditing {
             // Passa all'altra vista: l'icona è quella della vista in cui si va.
             // Sull'iPad largo la vista Giorno mostra la settimana intera.
             let other: TimetableMode = mode == .day ? .list : .day
-            let week = regular && showsWeek
+            let week = wide && showsWeek
             BarButton(other == .day ? (week ? "Vista Settimana" : "Vista Giorno") : "Vista Lista",
                       icon: other == .day ? (week ? "weekView" : "dayView") : "viewAgenda") {
                 withAnimation(Motion.spatial) { model.preferences.timetableMode = other }
             }
             optionsMenu
-                .help("Verifiche e colori")
+                .help("Dashboard, verifiche e colori")
         }
     }
 
@@ -339,6 +455,13 @@ struct TimetableView: View {
 
     private var optionsMenu: some View {
         BarMenu(icon: "moreH", label: "Opzioni dell'orario") {
+            // Lo stesso giorno nella Dashboard (nella settimana dell'iPad il giorno scelto).
+            MenuItem("Mostra in Dashboard", icon: "dashboard") {
+                model.openedLink = .dashboard(selectedDay)
+            }
+            // La bozza in anteprima è una modalità temporanea: si esce con Applica o Scarta.
+            .disabled(store.draft != nil)
+            MenuDivider()
             // Cambia ciò che mostra la lista: sta con la scelta della vista.
             MenuItem("Mostra le verifiche", icon: "test", checked: model.preferences.timetableShowsTests) {
                 model.preferences.timetableShowsTests.toggle()
@@ -389,14 +512,10 @@ struct TimetableView: View {
     }
 
     /// Telefono (e iPad stretto): in alto la settimana, ferma, con sotto bozza, modifica e avvisi;
-    /// poi il giorno, che scorre.
+    /// poi il giorno, che scorre anche sotto la parte ferma (`pinnedHeader`: con Liquid Glass sfocato dal
+    /// sistema, senza la parte ferma passa su `surface-container` insieme alla barra superiore).
     private var columnContent: some View {
-        VStack(spacing: 0) {
-            // Alla stessa altezza della Dashboard: lì la barra di ricerca (Material, sul telefono) è
-            // 4 punti più alta del titolo grande.
-            CalendarBar(selectedDay: daySelection, pickDate: { pickingDate = true })
-                .padding(.top, ThemeStore.shared.liquidGlass || windowClass == .regular ? 0 : 4)
-            floatingExtras(showsUnmatched: mode == .day)
+        ZStack {
             switch mode {
             case .list, .calendar:
                 ScrollView {
@@ -408,15 +527,26 @@ struct TimetableView: View {
                         .background { DaySwipeGesture(swipe: swipe) }
                 }
                 .modifier(ListScrollTracking(position: $listScroll, isAtTop: $listAtTop))
+                .tracksPageScroll()
                 .scrollDismissesKeyboard(.immediately)
                 .transition(.fadeThrough)
             case .day:
-                if ThemeStore.shared.liquidGlass {
-                    stillScroll
-                }
                 TimetableTimeline(days: [selectedDay], selectedDay: selectedDay, actions: actions, isEditing: isEditing,
                                   swipe: swipe)
                     .transition(.fadeThrough)
+            }
+        }
+        .pinnedHeader {
+            VStack(spacing: 0) {
+                // Nella parte fissa: sotto, accanto alla timeline, la barra di sistema prendeva comunque quella.
+                if ThemeStore.shared.liquidGlass && mode == .day {
+                    stillScroll
+                }
+                // Alla stessa altezza della Dashboard: lì la barra di ricerca (Material, sul telefono) è
+                // 4 punti più alta del titolo grande.
+                CalendarBar(selectedDay: daySelection, pickDate: { pickingDate = true })
+                    .padding(.top, ThemeStore.shared.liquidGlass || windowClass == .regular ? 0 : 4)
+                floatingExtras(showsUnmatched: mode == .day)
             }
         }
     }
@@ -496,12 +626,14 @@ struct TimetableView: View {
                 }
             }
         } else {
+            // Sull'iPhone in orizzontale, così basso, della settimana restano il periodo e le frecce: i
+            // giorni si scelgono dalle intestazioni delle colonne.
             VStack(spacing: 0) {
-                CalendarBar(selectedDay: daySelection, pickDate: { pickingDate = true })
+                CalendarBar(selectedDay: daySelection, showsDays: !phoneLandscape, pickDate: { pickingDate = true })
                 floatingExtras(showsUnmatched: false)
                 weekTimeline
                     .padding(.horizontal, gutter)
-                    .padding(.bottom, 12)
+                    .padding(.bottom, phoneLandscape ? 8 : 12)
             }
         }
     }
@@ -513,7 +645,7 @@ struct TimetableView: View {
         let days = weekDays
         return DayPage(swipe: swipe, day: selectedDay.startOfWeek) { _ in
             TimetableTimeline(days: days, selectedDay: selectedDay, onSelectDay: { select($0) }, actions: actions,
-                              isEditing: isEditing, hourHeight: 52)
+                              isEditing: isEditing, hourHeight: phoneLandscape ? PhoneLandscape.hourHeight : 52)
         }
         .padding(.top, 4)
         .background(Theme.surfaceContainerLow, in: .rect(cornerRadius: Theme.radii.xl, style: .continuous))
@@ -543,7 +675,7 @@ struct TimetableView: View {
                     TimetableDraftHeader()
                 }
                 if isEditing {
-                    TimetableEditBar(multipleDays: windowClass == .regular && showsWeek)
+                    TimetableEditBar(multipleDays: (windowClass == .regular || phoneLandscape) && showsWeek)
                         .transition(.opacity.combined(with: .move(edge: .top)))
                 }
                 if !unmatched.isEmpty {
@@ -978,9 +1110,67 @@ enum TimetableSelfTest {
             failures.append("verifiche di prova non decodificate")
         }
 
+        classTimetableChecks(check: check, failures: &failures)
+
         print(failures.isEmpty ? "BCW-SELFTEST PASS" : "BCW-SELFTEST FAIL\n- " + failures.joined(separator: "\n- "))
         exit(failures.isEmpty ? 0 : 1)
     }
+
+    /// Orari di Class Timetable (4.1): il file d'esempio dell'utente (ZIP con `Events.xml`), una property
+    /// list senza ZIP, un file che non è un orario e l'importazione (con l'allineamento libero se serve).
+    private static func classTimetableChecks(check: (Bool, String) -> Void, failures: inout [String]) {
+        guard let sample = Data(base64Encoded: classTimetableSample),
+              let file = try? ClassTimetableFile.read(sample) else {
+            failures.append("file di Class Timetable d'esempio non letto")
+            return
+        }
+        check(file.events.count == 30 && file.weeks == 1, "Class Timetable: lezioni o settimane sbagliate")
+        check(file.colors.count == 13, "Class Timetable: colori mancanti")
+        check(file.color(for: "Informatica") == 0xEB5049, "Class Timetable: colore di Informatica sbagliato")
+        let monday = file.entries(week: 0, includingColors: true).filter { $0.weekday == 1 }
+        check(monday.map(\.title) == ["Scienze", "Fisica", "Fisica", "Epica", "Grammatica", "Matematica"]
+              && monday.map(\.start) == [480, 540, 600, 660, 720, 780] && monday.allSatisfy { $0.duration == 60 },
+              "Class Timetable: lunedì sbagliato")
+        let friday = file.entries(week: 0, includingColors: false).filter { $0.weekday == 5 }
+        check(friday.last?.title == "Religione" && friday.last?.start == 13 * 60 && friday.allSatisfy { $0.color == nil },
+              "Class Timetable: venerdì sbagliato o colori non ignorati")
+        check(file.entries(week: 0, includingColors: true).allSatisfy { if case .custom = $0.color { true } else { false } },
+              "Class Timetable: colori non importati")
+
+        // Le versioni vecchie salvano la property list senza ZIP, anche con orari non allineati.
+        let plain: [String: Any] = [
+            "Settings": ["NumberOfWeeks": 2, "ColorSettings": ["Storia": [1.0, 0.5, 0.0]]],
+            "WeekEvents": [["dayNum": 5, "weekNum": 1, "time": 8 * 3600 + 600, "endTime": 9 * 3600, "title": "Storia",
+                            "info": "Aula 12"]],
+        ]
+        if let data = try? PropertyListSerialization.data(fromPropertyList: plain, format: .xml, options: 0),
+           let old = try? ClassTimetableFile.read(data) {
+            let entries = old.entries(week: 1, includingColors: true)
+            check(old.weeks == 2 && entries.count == 1 && entries.first?.weekday == 6 && entries.first?.start == 8 * 60 + 10
+                  && entries.first?.note == "Aula 12" && entries.first?.color == .custom(0xFF8000),
+                  "Class Timetable: property list senza ZIP letta male")
+            let owner = "selftest-ct-\(UUID().uuidString)"
+            defer { TimetableStore.removeData(owner: owner) }
+            let store = TimetableStore()
+            store.load(owner: owner)
+            store.importEntries(file.entries(week: 0, includingColors: true), replacing: true)
+            check(store.timetable.entries.count == 30 && store.alignment == .automatic, "Class Timetable: importazione")
+            // Un evento sovrapposto non entra e non cambia l'allineamento; uno libero (sabato, alle 8:10) sì.
+            var overlapping = entries[0]
+            overlapping.weekday = 1
+            store.importEntries([overlapping], replacing: false)
+            check(store.timetable.entries.count == 30 && store.alignment == .automatic, "Class Timetable: sovrapposto aggiunto")
+            store.importEntries(entries, replacing: false)
+            check(store.timetable.entries.count == 31 && store.alignment == .free,
+                  "Class Timetable: evento non aggiunto o allineamento non libero")
+        } else {
+            failures.append("property list di Class Timetable non letta")
+        }
+        check((try? ClassTimetableFile.read(Data("non è un orario".utf8))) == nil, "Class Timetable: accettato un file qualsiasi")
+    }
+
+    /// `Timetable.timetable` esportato da Class Timetable (dall'utente, 4.1): 30 lezioni dal lunedì al venerdì.
+    private static let classTimetableSample = "UEsDBBQAAAgIAIcNfV2yE3K3zAMAAD4mAAAKAAAARXZlbnRzLnhtbOVa23LaMBB9Tr6C+j3IF/lCxyFDgXSYSROmkOn00QWFeGJsRlaS0q+vzM0SEcZqK5tJeQJ7rT1nz2p3beNf/ZxHjReE0zCJLzWjqWsNFE+SaRjPLrX78fWFp121z/0Pvbvu+Puw31hEYUoaw/tPN4NuQ7sAoLNYRAiA3rjXGN4MRuMGXQOA/q3W0B4JWXwE4PX1tRlkVs1JMs8MUzDEyQJhsryhi13QC5pTMtWom/XqHBx6dBpOSPv8zH9Cy3aHkGDyOEcxSX2QHaDHA4yDJdhajBAhFH1+enP5+mw3iRK8b5LbbJxggnbnNuuvvp75GAVRW2/qpgttveXpVss0bMdzTB+sTnFWlqO7HrQMyzVt2NKNlsjIza7OV2MX8kHuegWsvwgnQTEyx9VtzzMt22xBw3AdIS4Gd+bZExl5GWCGQBGu6zA9Cszk4+VCkVO4jlPuVoiMoQcpXacI2mcczOcBOQrP5WNiCNFxShm2ILhGEZZB/JDgMmBYcTJnwlgxebWOl8jI3INcKOMgnkUoPZL6EPIZdiCpeSuhjnv5wOfhG3BfAoLKxA5y6Q8dMb4Sant7obMK0SUkwWEhNLETnf8Ileb2IRW8sEYME5QWA8kKAFuVHCEy2+YLkxBZaw9ZYYy+oiic0cJ+JMH2/BpCx39t9AbdaBKi+NdRbAeFyCXla76wAvMFjCZsMTIcEvKMT7PAjv4s8V2+u0Bx4h/epgwOH3At/vZ5/gPhu4dvCD0xLT6MCZohnKHZft1ekVmieNoLlmkHo86EhC95HvgPQZSi1XgB2ElkHKRPXVqTZpQ+OjSMZEb9l4JpJXMtMlh55qeSabCk1JhAb2lYHKO1MaUzDudsNq8iZ9GY62wUs9NEZEjtBIYkYi1TgukYle+cze+d/SslJ4as8yLkApakrNdMeTvwVMfYLM/Y1mE5xtDxSjNez8TV8ZVJarFwAkNTGBgh311Dr44ylKAsZvLW0PTKSzyqnLGEyEqSuvptLKOxirTejfgnSRlaZknK4qJ+Ku1JgrKS9lQDZYn+pERl9vbwJFm/k5ItMXkdqMSlE0LImH2eUx1rozxrJRu6nuyWYK1E6+2jjOoYSxRuJQMJ84ikOtIyMqso3TXMJBJ1W0lmV303JcFXydhZfZ+S2MlKFK6nYkvcUCmZR2q4a5aoXkoocy91qqMtofR/WLTf0RCmS7BWkd813EtKbGklUxjzwqU60jIbWkXDqn7YlslsFUNJ9U//JBgrKdqb/49UR1hiJyuRuKbmLKGzkgL2TzvV7k3r9ogPVv/Tap//BlBLAQIVAxQAAAgIAIcNfV2yE3K3zAMAAD4mAAAKAAAAAAAAAAAAAACkgQAAAABFdmVudHMueG1sUEsFBgAAAAABAAEAOAAAAPQDAAAAAA=="
 }
 #endif
 

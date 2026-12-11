@@ -4,6 +4,8 @@ struct DashboardView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.tabChrome) private var tabChrome
     @Environment(\.windowClass) private var windowClass
+    @Environment(\.phoneLandscape) private var phoneLandscape
+    @Environment(\.appNavigation) private var navigation
     /// Cambia quando si tocca di nuovo la scheda Dashboard (iOS): si torna in cima alla
     /// pagina o, se si è già in cima, alla giornata di domani.
     var reselection = 0
@@ -28,6 +30,13 @@ struct DashboardView: View {
     @State private var pickingDate = false
     /// iPad largo con la pagina larga almeno 792 punti: giorno e calendario affiancati.
     @State private var isSplit = false
+    /// La Dashboard è in vista (non coperta da un'altra scheda): un giorno chiesto da fuori (widget,
+    /// "Mostra in Dashboard" dell'Orario) cambia con la transizione solo se si vede.
+    @State private var isOnScreen = false
+    /// Scorrimento del giorno e dei risultati della ricerca, per lo sfondo della barra di ricerca e della
+    /// settimana senza Liquid Glass (con la barra superiore di `pageChrome` lo stato è il suo).
+    @State private var dayScroll = PageScrollState()
+    @State private var searchScroll = PageScrollState()
 
     private var mode: DashboardMode { model.preferences.dashboardMode }
 
@@ -72,6 +81,7 @@ struct DashboardView: View {
                     // Vista di ricerca di Material 3: i risultati prendono il posto della pagina
                     // (dissolvenza incrociata), la barra resta sospesa in alto.
                     SearchView(query: $searchQuery, embedded: true)
+                        .environment(\.pageScroll, searchScroll)
                         .transition(.fadeThrough)
                         .zIndex(1)
                 }
@@ -104,23 +114,25 @@ struct DashboardView: View {
                 if windowClass == .regular && searching { searching = false }
             }
             .modifier(DashboardChrome(title: windowClass == .regular ? "Dashboard" : title, regular: windowClass == .regular,
-                                      query: $searchQuery, searching: $searching, focus: $searchFocused) {
+                                      query: $searchQuery, searching: $searching, focus: $searchFocused,
+                                      scroll: dayScroll, searchScroll: searchScroll, jump: tomorrowJump) {
                 let glass = ThemeStore.shared.liquidGlass
                 let regular = windowClass == .regular
-                // Con Liquid Glass sul telefono il giorno è il titolo della barra e "Domani" sta accanto;
-                // altrimenti "Domani" è accanto al giorno in grande.
-                if showsTomorrow && glass && !regular {
-                    BarTextButton(title: "Domani") {
-                        select(Date().adding(days: 1).startOfDay)
-                    }
-                    .help("Vai a domani")
-                    .transition(.scale(scale: 0.6).combined(with: .opacity))
-                }
                 viewMenu
                 // L'avatar: nella barra di ricerca (Material sul telefono) e, sull'iPad largo con
                 // Liquid Glass, tra le azioni (senza Liquid Glass è nella barra superiore della finestra).
-                if (!glass && !regular) || (glass && regular) {
+                if !glass && !regular {
                     AccountAvatarButton { switchingAccount = true }
+                } else if glass && regular {
+                    // Sull'iPad lo stesso menu dell'account della barra superiore (e del web).
+                    AccountAvatarMenu(openSettings: {
+                                          navigation?.openSettings = true
+                                          navigation?.openYou = true
+                                      },
+                                      openAccount: {
+                                          navigation?.openAccount = true
+                                          navigation?.openYou = true
+                                      })
                 }
             })
             .sheet(isPresented: $switchingAccount) {
@@ -130,6 +142,13 @@ struct DashboardView: View {
                 M3DatePickerSheet(selection: selectedDay) { select($0.startOfDay) }
             }
         }
+    }
+
+    /// Con Liquid Glass sul telefono il giorno è il titolo della barra e "Domani" sta accanto, in un vetro
+    /// suo (`PageJump`); altrimenti "Domani" è accanto al giorno in grande.
+    private var tomorrowJump: PageJump? {
+        guard showsTomorrow, ThemeStore.shared.liquidGlass, windowClass == .compact else { return nil }
+        return PageJump(title: "Domani", help: "Vai a domani") { select(Date().adding(days: 1).startOfDay) }
     }
 
     /// Vista (lista o calendario) e filtri.
@@ -142,10 +161,17 @@ struct DashboardView: View {
             MenuItem("Vai a oggi", icon: "sun") {
                 select(Date().startOfDay)
             }
+            // Lo stesso giorno nella scheda Orario (anche dalla vista Calendario). Con la scheda
+            // nascosta non c'è; senza BCW+ sì: la scheda bloccata invita all'acquisto.
+            if model.preferences.showsTimetableTab {
+                MenuItem("Mostra in Orario", icon: "timetable") {
+                    model.openedLink = .timetable(selectedDay)
+                }
+            }
             MenuItem("Nascondi compiti fatti", icon: "checkCircle", checked: model.preferences.hideCompletedHomework) {
                 model.preferences.hideCompletedHomework.toggle()
             }
-            if mode == .list || windowClass == .regular {
+            if mode == .list || windowClass == .regular || phoneLandscape {
                 MenuItem("Mostra i prossimi giorni", icon: "timeline", checked: model.preferences.showUpcomingDays) {
                     model.preferences.showUpcomingDays.toggle()
                 }
@@ -160,6 +186,20 @@ struct DashboardView: View {
         swipe.go(day > selectedDay ? 1 : -1) { selectedDay = day }
     }
 
+    /// Un giorno chiesto da fuori (widget, "Mostra in Dashboard" dell'Orario): con la Dashboard in vista
+    /// con la transizione; altrimenti (o alla prima comparsa) senza animazioni, così la scheda compare
+    /// già su quel giorno.
+    private func open(_ day: Date, animated: Bool) {
+        guard !(animated && isOnScreen) else { return select(day) }
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            selectedDay = day.startOfDay
+            // Il giorno nuovo parte in cima (la pagina di prima poteva essere scorsa).
+            scrollPosition.scrollTo(edge: .top)
+        }
+    }
+
     private var daySelection: Binding<Date> {
         Binding { selectedDay } set: { select($0) }
     }
@@ -167,10 +207,11 @@ struct DashboardView: View {
     /// Vista Calendario: sempre il mese; vista Lista: sempre la settimana.
     private var showsMonth: Bool { mode == .calendar }
 
-    /// "Nei prossimi giorni": sul telefono solo nella vista Lista; sull'iPad largo, dove c'è spazio
-    /// accanto al giorno, anche con il mese (come la versione web sugli schermi larghi).
+    /// "Nei prossimi giorni": sul telefono solo nella vista Lista; sull'iPad largo e sull'iPhone in
+    /// orizzontale, dove c'è spazio accanto al giorno, anche con il mese (come la versione web sugli
+    /// schermi larghi).
     private var showsUpcoming: Bool {
-        model.preferences.showUpcomingDays && (mode == .list || windowClass == .regular)
+        model.preferences.showUpcomingDays && (mode == .list || windowClass == .regular || phoneLandscape)
     }
 
     @ViewBuilder
@@ -190,13 +231,17 @@ struct DashboardView: View {
                 select(selectedDay.adding(days: direction))
             }
         }
-        // Un widget ha aperto la Dashboard su un giorno.
-        .onChange(of: model.openedLink, initial: true) { _, link in
+        // Un widget (o "Mostra in Dashboard" dell'Orario) ha aperto la Dashboard su un giorno.
+        // Alla prima comparsa (`initial`, vecchio e nuovo valore uguali) mai con la transizione: l'ordine
+        // rispetto a `onAppear` non è garantito.
+        .onChange(of: model.openedLink, initial: true) { old, link in
             guard case let .dashboard(day) = link else { return }
             model.openedLink = nil
             if searching { searching = false }
-            if let day { select(day) }
+            if let day { open(day, animated: old != link) }
         }
+        .onAppear { isOnScreen = true }
+        .onDisappear { isOnScreen = false }
         .onChange(of: reselection) {
             if !isAtTop {
                 withAnimation(Motion.spatialSlow) { scrollPosition.scrollTo(edge: .top) }
@@ -208,44 +253,61 @@ struct DashboardView: View {
         // Script di prova (`-BCWScript`): giorno dopo o prima, scorrimento del giorno.
         .debugAction("next") { select(selectedDay.adding(days: 1)) }
         .debugAction("prev") { select(selectedDay.adding(days: -1)) }
+        // "Mostra in Orario" del menu.
+        .debugAction("totimetable") {
+            if model.preferences.showsTimetableTab { model.openedLink = .timetable(selectedDay) }
+        }
         .debugAction("scroll") { withAnimation(Motion.spatialSlow) { scrollPosition.scrollTo(y: 600) } }
         .debugAction("top") { withAnimation(Motion.spatialSlow) { scrollPosition.scrollTo(edge: .top) } }
         #endif
         .themedBackground()
     }
 
-    /// Telefono (e iPad stretto): in alto la settimana (o il mese), ferma; sotto il giorno, che scorre.
+    /// Telefono (e iPad stretto): in alto la settimana (o il mese), ferma; sotto il giorno, che scorre
+    /// anche sotto la settimana (`pinnedHeader`: con Liquid Glass sfocato dal sistema, senza la settimana
+    /// passa su `surface-container` insieme alla barra di ricerca).
     private var columnContent: some View {
-        VStack(spacing: 0) {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                banner
+                dayPage(includingUpcoming: showsUpcoming)
+            }
+            .pagePadding()
+            .padding(.top, 4)
+            .padding(.bottom, 32)
+            .background { DaySwipeGesture(swipe: swipe) }
+        }
+        .modifier(dayScrolling)
+        .tracksPageScroll()
+        .pinnedHeader {
             CalendarBar(selectedDay: daySelection, showsMonth: showsMonth,
                         pickDate: { pickingDate = true })
-
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    banner
-                    dayPage(includingUpcoming: showsUpcoming)
-                }
-                .pagePadding()
-                .padding(.top, 4)
-                .padding(.bottom, 32)
-                .background { DaySwipeGesture(swipe: swipe) }
-            }
-            .modifier(dayScrolling)
         }
     }
 
     /// iPad largo, come la Dashboard della versione web: a sinistra la settimana (o il mese),
     /// ferma, e sotto "Nei prossimi giorni", che scorre per conto suo; a destra il giorno.
+    /// Sull'iPhone in orizzontale (colonna laterale stretta, schermo basso) il mese scorre insieme ai
+    /// prossimi giorni: fermo in cima avrebbe occupato quasi tutta l'altezza.
     private var splitContent: some View {
-        HStack(alignment: .top, spacing: 0) {
+        let monthScrolls = phoneLandscape && showsMonth
+        return HStack(alignment: .top, spacing: 0) {
             SplitSide(width: 380) {
-                CalendarBar(selectedDay: daySelection, showsMonth: showsMonth, horizontalPadding: 0,
-                            pickDate: { pickingDate = true })
-                    .padding(.top, SplitMetrics.sideTop)
+                if !monthScrolls {
+                    CalendarBar(selectedDay: daySelection, showsMonth: showsMonth, horizontalPadding: 0,
+                                pickDate: { pickingDate = true })
+                        .padding(.top, SplitMetrics.sideTop)
+                }
             } content: {
-                if showsUpcoming {
-                    UpcomingDays(after: selectedDay) { select($0) }
-                        .equatable()
+                VStack(alignment: .leading, spacing: 8) {
+                    if monthScrolls {
+                        CalendarBar(selectedDay: daySelection, showsMonth: true, horizontalPadding: 0,
+                                    pickDate: { pickingDate = true })
+                    }
+                    if showsUpcoming {
+                        UpcomingDays(after: selectedDay) { select($0) }
+                            .equatable()
+                    }
                 }
             }
             ScrollView {
@@ -455,19 +517,28 @@ private struct DashboardChrome<Actions: View>: ViewModifier {
     @Binding var query: String
     @Binding var searching: Bool
     var focus: FocusState<Bool>.Binding
+    /// Scorrimento del giorno e dei risultati (solo con la barra di ricerca): la barra e la settimana
+    /// passano su `surface-container` quando sotto scorre la pagina in vista.
+    let scroll: PageScrollState
+    let searchScroll: PageScrollState
+    /// "Domani" nella barra (solo con Liquid Glass sul telefono).
+    var jump: PageJump?
     @ViewBuilder let actions: () -> Actions
     @Environment(\.bottomBarInset) private var bottomBarInset
 
     func body(content: Content) -> some View {
         if ThemeStore.shared.liquidGlass || regular {
-            content.pageChrome(title, style: .inline, actions: actions)
+            content.pageChrome(title, style: .inline, jump: jump, actions: actions)
         } else {
             content
+                .environment(\.pageScroll, scroll)
                 .toolbar(.hidden, for: .navigationBar)
                 .safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: bottomBarInset) }
                 .safeAreaInset(edge: .top, spacing: 0) {
                     SearchAppBar(prompt: "Cerca nel registro", activePrompt: SearchView.prompt, query: $query,
                                  isActive: $searching, focus: focus, trailing: actions)
+                        // Lo stato lo legge solo lo sfondo della barra: scorrendo non si rifà la barra.
+                        .environment(\.pageScroll, searching ? searchScroll : scroll)
                 }
         }
     }

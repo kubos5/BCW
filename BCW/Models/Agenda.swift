@@ -175,6 +175,10 @@ struct AbsenceEvent: Decodable, Identifiable, Hashable {
     let value: Int?
     let isJustified: Bool
     let justificationReason: String?
+    /// Orario di ritardi e uscite ("HH:MM"), se Classeviva lo dà.
+    let time: String?
+    /// Giustificazione online: 1 = in attesa di approvazione, -1 = respinta (`Justification.swift`).
+    let webStatus: Int?
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: AnyKey.self)
@@ -184,6 +188,8 @@ struct AbsenceEvent: Decodable, Identifiable, Hashable {
         value = c.int("evtValue")
         isJustified = c.bool("isJustified")
         justificationReason = c.string("justifReasonDesc")?.nilIfEmpty
+        time = c.string("evtTime")?.nilIfEmpty
+        webStatus = c.int("webJustifStatus")
         id = c.int("evtId") ?? StableID.make(code, CVDate.dayKey(date))
     }
 

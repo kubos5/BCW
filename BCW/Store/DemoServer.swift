@@ -7,9 +7,20 @@ import UIKit
 final class DemoTransport: Transport {
     /// Spostamento in anni (0 = anno corrente, -1 = anno precedente).
     let yearOffset: Int
+    /// Giustificazioni online inviate nella demo (data e tipo): finché l'app è aperta sono "in approvazione".
+    private var sentJustifications: Set<String> = []
 
     init(yearOffset: Int = 0) {
         self.yearOffset = yearOffset
+    }
+
+    /// Account genitore nella demo, per provare le giustificazioni: `-BCWDemoParent YES` (solo DEBUG).
+    private var isParentDemo: Bool {
+        #if DEBUG
+        return UserDefaults.standard.bool(forKey: "BCWDemoParent")
+        #else
+        return false
+        #endif
     }
 
     private struct DemoSubject {
@@ -81,6 +92,10 @@ final class DemoTransport: Transport {
     // MARK: Routing
 
     func send(_ method: HTTPMethod, path: String, body: Data?, token: String?) async throws -> HTTPResult {
+        #if !APPSTORE
+        // Menu di debug: rete lenta o assente anche nella demo, per vedere caricamenti e stati senza rete.
+        try await DebugOverrides.shared.simulateNetwork()
+        #endif
         try? await Task.sleep(for: .milliseconds(Int.random(in: 150...450)))
 
         if path == "/auth/login" {
@@ -111,7 +126,18 @@ final class DemoTransport: Transport {
                 return json(["lessons": lessons(from: from, to: to)])
             }
             return json(["lessons": lessons(from: Date().startOfDay, to: Date().startOfDay)])
-        case "absences": return json(["events": absences()])
+        case "absences":
+            // Giustificazioni online (account genitore): configurazione e invio.
+            if route.count >= 2, route[1] == "librettowebconf" { return json(justificationConfig()) }
+            if route.count >= 2, route[1] == "librettoweb" {
+                if method == .post, let body, let request = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
+                   let start = request["dateStart"] as? String {
+                    sentJustifications.insert("\(start)|\(request["evtType"] as? Int ?? 0)")
+                    return json(["msg": "ok"])
+                }
+                return json(["items": []])
+            }
+            return json(["events": absences()])
         case "noticeboard":
             if route.count >= 2, route[1] == "read" {
                 // noticeboard/read/{evtCode}/{pubId}/101
@@ -158,7 +184,7 @@ final class DemoTransport: Transport {
 
     private func card() -> [String: Any] {
         [
-            "ident": "S1234567X", "usrType": "S", "usrId": 1234567,
+            "ident": isParentDemo ? "G1234567X" : "S1234567X", "usrType": isParentDemo ? "G" : "S", "usrId": 1234567,
             "firstName": "GIULIA", "lastName": "ESPOSITO", "birthDate": "2009-03-21",
             "fiscalCode": "SPSGLI09C61F205X", "schCode": "MIPS00000", "schName": "LICEO SCIENTIFICO STATALE",
             "schDedication": "ALESSANDRO VOLTA", "schCity": "MILANO", "schProv": "MI",
@@ -364,15 +390,35 @@ final class DemoTransport: Transport {
             case "ABA0": hour = NSNull()
             default: hour = 2
             }
+            let type = code == "ABA0" ? 0 : (code == "ABU0" ? 2 : 1)
+            let sent = sentJustifications.contains("\(CVDate.dayKey(days[index]))|\(type)")
             result.append([
                 "evtId": 700_000 + n, "evtCode": code, "evtDate": CVDate.dayKey(days[index]),
                 "evtHPos": hour,
                 "evtValue": 1, "isJustified": justified,
                 "justifReasonCode": justified ? "A" : "", "justifReasonDesc": justified ? "Motivi di salute" : "",
                 "hoursAbsence": [],
+                "evtTime": code == "ABU0" ? "12:10" : (code == "ABA0" ? "" : "08:40"),
+                "webJustifStatus": sent ? 1 : 0,
             ])
         }
         return result
+    }
+
+    /// Giustificazioni online della demo: tutti i tipi attivi, i motivi di Classeviva.
+    private func justificationConfig() -> [String: Any] {
+        [
+            "enableJustA": true, "enableJustR": true, "enableJustU": true,
+            "numDaysStopA": 99, "numDaysStopR": 99, "numDaysStopU": 99, "maxPeriodDays": 15,
+            "otherInfo": [["id": 1, "desc": "L'alunno è stato visitato da un medico"]],
+            "causals": [
+                ["code": "A", "usercode": "A", "shortdesc": "Salute", "longdesc": "Motivi di salute"],
+                ["code": "AC", "usercode": "AC", "shortdesc": "Salute + certificato", "longdesc": "Motivi di salute con certificato medico"],
+                ["code": "B", "usercode": "B", "shortdesc": "Famiglia", "longdesc": "Motivi di famiglia"],
+                ["code": "C", "usercode": "C", "shortdesc": "Altro", "longdesc": "Altri motivi"],
+                ["code": "D", "usercode": "D", "shortdesc": "Trasporti", "longdesc": "Problemi di trasporto"],
+            ],
+        ]
     }
 
     private let demoNotices: [(String, String, Bool, Bool)] = [

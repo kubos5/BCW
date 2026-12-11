@@ -56,14 +56,17 @@ enum BackgroundRefresh {
     @MainActor
     static func run(model: AppModel) async {
         BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: legacyTaskID)
+        // Avviata in background solo per questo: prima l'avvio (account e preferenze), altrimenti la
+        // richiesta successiva non saprebbe che servono le novità e verrebbe annullata (prima
+        // succedeva: con l'app avviata da iOS il prossimo aggiornamento non restava chiesto).
+        if model.phase == .launching { model.bootstrap() }
         // Il prossimo subito: se iOS interrompe questo, il seguente resta chiesto.
         schedule(model: model)
-        if model.phase == .launching { model.bootstrap() }
         await model.liveActivities.runBackgroundRefresh(model: model)
         if model.phase == .signedIn, !model.isDemo {
-            // `bootstrap` può aver già avviato un aggiornamento: si aspetta che finisca.
-            for _ in 0..<50 where model.isRefreshing { try? await Task.sleep(for: .milliseconds(200)) }
-            // Le notifiche partono alla fine di `refreshAll` (`NewsNotifications.process`).
+            // Se `bootstrap` (o l'app) ha già avviato un aggiornamento, `refreshAll` aspetta quello invece
+            // di tornare subito: prima l'app poteva essere sospesa a metà, senza notifiche. Le notifiche
+            // di ogni tipo partono appena arrivano i suoi dati (`NewsNotifications.process`).
             await model.refreshAll()
             // L'app può essere sospesa subito dopo: i widget si aggiornano ora, senza attesa.
             model.widgets.export()

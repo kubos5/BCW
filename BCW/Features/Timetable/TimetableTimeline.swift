@@ -8,6 +8,8 @@ import SwiftUI
 /// apre il dettaglio dell'evento.
 struct TimetableTimeline: View {
     @Environment(AppModel.self) private var model
+    /// iPhone in orizzontale: intestazione dei giorni su una riga ("Lun 7"), lo schermo è basso.
+    @Environment(\.phoneLandscape) private var phoneLandscape
     let days: [Date]
     let selectedDay: Date
     var onSelectDay: (Date) -> Void = { _ in }
@@ -45,6 +47,9 @@ struct TimetableTimeline: View {
                     }
                 }
                 .scrollIndicators(.hidden)
+                // Sul telefono scorre sotto la settimana (sfondo della parte ferma); la settimana
+                // dell'iPad sta in una card, sotto la sua intestazione.
+                .tracksPageScroll(swipe != nil)
                 .task {
                     // Dopo la prima impaginazione (margine in alto compreso).
                     try? await Task.sleep(for: .milliseconds(80))
@@ -99,19 +104,23 @@ struct TimetableTimeline: View {
             ForEach(days, id: \.self) { day in
                 let selected = day.isSameDay(as: selectedDay)
                 Button { onSelectDay(day) } label: {
-                    VStack(spacing: 2) {
-                        Text(day.it("EEE").capitalizedFirst)
-                            .font(.m3(13))
-                            .foregroundStyle(selected ? Theme.primary : Theme.secondaryInk)
-                        Text(day.it("d"))
-                            .font(.numeral(15))
-                            .foregroundStyle(selected ? Theme.onPrimary : (day.isToday ? Theme.primary : Theme.ink))
-                            .frame(width: 30, height: 30)
-                            .background { if selected { Circle().fill(Theme.primary) } }
+                    if phoneLandscape {
+                        compactHeaderLabel(day, selected: selected)
+                    } else {
+                        VStack(spacing: 2) {
+                            Text(day.it("EEE").capitalizedFirst)
+                                .font(.m3(13))
+                                .foregroundStyle(selected ? Theme.primary : Theme.secondaryInk)
+                            Text(day.it("d"))
+                                .font(.numeral(15))
+                                .foregroundStyle(selected ? Theme.onPrimary : (day.isToday ? Theme.primary : Theme.ink))
+                                .frame(width: 30, height: 30)
+                                .background { if selected { Circle().fill(Theme.primary) } }
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 4)
+                        .contentShape(.rect)
                     }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 4)
-                    .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(day.longDay)
@@ -119,6 +128,24 @@ struct TimetableTimeline: View {
             Color.clear.frame(width: 6)
         }
         .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// Giorno dell'intestazione su una riga, scelto in una pillola piena (iPhone in orizzontale).
+    private func compactHeaderLabel(_ day: Date, selected: Bool) -> some View {
+        HStack(spacing: 4) {
+            Text(day.it("EEE").capitalizedFirst)
+                .font(.m3(13, weight: selected ? 600 : 400))
+            Text(day.it("d"))
+                .font(.numeral(14))
+        }
+        .foregroundStyle(selected ? Theme.onPrimary : (day.isToday ? Theme.primary : Theme.ink))
+        .lineLimit(1)
+        .padding(.horizontal, 10)
+        .frame(height: 28)
+        .background { if selected { Capsule(style: .continuous).fill(Theme.primary) } }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 4)
+        .contentShape(.rect)
     }
 
     private func unmatchedBanner(_ tests: [AgendaEvent]) -> some View {
@@ -358,8 +385,11 @@ private struct TimelineSegment: View {
                         .foregroundStyle(Theme.onPrimary)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 2)
-                        .background(Theme.primary, in: .capsule)
-                        .shadow(color: Theme.shadow.opacity(0.2), radius: 4, y: 2)
+                        .background {
+                            Capsule()
+                                .fill(Theme.primary)
+                                .shadow(color: Theme.shadow.opacity(0.2), radius: 4, y: 2)
+                        }
                         .fixedSize()
                         .offset(x: 4, y: -24)
                 }

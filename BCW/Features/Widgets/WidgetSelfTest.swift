@@ -123,6 +123,11 @@ enum WidgetSelfTest {
         check(DeepLink(url: URL(string: "bcw://orario")!) == .timetable(nil), "orario senza giorno")
         check(DeepLink(url: URL(string: "bcw://altro")!) == nil, "collegamento sconosciuto")
         check(DeepLink(url: URL(string: "https://bcw.example/orario")!) == nil, "schema diverso")
+        check(DeepLink.app.url.absoluteString == "bcw://app" && DeepLink(url: DeepLink.app.url) == .app, "apri BCW e basta")
+        let eventLink = DeepLink.timetableEvent(wednesday, event: "ABC")
+        check(eventLink.url.absoluteString == "bcw://orario?giorno=2026-10-21&evento=ABC"
+              && DeepLink(url: eventLink.url) == eventLink, "collegamento a un evento")
+        check(DeepLink(url: URL(string: "bcw://orario?evento=ABC")!) == .timetable(nil), "evento senza giorno: solo l'orario")
 
         // Istantanea: codifica e decodifica, e i giorni oltre quelli risolti dall'orario settimanale.
         if let data = try? JSONEncoder().encode(snapshot), let decoded = try? JSONDecoder().decode(WidgetSnapshot.self, from: data) {
@@ -132,6 +137,20 @@ enum WidgetSelfTest {
         }
         check(snapshot.events(on: day(14)) == snapshot.week[2], "giorni lontani dall'orario settimanale")
         check(WidgetSnapshot.fileURL != nil, "contenitore dell'App Group non disponibile")
+        // App Group dall'Info.plist (impostazione di build `BCW_APP_GROUP`, espansa) e trovato da `AppGroup`.
+        let configured = Bundle.main.object(forInfoDictionaryKey: AppGroup.infoKey) as? String ?? ""
+        check(configured.hasPrefix("group.") && !configured.contains("$("), "BCWAppGroup nell'Info.plist: \(configured)")
+        check(AppGroup.identifier == configured, "App Group usato \(AppGroup.identifier), configurato \(configured)")
+        // Una media non finita non deve impedire di scrivere l'istantanea.
+        var odd = snapshot
+        odd.grades?.average = .nan
+        if let data = try? WidgetSnapshot.encoder().encode(odd),
+           let decoded = try? WidgetSnapshot.decoder().decode(WidgetSnapshot.self, from: data) {
+            check(decoded.grades?.average?.isNaN == true, "media non finita dopo la decodifica")
+        } else {
+            failures.append("istantanea con una media non finita non codificata")
+        }
+        check(WidgetSnapshot.missing().isStorageUnavailable == !AppGroup.isAvailable, "istantanea mancante")
 
         // Attività in diretta: fasi della giornata dell'esempio (8, 9, 10, intervallo 11–11:10, 11:10, 12:10).
         if let plan = TimetableActivityPlan(snapshot: snapshot, day: wednesday) {
@@ -173,6 +192,44 @@ enum WidgetSelfTest {
                 check(data.count < 4096, "stato dell'attività troppo grande: \(data.count) byte")
             }
             check(plan.nextPhaseStart(after: at(0, 9, 30)) == at(0, 10), "prossimo passaggio di fase (aggiornamento in background)")
+            check(plan.content(at: at(0, 9, 30), theme: theme)?.state.compactTime == true, "compatto di serie")
+
+            // Tocco sull'attività: apri BCW, l'orario sul giorno, o il dettaglio dell'evento mostrato.
+            let events = snapshot.events(on: wednesday)
+            let key = BCWShared.dayKey(wednesday)
+            func id(at minute: Int, breakTime: Bool = false) -> String? {
+                events.first { $0.start == minute && $0.isBreak == breakTime }?.id
+            }
+            func url(_ date: Date, _ action: LiveActivityTapAction, stale: Bool = false) -> String? {
+                plan.content(at: date, theme: theme, tapAction: action)?.state.url(dayKey: key, isStale: stale, now: date).absoluteString
+            }
+            check(url(at(0, 9, 30), .open) == "bcw://app" && url(at(0, 9, 30), .timetable) == "bcw://orario?giorno=\(key)",
+                  "tocco: apri BCW, l'orario")
+            check(url(at(0, 9, 30), .event) == "bcw://orario?giorno=\(key)&evento=\(id(at: 9 * 60) ?? "-")", "tocco: la lezione in corso")
+            check(url(at(0, 7, 45), .event) == "bcw://orario?giorno=\(key)&evento=\(id(at: 8 * 60) ?? "-")",
+                  "tocco prima dell'inizio: la prima lezione")
+            check(url(at(0, 11, 5), .event) == "bcw://orario?giorno=\(key)&evento=\(id(at: 11 * 60, breakTime: true) ?? "-")",
+                  "tocco nell'intervallo: l'intervallo")
+            check(url(at(0, 9, 59), .event, stale: true) == "bcw://orario?giorno=\(key)&evento=\(id(at: 10 * 60) ?? "-")",
+                  "tocco a contenuto scaduto: la fase mostrata")
+            check(plan.finalContent(theme: theme, tapAction: .event).state.url(dayKey: key, isStale: false).absoluteString
+                  == "bcw://orario?giorno=\(key)", "tocco a lezioni finite: il giorno")
+            // Uno stato della 4.0.1 (senza tocco, evento e intervallo) si legge ancora e apre l'orario.
+            if let state = lesson?.state, let data = try? JSONEncoder().encode(state),
+               var json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                json["tapAction"] = nil
+                json["phases"] = (json["phases"] as? [[String: Any]])?.map { phase in
+                    var phase = phase
+                    phase["breakID"] = nil
+                    if var lesson = phase["lesson"] as? [String: Any] { lesson["eventID"] = nil; phase["lesson"] = lesson }
+                    if var next = phase["next"] as? [String: Any] { next["eventID"] = nil; phase["next"] = next }
+                    return phase
+                }
+                let old = (try? JSONSerialization.data(withJSONObject: json))
+                    .flatMap { try? JSONDecoder().decode(TimetableActivityState.self, from: $0) }
+                check(old?.tapAction == nil && old?.url(dayKey: key, isStale: false).absoluteString == "bcw://orario?giorno=\(key)",
+                      "stato della 4.0.1")
+            }
         } else {
             failures.append("piano dell'attività mancante")
         }
@@ -280,24 +337,23 @@ enum WidgetSelfTest {
 
         // Formati del tempo nell'isola, come li scrive iOS (il testo è negativo fino alla fine).
         func remaining(_ seconds: Double) -> Duration { .seconds(-seconds) }
-        let compact = ActivityIslandTimer.compactLocale
-        check(remaining(2712).formatted(ActivityIslandTimer.unitsStyle(padded: true).locale(compact)) == "-45min",
-              "45min: \(remaining(2712).formatted(ActivityIslandTimer.unitsStyle(padded: true).locale(compact)))")
-        check(remaining(599).formatted(ActivityIslandTimer.unitsStyle(padded: true).locale(compact)) == "-09min"
-              && remaining(599).formatted(ActivityIslandTimer.unitsStyle(padded: false).locale(compact)) == "-9min", "9min")
-        check(remaining(61).formatted(ActivityIslandTimer.unitsStyle(padded: false).locale(compact)) == "-1min", "1min")
-        check(remaining(59).formatted(ActivityIslandTimer.unitsStyle(padded: false).locale(compact)) == "-59s", "59s")
-        check(remaining(15).formatted(ActivityIslandTimer.unitsStyle(padded: true).locale(compact)) == "-15s", "15s")
-        let italian2 = Locale(identifier: "it_IT")
-        check(remaining(5952).formatted(ActivityIslandTimer.clock(hours: "0").locale(italian2)) == "-1:39:12"
-              && remaining(3599).formatted(ActivityIslandTimer.clock(hours: "0").locale(italian2)) == "-0:59:59", "1:39:12 e 0:59:59")
-        check(remaining(599).formatted(ActivityIslandTimer.minutesStyle.locale(italian2)) == "-09:59"
-              && remaining(2712).formatted(ActivityIslandTimer.minutesStyle.locale(italian2)) == "-45:12", "09:59")
+        let hours = ActivityIslandTimer.hoursStyle.locale(ActivityIslandTimer.compactLocale)
+        let minutes = ActivityIslandTimer.minutesStyle.locale(ActivityIslandTimer.minutesLocale)
+        check(remaining(5952).formatted(hours) == "-1h" && remaining(3599).formatted(hours) == "-59min"
+              && remaining(599).formatted(hours) == "-9min" && remaining(59).formatted(hours) == "-59s"
+              && remaining(15).formatted(hours) == "-15s", "ore, minuti e secondi compatti: \(remaining(5952).formatted(hours))")
+        // "1h39": i minuti dalla fine del testo in swahili, che sotto l'ora sparisce dalla finestra.
+        check(remaining(5952).formatted(minutes).hasSuffix("39") && remaining(3900).formatted(minutes).hasSuffix("05"),
+              "minuti in fondo: \(remaining(5952).formatted(minutes))")
+        check(ActivityIslandTimer.minutesCut(5952) != nil && ActivityIslandTimer.minutesCut(36_100) != nil,
+              "tratto davanti ai minuti: \(remaining(3599).formatted(minutes))")
+        check(ActivityIslandTimer.sign(of: 2712, ActivityIslandTimer.hoursStyle, ActivityIslandTimer.compactLocale) == "-",
+              "segno del tempo che manca")
 
         // Il caso peggiore per i 4 KB di ActivityKit: nomi lunghi in ogni ora, nessuna unita.
         let long = String(repeating: "Lungo nome ", count: 6)
         let crowded = TimetableActivityPlan(day: wednesday, items: (0..<8).map { hour in
-            .init(title: "\(long)\(hour)", room: long, teacher: long, start: at(0, 8 + hour), end: at(0, 8 + hour, 50),
+            .init(id: UUID().uuidString, title: "\(long)\(hour)", room: long, teacher: long, start: at(0, 8 + hour), end: at(0, 8 + hour, 50),
                   tint: tint, isTest: true)
         })
         if let state = crowded?.content(at: at(0, 9, 10), theme: TimetableActivityTheme(snapshot.theme))?.state,

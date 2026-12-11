@@ -17,6 +17,8 @@ struct SearchAppBar<Trailing: View>: View {
     @Binding var isActive: Bool
     var focus: FocusState<Bool>.Binding
     @ViewBuilder let trailing: () -> Trailing
+    /// iPhone in orizzontale: barra più bassa (48 punti invece di 56), lo schermo è basso.
+    @Environment(\.phoneLandscape) private var phoneLandscape
 
     var body: some View {
         HStack(spacing: 0) {
@@ -71,15 +73,17 @@ struct SearchAppBar<Trailing: View>: View {
                 .transition(.scale(scale: 0.8).combined(with: .opacity))
             }
         }
-        .frame(height: 56)
+        .frame(height: phoneLandscape ? 48 : 56)
         .background(isActive ? Theme.surfaceContainerHighest : Theme.surfaceContainerHigh, in: .capsule)
         .padding(.horizontal, 16)
         .padding(.top, 4)
-        .padding(.bottom, 8)
+        .padding(.bottom, phoneLandscape ? 4 : 8)
         // In una finestra piccola dell'iPad la barra sta nell'angolo dei controlli della finestra.
         .avoidsWindowControls()
         .frame(maxWidth: .infinity)
-        .background(Theme.surface.ignoresSafeArea(edges: .top))
+        // Sfondo `surface-container` quando sotto scorre la pagina in vista (`pageScroll`), come la barra
+        // superiore (4.1).
+        .background { PageBarBackground() }
         .animation(Motion.spatial, value: query.isEmpty)
     }
 }
@@ -92,13 +96,102 @@ struct AccountAvatarButton: View {
 
     var body: some View {
         Button(action: action) {
-            Avatar(initials: model.card?.initials ?? String(model.displayName.prefix(1)), size: size, shape: .cookie9Sided)
-                .frame(width: 48, height: 48)
-                .contentShape(.circle)
+            AccountAvatarImage(size: size)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Account, \(model.displayName)")
         .accessibilityHint("Cambia o aggiunge un account")
+    }
+}
+
+/// L'avatar dell'account attivo in un'area da 48 punti, per i pulsanti.
+private struct AccountAvatarImage: View {
+    @Environment(AppModel.self) private var model
+    let size: CGFloat
+
+    var body: some View {
+        Avatar(initials: model.card?.initials ?? String(model.displayName.prefix(1)), size: size, shape: .cookie9Sided)
+            // Sull'iPad, con BCW+, il bordo (senza il marchio, che sta in Tu).
+            .modifier(PlusAvatarRing(shape: .cookie9Sided, size: size, enabled: WindowClass.isPad))
+            .frame(width: 48, height: 48)
+            .contentShape(.circle)
+    }
+}
+
+/// L'avatar in alto a destra sull'iPad: lo stesso menu dell'account della versione web
+/// (`accountMenuItems` in `js/app.js`; richiesta dell'utente, 4.1), con e senza Liquid Glass. Gli
+/// account (quello attivo con la spunta; toccandone un altro si passa a quello), la demo se è
+/// aperta, l'aggiunta di un account (con l'account BCW l'abbinamento) e "Prova la demo"; poi
+/// "Gestisci account" (la pagina Account in Tu) e Impostazioni; infine l'uscita, con la conferma.
+struct AccountAvatarMenu: View {
+    @Environment(AppModel.self) private var model
+    var size: CGFloat = 34
+    let openSettings: () -> Void
+    let openAccount: () -> Void
+    @State private var addingAccount = false
+    @State private var confirmingSignOut = false
+
+    var body: some View {
+        AppMenu {
+            MenuSection(model.cloud.map { "Account BCW · \($0.user.username)" } ?? "Account") {
+                ForEach(model.accounts) { account in
+                    let active = !model.isDemo && account.id == model.activeAccountID
+                    MenuItem(account.name, checked: active) {
+                        withAnimation { model.switchAccount(to: account.id) }
+                    }
+                    .disabled(active)
+                }
+                if model.isDemo {
+                    MenuItem("Demo", checked: true) {}
+                        .disabled(true)
+                }
+                MenuItem(model.isCloud ? "Abbina un account…" : "Aggiungi account…", icon: "userPlus") {
+                    addingAccount = true
+                }
+                if !model.isDemo {
+                    MenuItem("Prova la demo", icon: "sparkles") {
+                        withAnimation { model.startDemo() }
+                    }
+                }
+            }
+            MenuDivider()
+            MenuItem("Gestisci account", icon: "manageAccounts", action: openAccount)
+            MenuItem("Impostazioni", icon: "gear", action: openSettings)
+            MenuDivider()
+            MenuItem(signOutTitle, icon: "logout") { confirmingSignOut = true }
+        } label: {
+            AccountAvatarImage(size: size)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Account, \(model.displayName)")
+        .accessibilityHint("Cambia o aggiunge un account, apre le Impostazioni o esce")
+        .m3Dialog(signOutDialog.title, isPresented: $confirmingSignOut, message: signOutDialog.message) {
+            [.cancel(), DialogAction(title: "Esci", style: .destructive) {
+                if model.isCloud && !model.isDemo {
+                    Task { await model.cloudSignOut() }
+                } else {
+                    model.signOut()
+                }
+            }]
+        }
+        .sheet(isPresented: $addingAccount) {
+            AddAccountSheet { addingAccount = false }
+        }
+    }
+
+    private var signOutTitle: String {
+        if model.isDemo { return "Esci dalla demo…" }
+        return model.isCloud ? "Esci da BCW…" : "Esci da questo account…"
+    }
+
+    /// Come sul web: con l'account BCW si esce dall'account BCW (gli account abbinati restano sul server).
+    private var signOutDialog: (title: String, message: String) {
+        if model.isDemo { return ("Vuoi uscire dalla demo?", model.demoExitMessage) }
+        if let session = model.cloud {
+            return ("Vuoi uscire dall'account BCW \(session.user.username)?",
+                    "Gli account Classeviva abbinati e i loro dati verranno rimossi da questo dispositivo. Restano nel tuo account BCW: li ritroverai accedendo di nuovo.")
+        }
+        return ("Vuoi uscire da \(model.displayName)?", "Le credenziali di questo account verranno rimosse da questo dispositivo.")
     }
 }
 
@@ -600,9 +693,11 @@ struct SegmentCell<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     var body: some View {
+        let insets = EdgeInsets(top: padding - 2, leading: padding, bottom: padding - 2, trailing: padding)
         content()
-            .padding(.horizontal, padding)
-            .padding(.vertical, padding - 2)
+            // Per `cellContextMenu`: l'anteprima del menu è tutta la cella.
+            .environment(\.segmentCellInsets, insets)
+            .padding(insets)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

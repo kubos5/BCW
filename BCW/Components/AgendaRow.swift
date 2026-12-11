@@ -44,7 +44,8 @@ struct AgendaEventRow: View {
         .onTapGesture {
             withAnimation(Motion.spatial) { expanded.toggle() }
         }
-        .contextMenu {
+        // Nelle liste segmentate (Dashboard, Agenda, ricerca) si solleva tutta la cella.
+        .cellContextMenu {
             if event.kind != .event {
                 Button { toggle() } label: {
                     Label(isDone ? "Segna come da fare" : "Segna come fatto", icon: isDone ? "arrowUturn" : "checkCircle")

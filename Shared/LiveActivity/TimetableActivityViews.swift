@@ -251,7 +251,7 @@ struct ActivityTimer: View {
 /// a sinistra, quindi il segno è sempre il primo carattere e la finestra lo lascia fuori.
 struct ActivityTimeWindow: Layout {
     /// Larghezza data al testo del tempo: lo spazio che prende non conta, va solo oltre la finestra.
-    private static let textWidth: CGFloat = 160
+    private static let textWidth: CGFloat = 240
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         subviews[1].sizeThatFits(.unspecified)
@@ -266,93 +266,89 @@ struct ActivityTimeWindow: Layout {
     }
 }
 
-/// Il tempo nella Dynamic Island compatta, ai lati della fotocamera. Qui la larghezza conta: l'isola
+/// Il tempo nella Dynamic Island compatta, a destra della fotocamera. Qui la larghezza conta: l'isola
 /// è larga quanto il contenuto, e iOS la misura solo quando ridisegna l'attività, non a ogni secondo.
 ///
 /// iOS ridisegna quando l'app aggiorna l'attività o, una volta sola, quando scade il contenuto
 /// (`staleDate`, alla fine della fase); bloccare e sbloccare lo schermo non basta, l'estensione non
-/// può aggiornarla da sé e un `TimelineView` resta fermo al primo valore (tutto verificato). Quindi,
-/// finché non viene ridisegnata, il testo deve restare largo uguale, altrimenti accanto al tempo
-/// resta del vuoto:
-/// - con una nuova fase in arrivo il tempo tiene tutte le cifre ("0:59:59", "09:59", "09min"), con un
-///   testo di sistema che però dopo lo zero riparte a contare (`.time` e `.units`). Non si vede:
-///   alla fine della fase iOS ridisegna;
-/// - con il contenuto già scaduto (`isStale`) non arriverà più nulla, quindi il tempo è un testo che
-///   si ferma a zero, centrato: se perde una cifra il vuoto è diviso tra i due lati. Anche col formato
-///   compatto: nessun formato compatto di sistema si ferma a zero (`.components` su `dateRange` non
-///   si aggiorna proprio, verificato).
-/// Quando l'app può aggiornare l'attività (`timerStep`, anche in background) le cifre in più spariscono
-/// e l'isola si stringe.
+/// può aggiornarla da sé e un `TimelineView` resta fermo al primo valore (tutto verificato).
+///
+/// Richiesta dell'utente (4.1): il tempo ha sempre il formato giusto, anche senza ridisegno ("9:59" e
+/// non "09:59", "59min" e non "0h59"), ed è attaccato alla fotocamera. Quindi solo testi di sistema
+/// che cambiano formato da soli, allineati a sinistra (verso la fotocamera) in uno spazio largo quanto
+/// il testo più largo fino al prossimo ridisegno: se il testo si accorcia, lo spazio che avanza resta
+/// sul lato esterno, mai tra il testo e la fotocamera. Quando l'app può aggiornare l'attività
+/// (`timerStep`, anche in background) lo spazio sparisce e l'isola si stringe.
+/// - Esteso: `Text(timerInterval:)` ("1:23:45", "59:59", "9:59"), che si ferma a zero.
+/// - Compatto: "1h23", "45min" (`compactTime`). Con il contenuto scaduto (`isStale`, non arriverà altro)
+///   o a meno di 130 s dalla fine (il ridisegno a fine fase può arrivare tardi) il formato esteso, che
+///   si ferma a zero: nessun formato compatto di sistema lo fa (`.components` su `dateRange` non si
+///   aggiorna proprio, verificato). Disegnato prima, il compatto arriva comunque a "59s" da solo.
 struct ActivityIslandTimer: View {
     let phase: TimetableActivityPhase
     let font: Font
     let color: Color
-    /// Formato compatto ("1h39", "45min", "15s").
+    /// Formato compatto ("1h23", "45min", "15s").
     var compact = false
     var isStale = false
 
     private var source: TimeDataSource<Duration> { .durationOffset(to: phase.countdownEnd) }
 
     var body: some View {
-        #if DEBUG
-        if FrozenClock.date != nil {
-            // Immagini dell'App Store: tempo fermo (i formati di sistema seguono l'ora vera).
-            ActivityTimer(phase: phase, font: font, color: color, alignment: .center)
-        } else {
-            live
-        }
-        #else
-        live
-        #endif
-    }
-
-    @ViewBuilder private var live: some View {
         let remaining = phase.countdownEnd.timeIntervalSince(FrozenClock.now)
-        Group {
-            if isStale || remaining <= 0 {
-                // Non arriverà più nulla: deve fermarsi a zero.
-                ActivityTimer(phase: phase, font: font, color: color, alignment: .center)
-            } else if compact {
-                compactTime(remaining)
-            } else if remaining < 600 {
-                // Sotto i 10 minuti le cifre non cambiano più.
-                ActivityTimer(phase: phase, font: font, color: color, alignment: .leading)
-            } else if remaining < 3600 {
-                window(visible: "00:00", format: Self.minutesStyle)
-            } else {
-                let hours = Self.zeros(hours: remaining)
-                window(visible: "\(hours):00:00", format: Self.clock(hours: hours))
-            }
-        }
-        // Il testo tagliato vuole il segno e i separatori di sempre, qualunque sia la lingua del telefono.
-        .environment(\.locale, Locale(identifier: "it_IT"))
-    }
-
-    @ViewBuilder private func compactTime(_ remaining: TimeInterval) -> some View {
-        if remaining >= 3600 {
-            // "1h39": ore e minuti dallo stesso tempo ("-1:39:12"), con la "h" al posto dei due punti.
-            let hours = Self.zeros(hours: remaining)
-            HStack(spacing: 0) {
-                window(visible: hours, format: Self.clock(hours: hours))
-                Text(verbatim: "h").font(font).foregroundStyle(color)
-                window(cut: "-\(hours):", visible: "00", format: Self.clock(hours: hours))
-            }
+        #if DEBUG
+        // Immagini dell'App Store: tempo fermo (i formati di sistema seguono l'ora vera).
+        let frozen = FrozenClock.date != nil
+        #else
+        let frozen = false
+        #endif
+        // A meno di `staleFloor` dalla fine il ridisegno alla fine della fase può tardare (iOS non segna
+        // scaduta un'attività prima di 120 s dall'ultimo aggiornamento): i testi compatti dopo lo zero
+        // ripartirebbero a contare ("8s" tagliato, visto sul simulatore), quindi il formato che si ferma.
+        if frozen || isStale || remaining < TimetableActivityPlan.staleFloor || !compact {
+            ActivityTimer(phase: phase, font: font, color: color, alignment: .leading)
         } else {
-            units(remaining)
+            compactTime(remaining)
         }
     }
 
-    /// "45min", "9min", "15s": `.units` passa dai minuti ai secondi da solo, senza ridisegnare.
-    private func units(_ remaining: TimeInterval) -> some View {
-        // Da 10 minuti in su i minuti restano di due cifre, per non lasciare vuoto dopo "09min".
-        let padded = remaining >= 600
-        let visible = padded ? "00min" : remaining >= 60 ? "0min" : remaining >= 10 ? "00s" : "0s"
-        return window(visible: visible, format: Self.unitsStyle(padded: padded))
-            .environment(\.locale, Self.compactLocale)
+    /// Il formato compatto. Fino a un'ora "45min", "9min", "15s": `.units` con un'unità sola passa da
+    /// solo dai minuti ai secondi. Da un'ora in su "1h23" con due testi sullo stesso tempo:
+    /// - le ore (`hoursStyle`, "-1h"), che sotto l'ora diventano da sole "-59min";
+    /// - i minuti, presi dalla fine di un testo con ore e minuti in swahili ("saa -01 na dak 23",
+    ///   `minutesStyle`). Sotto l'ora quel testo diventa "dak -59", più corto del tratto tagliato davanti
+    ///   ai minuti: nella finestra non resta niente e si legge solo "59min". Se una versione di iOS
+    ///   scrivesse altro (`minutesCut` lo controlla), ore e minuti con lo spazio: "1h 23min".
+    @ViewBuilder private func compactTime(_ remaining: TimeInterval) -> some View {
+        if remaining < 3600 {
+            window(cut: Self.sign(of: remaining, Self.hoursStyle, Self.compactLocale),
+                   visible: remaining >= 600 ? "00min" : remaining >= 60 ? "0min" : "00s",
+                   format: Self.hoursStyle, locale: Self.compactLocale)
+        } else if let cut = Self.minutesCut(remaining) {
+            ZStack(alignment: .leading) {
+                // Larga quanto il testo più largo fino al prossimo ridisegno: "1h23" o, sotto l'ora, "59min".
+                Text(verbatim: "0h00").hidden()
+                window(cut: Self.sign(of: remaining, Self.hoursStyle, Self.compactLocale), visible: "00min",
+                       format: Self.hoursStyle, locale: Self.compactLocale)
+                HStack(spacing: 0) {
+                    // Dopo "1h" (cifre tutte larghe uguali).
+                    Text(verbatim: "0h").hidden()
+                    window(cut: cut, visible: "00", format: Self.minutesStyle, locale: Self.minutesLocale)
+                }
+            }
+            .font(font)
+            .lineLimit(1)
+        } else {
+            window(cut: Self.sign(of: remaining, Self.fallbackStyle, Self.compactLocale), visible: "0h 00min",
+                   format: Self.fallbackStyle, locale: Self.compactLocale)
+        }
     }
 
-    /// Una finestra sul tempo che manca (di serie, tutto ciò che viene dopo il segno meno).
-    private func window<Style: DiscreteFormatStyle>(cut: String = "-", visible: String, format: Style) -> some View
+    /// Una finestra sul tempo che manca: ciò che nel testo viene dopo `cut` (di solito il segno meno),
+    /// largo quanto `visible`. La lingua sta nell'ambiente: nell'attività `.locale()` sul formato
+    /// viene ignorato.
+    private func window<Style: DiscreteFormatStyle>(cut: String, visible: String, format: Style,
+                                                   locale: Locale) -> some View
     where Style.FormatInput == Duration, Style.FormatOutput == String {
         ActivityTimeWindow {
             Text(verbatim: cut).hidden()
@@ -364,32 +360,76 @@ struct ActivityIslandTimer: View {
         .font(font)
         .lineLimit(1)
         .clipped()
+        .environment(\.locale, locale)
     }
 
-    /// "0" o "00": le cifre delle ore.
-    private static func zeros(hours remaining: TimeInterval) -> String {
-        String(repeating: "0", count: String(Int(remaining / 3600)).count)
-    }
+    // Formati e calcoli, visibili anche all'autotest dei widget.
 
-    // Formati, visibili anche all'autotest dei widget.
-
-    /// "-09:59".
-    static let minutesStyle = Duration.TimeFormatStyle(pattern: .minuteSecond(padMinuteToLength: 2, roundFractionalSeconds: .down))
-
-    /// "-1:39:12".
-    static func clock(hours: String) -> Duration.TimeFormatStyle {
-        .time(pattern: .hourMinuteSecond(padHourToLength: hours.count, roundFractionalSeconds: .down))
-    }
-
-    /// "-45min", "-09min", "-15s" (minuti e secondi per difetto, come nel formato normale).
-    static func unitsStyle(padded: Bool) -> Duration.UnitsFormatStyle {
-        Duration.UnitsFormatStyle(allowedUnits: [.minutes, .seconds], width: .narrow, maximumUnitCount: 1,
-                                  valueLength: padded ? 2 : nil, fractionalPart: .hide(rounded: .towardZero))
-    }
+    /// "-1h", "-45min", "-15s" (per difetto, come il formato esteso).
+    static let hoursStyle = Duration.UnitsFormatStyle(allowedUnits: [.hours, .minutes, .seconds], width: .narrow,
+                                                      maximumUnitCount: 1, fractionalPart: .hide(rounded: .towardZero))
+    /// "saa -01 na dak 23" in swahili: i minuti in fondo, sempre di due cifre.
+    static let minutesStyle = Duration.UnitsFormatStyle(allowedUnits: [.hours, .minutes], width: .narrow,
+                                                        maximumUnitCount: 2, valueLength: 2,
+                                                        fractionalPart: .hide(rounded: .towardZero))
+    /// "-1h 23min", se i minuti in swahili non vanno.
+    static let fallbackStyle = Duration.UnitsFormatStyle(allowedUnits: [.hours, .minutes], width: .narrow,
+                                                         maximumUnitCount: 2, fractionalPart: .hide(rounded: .towardZero))
 
     /// In italiano le unità di `.units` sono staccate dal numero ("45 min"); in portoghese sono le
-    /// stesse e attaccate ("45min", "15s").
+    /// stesse e attaccate ("45min", "1h", "15s").
     static let compactLocale = Locale(identifier: "pt_PT")
+    static let minutesLocale = Locale(identifier: "sw")
+
+    /// Ciò che viene prima del numero (il segno meno) nel tempo che manca scritto con `style`.
+    static func sign(of remaining: TimeInterval, _ style: Duration.UnitsFormatStyle, _ locale: Locale) -> String {
+        let text = Duration.seconds(-remaining.rounded(.down)).formatted(style.locale(locale))
+        return String(text.prefix { !$0.isNumber })
+    }
+
+    /// Il tratto davanti ai minuti nel testo in swahili ("saa -01 na dak "), se sotto l'ora quel testo
+    /// ("dak -59") è abbastanza più corto da sparire dalla finestra; altrimenti `nil`.
+    static func minutesCut(_ remaining: TimeInterval) -> String? {
+        let style = minutesStyle.locale(minutesLocale)
+        // Con i minuti diversi da zero (con zero il testo non li ha: "saa -01").
+        let hours = Int(remaining / 3600)
+        let sample = Duration.seconds(-(hours * 3600 + 23 * 60)).formatted(style)
+        guard sample.hasSuffix("23") else { return nil }
+        let cut = String(sample.dropLast(2))
+        let below = Duration.seconds(-(59 * 60 + 59)).formatted(style)
+        // Caratteri come misura (molto) prudente: il tratto deve superare il testo corto di 3 caratteri.
+        return cut.count >= below.count + 3 ? cut : nil
+    }
+}
+
+/// Nella Dynamic Island stretta (iPhone in orizzontale, iOS 27: l'isola è in verticale e le regioni
+/// compatte non si allargano) `limited`, altrimenti `normal` (sessione "Live Activities" della WWDC26,
+/// `isDynamicIslandLimitedInWidth`). Prima di iOS 27 in orizzontale l'isola non mostra le attività.
+struct DynamicIslandWidthSwitch<Normal: View, Limited: View>: View {
+    var forcesLimited = false
+    @ViewBuilder let normal: Normal
+    @ViewBuilder let limited: Limited
+
+    var body: some View {
+        if forcesLimited {
+            limited
+        } else if #available(iOS 27.0, *) {
+            DynamicIslandWidthReader(normal: normal, limited: limited)
+        } else {
+            normal
+        }
+    }
+}
+
+@available(iOS 27.0, *)
+private struct DynamicIslandWidthReader<Normal: View, Limited: View>: View {
+    @Environment(\.isDynamicIslandLimitedInWidth) private var isLimited
+    let normal: Normal
+    let limited: Limited
+
+    var body: some View {
+        if isLimited { limited } else { normal }
+    }
 }
 
 /// "tra"/"ancora" e il conto alla rovescia, o l'ora d'arrivo se manca più di un'ora.
@@ -562,6 +602,8 @@ struct TimetableActivityLockView: View {
 struct TimetableActivityIsland {
     let state: TimetableActivityState
     let isStale: Bool
+    /// Solo per la galleria: l'isola stretta (iPhone in orizzontale) anche in verticale.
+    var forcesLimitedWidth = false
 
     /// Altezza della compatta su tutti gli iPhone con l'isola (tabella "iOS dimensions" delle
     /// linee guida).
@@ -586,17 +628,37 @@ struct TimetableActivityIsland {
         }
     }
 
-    /// Compatta, a destra: il tempo che manca, attaccato alla fotocamera.
+    /// Compatta, a destra: il tempo che manca, attaccato alla fotocamera. Con l'isola stretta (iPhone in
+    /// orizzontale, isola in verticale: il testo non ci stava) un anello di avanzamento, che si aggiorna
+    /// da solo (richiesta dell'utente, 4.1).
     @ViewBuilder var compactTrailing: some View {
         if let phase {
             if phase.kind == .finished {
                 WidgetIcon("checkCircleFill", size: 18)
                     .foregroundStyle(accent)
             } else {
-                ActivityIslandTimer(phase: phase, font: palette.timer(15), color: accent,
-                                    compact: state.compactTime == true, isStale: isStale)
+                DynamicIslandWidthSwitch(forcesLimited: forcesLimitedWidth) {
+                    ActivityIslandTimer(phase: phase, font: palette.timer(15), color: accent,
+                                        compact: state.compactTime == true, isStale: isStale)
+                } limited: {
+                    TimerProgress(Self.countdownInterval(phase), countsDown: false)
+                        .progressViewStyle(.circular)
+                        .tint(accent)
+                        .frame(width: Self.limitedRing, height: Self.limitedRing)
+                }
             }
         }
+    }
+
+    /// Anello della compatta stretta: grande quanto la forma dall'altra parte, così sopra e sotto
+    /// l'isola in verticale ha lo stesso margine (verificato sul simulatore, Safari in orizzontale).
+    static let limitedRing: CGFloat = compactShape
+
+    /// Dall'inizio della fase (o da adesso, se avviata prima) a dove arriva il conto alla rovescia.
+    static func countdownInterval(_ phase: TimetableActivityPhase) -> ClosedRange<Date> {
+        let now = FrozenClock.now
+        let end = phase.countdownEnd
+        return min(now, phase.start)...max(now.addingTimeInterval(1), end)
     }
 
     /// Minima: anello di avanzamento con la sigla.
@@ -668,11 +730,15 @@ struct TimetableActivityIsland {
     @ViewBuilder var expandedBottom: some View {
         if let phase {
             let text = ActivityPhaseText(phase: phase, lessonCount: state.lessonCount)
+            // Solo la riga della forma (lezioni finite, o prima dell'unica lezione): la forma sta
+            // nell'angolo in basso a sinistra e va resa concentrica con l'isola.
+            let alone = !text.showsBar && text.pill == nil
             // Più compatta della schermata di blocco: l'isola espansa è alta al massimo 160 punti
             // e con le misure di quella la pillola in fondo veniva tagliata (verificato).
             VStack(alignment: .leading, spacing: 7) {
                 HStack(alignment: .center, spacing: 12) {
-                    ActivityPhaseShape(phase: phase, palette: palette, size: 40)
+                    ActivityPhaseShape(phase: phase, palette: palette, size: Self.expandedShape)
+                        .padding(.leading, alone ? Self.concentricShift.leading : 0)
                     VStack(alignment: .leading, spacing: 0) {
                         // Niente `minimumScaleFactor` nella Dynamic Island: con quello il titolo
                         // veniva tagliato a metà dello spazio ("Matemati…") invece di
@@ -698,7 +764,28 @@ struct TimetableActivityIsland {
                 }
             }
             .padding(.horizontal, 6)
+            // Sotto la forma da sola lo spazio che la rende concentrica: l'isola si allunga.
+            .padding(.bottom, alone ? Self.concentricShift.bottom : 0)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    /// La forma nella regione in basso dell'espansa.
+    static let expandedShape: CGFloat = 40
+
+    /// Raggio degli angoli dell'isola espansa: il cerchio che segue la parte centrale della curva
+    /// (angoli continui), misurato sul simulatore (iPhone 17, iOS 27.2) con lo stesso profilo per
+    /// ogni altezza dell'isola: 147 px, cioè 49 punti.
+    static let expandedCornerRadius: CGFloat = 49
+
+    /// Di quanto spostare la forma quando è da sola nella regione in basso, perché abbia lo stesso
+    /// centro dell'angolo in basso a sinistra (richiesta dell'utente, 4.1: il cerchio della spunta di
+    /// "Lezioni finite" non era concentrico). Senza spostamento la forma stava a 24 punti dal bordo
+    /// sinistro (margine di sistema di 18 più 6) e a 18,7 da quello in basso (margine di sistema e
+    /// mezzo punto del testo, più alto della forma), misurati; concentrica vuole per entrambi il
+    /// raggio dell'angolo meno quello della forma (29 punti).
+    static var concentricShift: (leading: CGFloat, bottom: CGFloat) {
+        let inset = expandedCornerRadius - expandedShape / 2
+        return (inset - 24, inset - 18.7)
     }
 }

@@ -6,6 +6,7 @@ import SwiftUI
 struct DayDetail: View {
     @Environment(AppModel.self) private var model
     @Environment(\.windowClass) private var windowClass
+    @Environment(\.phoneLandscape) private var phoneLandscape
     let day: Date
     /// Pulsante per tornare al giorno predefinito (es. "Domani"), se il giorno è un altro.
     var jump: (title: String, action: () -> Void)?
@@ -80,7 +81,8 @@ struct DayDetail: View {
                 VStack(alignment: .leading, spacing: 0) {
                     if showsName {
                         Text(title)
-                            .font(.m3(40, weight: 500, rounded: true))
+                            // Più piccolo sull'iPhone in orizzontale: lo schermo è basso.
+                            .font(.m3(phoneLandscape ? 30 : 40, weight: 500, rounded: true))
                             .tracking(-0.5)
                             .foregroundStyle(Theme.ink)
                             .lineLimit(1)
@@ -154,7 +156,7 @@ struct DayDetail: View {
             SegmentedSection(section: .testsAndEvents, title: "Verifiche ed eventi", icon: "test", tint: Theme.tertiary,
                              trailing: "\(testsAndEvents.count)") {
                 ForEach(testsAndEvents) { event in
-                    SegmentCell { AgendaEventRow(event: event) }
+                    SegmentCell { AgendaEventRow(event: event).equatable() }
                 }
             }
         }
@@ -165,7 +167,7 @@ struct DayDetail: View {
                              trailing: "\(content.completedHomework)/\(homework.count)",
                              progress: Double(content.completedHomework) / Double(homework.count)) {
                 ForEach(homework) { event in
-                    SegmentCell { AgendaEventRow(event: event) }
+                    SegmentCell { AgendaEventRow(event: event).equatable() }
                 }
             }
         }

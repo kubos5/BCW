@@ -6,6 +6,7 @@ struct DidacticsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openURL) private var openURL
     @Environment(\.windowClass) private var windowClass
+    @Environment(\.phoneLandscape) private var phoneLandscape
     @State private var teacherFilter: String?
     @State private var search = ""
     @State private var loading = false
@@ -49,7 +50,7 @@ struct DidacticsView: View {
 
                 if !model.didactics.isEmpty {
                     // Sull'iPad largo i docenti vanno a capo invece di scorrere di lato.
-                    if windowClass == .regular {
+                    if windowClass == .regular || phoneLandscape {
                         FlowLayout(spacing: 8) { teacherChips }
                     } else {
                         ChipRow { teacherChips }
@@ -62,9 +63,9 @@ struct DidacticsView: View {
                     EmptyState("Nessun materiale", icon: "folder", description: "I file condivisi dai docenti appariranno qui.")
                 }
 
-                // Sull'iPad largo i docenti stanno in colonne.
-                if windowClass == .regular {
-                    AdaptiveColumns(minimum: 400, spacing: 18) { teacherGroups }
+                // Sull'iPad largo e sull'iPhone in orizzontale i docenti stanno in colonne.
+                if windowClass == .regular || phoneLandscape {
+                    AdaptiveColumns(minimum: phoneLandscape ? 300 : 400, spacing: 18) { teacherGroups }
                 } else {
                     teacherGroups
                 }
