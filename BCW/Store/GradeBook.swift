@@ -102,29 +102,35 @@ struct GradeBook {
     /// Andamento della media nel tempo, con un punto per giorno.
     /// Più voti nello stesso giorno producono un solo punto (la media a fine giornata):
     /// punti con la stessa data fanno impazzire l'interpolazione del grafico.
+    ///
+    /// Senza una materia segue il calcolo scelto (4.1.2, come Android): con la media delle medie ogni
+    /// punto è la media delle medie delle materie con i voti fino a quel giorno, quindi l'ultimo punto
+    /// coincide con il numero grande dei Voti (prima era sempre la media di tutti i voti).
     func runningAverage(for subjectId: Int? = nil, period: Int? = nil) -> [(date: Date, value: Double)] {
         var list = grades(in: period).filter(\.countsTowardAverage)
         if let subjectId { list = list.filter { $0.subjectId == subjectId } }
         list.sort { $0.date < $1.date }
         var points: [(date: Date, value: Double)] = []
+        let bySubject = subjectId == nil && mode == .subjectAverages
         // Somme progressive invece di ricalcolare la media di tutti i voti precedenti a ogni
-        // passo: stesso risultato (stesse somme, nello stesso ordine) in tempo lineare.
-        var count = 0
-        var sum = 0.0
-        var weightedSum = 0.0
-        var weights = 0.0
+        // passo: stesso risultato (stesse somme, nello stesso ordine) in tempo lineare. Con la media
+        // delle medie le somme sono per materia.
+        var totals = RunningTotals()
+        var subjectTotals: [Int: RunningTotals] = [:]
+        var subjectAverages: [Int: Double] = [:]
         for g in list {
-            count += 1
-            sum += g.value ?? 0
-            let w = (g.weight ?? 1) > 0 ? (g.weight ?? 1) : 1
-            weightedSum += (g.value ?? 0) * w
-            weights += w
             let avg: Double
-            if weighted {
-                guard weights > 0 else { continue }
-                avg = weightedSum / weights
+            if bySubject {
+                var subject = subjectTotals[g.subjectId] ?? RunningTotals()
+                subject.add(g)
+                subjectTotals[g.subjectId] = subject
+                if let value = subject.average(weighted: weighted) { subjectAverages[g.subjectId] = value }
+                guard !subjectAverages.isEmpty else { continue }
+                avg = subjectAverages.values.reduce(0, +) / Double(subjectAverages.count)
             } else {
-                avg = sum / Double(count)
+                totals.add(g)
+                guard let value = totals.average(weighted: weighted) else { continue }
+                avg = value
             }
             let day = g.date.startOfDay
             if let last = points.last, last.date == day {
@@ -147,6 +153,28 @@ struct GradeBook {
         }
         let sum = valid.compactMap(\.value).reduce(0, +)
         return (target * (Double(valid.count) + n) - sum) / n
+    }
+}
+
+/// Somme progressive di `GradeBook.runningAverage`: stessa media di `GradeBook.average(of:weighted:)`
+/// senza ripercorrere i voti precedenti.
+private struct RunningTotals {
+    private var count = 0
+    private var sum = 0.0
+    private var weightedSum = 0.0
+    private var weights = 0.0
+
+    mutating func add(_ grade: Grade) {
+        count += 1
+        sum += grade.value ?? 0
+        let w = (grade.weight ?? 1) > 0 ? (grade.weight ?? 1) : 1
+        weightedSum += (grade.value ?? 0) * w
+        weights += w
+    }
+
+    func average(weighted: Bool) -> Double? {
+        if weighted { return weights > 0 ? weightedSum / weights : nil }
+        return count > 0 ? sum / Double(count) : nil
     }
 }
 

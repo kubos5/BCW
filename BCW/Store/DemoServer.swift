@@ -14,10 +14,15 @@ final class DemoTransport: Transport {
         self.yearOffset = yearOffset
     }
 
-    /// Account genitore nella demo, per provare le giustificazioni: `-BCWDemoParent YES` (solo DEBUG).
+    /// Account genitore nella demo, per provare le giustificazioni: `-BCWDemoParent YES` (solo DEBUG) o,
+    /// nella build GitHub, Impostazioni › Debug › Demo come account genitore (`DebugOverrides.demoParent`,
+    /// 4.1.2).
     private var isParentDemo: Bool {
         #if DEBUG
-        return UserDefaults.standard.bool(forKey: "BCWDemoParent")
+        if UserDefaults.standard.bool(forKey: "BCWDemoParent") { return true }
+        #endif
+        #if !APPSTORE
+        return DebugOverrides.shared.demoParent
         #else
         return false
         #endif

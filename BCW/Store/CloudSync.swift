@@ -58,6 +58,11 @@ nonisolated enum JSONValue: Codable, Equatable {
         if case let .array(value) = self { return value }
         return nil
     }
+
+    var object: [String: JSONValue]? {
+        if case let .object(value) = self { return value }
+        return nil
+    }
 }
 
 /// Sincronizzazione con l'account BCW, come `CloudSync` di `js/cloud.js` nella versione web.
@@ -280,10 +285,10 @@ final class CloudSync {
     private func syncSettings(fetchFirst: Bool) async throws {
         guard let token else { return }
         let previous = state.settingsSnapshot
-        var remote: (data: [String: JSONValue]?, version: Int) = (state.settingsRemote, state.settingsVersion)
+        var remote: (data: [String: JSONValue]?, version: Int) = (Self.upgradedSettings(state.settingsRemote), state.settingsVersion)
         if fetchFirst {
             let document = try await BCWAPI.document(token: token, path: "/sync/settings")
-            remote = (document.data.flatMap(Self.decodeObject), document.version)
+            remote = (Self.upgradedSettings(document.data.flatMap(Self.decodeObject)), document.version)
         }
         for _ in 0..<3 {
             let local = localSettings()
@@ -319,7 +324,7 @@ final class CloudSync {
                 finishSettings(version: version, data: merged)
                 return
             } catch let error as BCWError where error.code == "conflict" {
-                remote = (error.document.flatMap(Self.decodeObject), error.version ?? 0)
+                remote = (Self.upgradedSettings(error.document.flatMap(Self.decodeObject)), error.version ?? 0)
             }
         }
     }
@@ -329,6 +334,17 @@ final class CloudSync {
         state.settingsSnapshot = localSettings()
         state.settingsRemote = data
         saveState()
+    }
+
+    /// Il documento del server come lo vede questa versione (4.1.2, come `upgradedSettings` di Android). Le
+    /// impostazioni salvate solo da versioni precedenti hanno una vista sola della Dashboard
+    /// (`dashboardMode`): vale anche per il layout desktop finché un dispositivo aggiornato non ne salva una
+    /// a parte. Così il server BCW non cambia e le versioni vecchie, che conservano le chiavi che non
+    /// conoscono, continuano a cambiare solo la vista del layout mobile.
+    static func upgradedSettings(_ data: [String: JSONValue]?) -> [String: JSONValue]? {
+        guard var data, data["dashboardModeDesktop"] == nil, let legacy = data["dashboardMode"] else { return data }
+        data["dashboardModeDesktop"] = legacy
+        return data
     }
 
     private static func decodeObject(_ data: Data) -> [String: JSONValue]? {

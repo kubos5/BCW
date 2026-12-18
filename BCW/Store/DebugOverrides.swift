@@ -7,7 +7,7 @@ import UIKit
 ///
 /// Cambiano come l'app si mostra, non i dati: niente arriva a Classeviva o al server BCW. Restano
 /// salvate (prefisso `debug.` in UserDefaults) solo quelle che servono anche ai widget o dopo un
-/// riavvio (BCW+ e lezione in corso nei widget); le altre valgono finché l'app resta aperta, così una
+/// riavvio (BCW+, lezione in corso nei widget e demo come account genitore); le altre valgono finché l'app resta aperta, così una
 /// rete "spenta" o un'ora finta non restano per sbaglio.
 @Observable
 final class DebugOverrides {
@@ -72,6 +72,12 @@ final class DebugOverrides {
     var widgetNowLesson: Bool {
         didSet { UserDefaults.standard.set(widgetNowLesson, forKey: Self.widgetNowLessonKey) }
     }
+    /// La demo come account genitore (4.1.2, richiesta dell'utente, come Android; prima solo con
+    /// `-BCWDemoParent YES`): tessera da genitore e giustificazioni online di assenze, ritardi e uscite.
+    /// Resta salvata. Chi la cambia riapre la demo, se è aperta (`AppModel.restartDemo`).
+    var demoParent: Bool {
+        didSet { UserDefaults.standard.set(demoParent, forKey: Self.demoParentKey) }
+    }
     /// L'orario fa come se fosse questo minuto del giorno (`TimeOfDay.nowMinutes`): evento in corso,
     /// card "Adesso", linea dell'ora.
     var nowMinute: Int?
@@ -85,12 +91,14 @@ final class DebugOverrides {
     private static let menuVisibleKey = "debug.menuVisible"
     private static let plusKey = "debug.plus"
     private static let widgetNowLessonKey = "debug.widgetNowLesson"
+    static let demoParentKey = "debug.demoParent"
 
     private init() {
         let defaults = UserDefaults.standard
         menuVisible = defaults.bool(forKey: Self.menuVisibleKey)
         plus = defaults.string(forKey: Self.plusKey).flatMap(PlusState.init(rawValue:)) ?? .automatic
         widgetNowLesson = defaults.bool(forKey: Self.widgetNowLessonKey)
+        demoParent = defaults.bool(forKey: Self.demoParentKey)
     }
 
     /// L'app si comporta come la build dell'App Store.
@@ -99,13 +107,14 @@ final class DebugOverrides {
     /// Qualche prova è attiva (per l'avviso in cima al menu).
     var isActive: Bool {
         plus != .automatic || widgetNowLesson || nowMinute != nil || network != .normal
-            || windowClass != .automatic || slowAnimations
+            || windowClass != .automatic || slowAnimations || demoParent
     }
 
-    /// Toglie tutte le prove.
+    /// Toglie tutte le prove (la demo da genitore torna studente: chi chiama riapre la demo).
     func reset() {
         plus = .automatic
         widgetNowLesson = false
+        demoParent = false
         nowMinute = nil
         network = .normal
         windowClass = .automatic

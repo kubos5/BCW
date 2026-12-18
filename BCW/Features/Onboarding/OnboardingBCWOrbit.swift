@@ -144,8 +144,12 @@ struct BCWOrbit: View {
     private var outerRadius: CGFloat { diameter * 0.5 - chip * 0.58 }
 
     var body: some View {
+        // L'orbita della funzione scelta sta sopra l'altra: dove due icone si sovrappongono, quella scelta
+        // resta davanti anche se è nell'orbita interna (4.1.2, come Android; prima l'esterna copriva sempre
+        // l'interna).
         ZStack {
             ring(inner: true)
+                .zIndex(orbit.selected.isInner ? 1 : 0)
             ring(inner: false)
         }
         .frame(width: diameter, height: diameter)

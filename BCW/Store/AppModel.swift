@@ -303,6 +303,17 @@ final class AppModel {
         Task { await refreshAll() }
     }
 
+    /// Riapre la demo da capo (menu di debug, demo come account genitore, 4.1.2): i dati salvati della demo
+    /// si cancellano, così la tessera e le assenze arrivano di nuovo dal server finto. L'orario resta.
+    func restartDemo() {
+        guard isDemo else { return }
+        changeSession {
+            self.resetData()
+            self.removeCaches(owner: "demo")
+            self.beginDemo()
+        }
+    }
+
     /// Esce dall'account attivo (o dalla demo). Se ci sono altri account salvati
     /// passa al successivo, altrimenti torna alla schermata di accesso.
     func signOut() {
@@ -428,7 +439,9 @@ final class AppModel {
     var credentialsForArchive: Credentials? { client?.credentials }
 
     /// Proprietario della cache su disco della sessione attuale.
-    private var cacheOwner: String { isDemo ? "demo" : (activeAccountID ?? "live") }
+    /// Di chi sono i dati in vista: `demo` o l'id dell'account attivo (anche le assenze consentite,
+    /// `Preferences.absenceLimits`).
+    var cacheOwner: String { isDemo ? "demo" : (activeAccountID ?? "live") }
 
     /// Archivio di un anno passato per la sessione attuale (viene azzerato cambiando sessione).
     func archive(for startYear: Int) -> ArchiveModel {

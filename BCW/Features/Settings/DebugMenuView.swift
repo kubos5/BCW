@@ -39,7 +39,9 @@ struct DebugMenuContent: View {
         if overrides.isActive {
             ListGroup(footer: "Alcune prove sono attive: l'app non si comporta come al solito.") {
                 ButtonRow("Togli tutte le prove", icon: "x") {
+                    let parent = overrides.demoParent
                     withAnimation(Motion.spatial) { overrides.reset() }
+                    if parent { model.restartDemo() }
                 }
             }
         }
@@ -47,6 +49,7 @@ struct DebugMenuContent: View {
         screensSection
         interfaceSection
         networkSection
+        demoSection
         widgetsSection
         liveActivitySection
         notificationsSection
@@ -167,6 +170,26 @@ struct DebugMenuContent: View {
         case "siteToken": "Sito con il token"
         case "siteSession": "Sito con la sessione"
         default: model.isDemo ? "Demo" : "Nessuna risposta"
+        }
+    }
+
+    // MARK: Demo
+
+    /// La demo come account genitore (4.1.2, richiesta dell'utente, come Android): nelle Assenze compaiono
+    /// le giustificazioni online di assenze, ritardi e uscite.
+    private var demoSection: some View {
+        ListGroup("Demo", footer: "Con l'account genitore la demo ha la tessera di un genitore e nelle Assenze si possono giustificare assenze, ritardi e uscite. Cambiandolo la demo si riapre. Le giustificazioni restano nella demo: non arriva niente a Classeviva.") {
+            ToggleRow("Demo come account genitore",
+                      subtitle: overrides.demoParent ? "Account genitore" : "Account studente", icon: "users",
+                      isOn: Binding(get: { overrides.demoParent }, set: { on in
+                          overrides.demoParent = on
+                          model.restartDemo()
+                      }))
+            if !model.isDemo {
+                ButtonRow("Apri la demo", icon: "school") {
+                    model.startDemo()
+                }
+            }
         }
     }
 

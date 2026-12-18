@@ -473,9 +473,11 @@ private struct TrendHeader: View {
                     Text(GradeFormat.average(shown.value))
                         .font(.numeral(34, weight: 650))
                         .foregroundStyle(Theme.ink)
-                    Text(index == nil ? "ultimo voto" : shown.date.longDay)
+                        .fixedSize()
+                    TrendDayLabel(date: index == nil ? nil : shown.date)
                         .font(.m3(13))
                         .foregroundStyle(Theme.onSurfaceVariant)
+                        .lineLimit(1)
                 }
             }
             Spacer(minLength: 8)
@@ -483,6 +485,27 @@ private struct TrendHeader: View {
                        icon: delta >= 0 ? "trendingUp" : "trendingDown",
                        container: delta >= 0 ? Theme.goodContainer : Theme.poorContainer,
                        foreground: delta >= 0 ? Theme.onGoodContainer : Theme.onPoorContainer)
+        }
+    }
+}
+
+/// Il giorno del punto scelto accanto alla media, sempre su una riga (4.1.2, come Android): se il giorno
+/// per intero non entra se ne usa una forma più corta ("Lunedì 5 ottobre", "Lun 5 ottobre", "Lun 5 ott",
+/// "5 ott"), così trascinando il grafico su schermi stretti o con il testo grande l'intestazione non va a
+/// capo e il grafico non scende. Se non entra nemmeno l'ultima, si tronca.
+private struct TrendDayLabel: View {
+    let date: Date?
+
+    var body: some View {
+        if let date {
+            ViewThatFits(in: .horizontal) {
+                Text(date.longDay)
+                Text("\(date.weekdayShort) \(date.it("dMMMM"))")
+                Text("\(date.weekdayShort) \(date.shortDay)")
+                Text(date.shortDay)
+            }
+        } else {
+            Text("ultimo voto")
         }
     }
 }

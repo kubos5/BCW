@@ -69,7 +69,7 @@ BCW ha parità di funzioni con il client ufficiale di classeiviva, più extra:
 - dato un obiettivo di media, puoi calcolare il voto necessario nelle prossime 1-5 prove
 - puoi vedere come cambierebbe la media (della materia e generale) se prendessi uno o più voti, a tua scelta: "E se prendessi…" nei Voti (con tutte le materie, anche quelle ancora senza voti) e nella pagina di ogni materia
 - puoi vedere l'effetto di ogni voto sulla media della materia (▲/▼) e grafici dell'andamento (toccando il grafico si legge la media di quel giorno)
-- puoi scegliere se calcolare la media come media di tutti i voti o media delle medie, con o senza pesi
+- puoi scegliere se calcolare la media come media delle medie (di serie) o media di tutti i voti, con o senza pesi; l'andamento segue lo stesso calcolo
 - integrazione con il Calendario di iOS per compiti, verifiche ed eventi
 - puoi bloccare l'app con FaceID / TouchID
 - puoi consultare l'app anche offline, visualizzando i dati dell'ultima volta che era stata aperta
@@ -82,10 +82,10 @@ BCW ha parità di funzioni con il client ufficiale di classeiviva, più extra:
 - modalità Demo con dati di esempio, per provare l'app senza un account o anche con un account già collegato (uscendo si torna all'account)
 - toccando di nuovo la scheda aperta si torna in cima alla pagina; se si è già in cima, la Dashboard va a domani, l'Orario al giorno con il prossimo evento, i Voti tornano alla media dell'anno e Tu torna alla pagina principale (senza Liquid Glass: con Liquid Glass Tu fa come le app di sistema)
 - riepilogo per periodo con le insufficienze
-- conto alla rovescia alle prossime vacanze
+- conto alla rovescia alle prossime vacanze e, nel Calendario scolastico, le assenze dell'anno: presenze e assenze in percentuale e quante assenze puoi ancora fare (di serie un quarto dei giorni di lezione, il limite si cambia per ogni account)
 - notifiche per nuovi voti, comunicazioni, note, assenze e compiti, da attivare in Impostazioni › Notifiche (anche con l'app in background: iOS sceglie quando aggiornare, quindi possono arrivare con un po' di ritardo)
 - "Leggi tutto" nella Bacheca segna come lette tutte le comunicazioni, dopo una conferma
-- in cima alla Dashboard la settimana (vista Lista) o il mese (vista Calendario) come fila di pulsanti; toccando il periodo si sceglie una data qualsiasi e scorrendo di lato si passa al giorno prima o dopo
+- in cima alla Dashboard la settimana (vista Lista) o il mese (vista Calendario) come fila di pulsanti; toccando il periodo si sceglie una data qualsiasi e scorrendo di lato si passa al giorno prima o dopo. La vista si sceglie a parte per l'iPhone in verticale e per l'iPad o l'iPhone in orizzontale
 - in "Nei prossimi giorni" ogni giorno si comprime toccandone il titolo; toccando la data o il resto si va a quel giorno
 - alla prima apertura un'introduzione guida tra colori, stile, vista della Dashboard, preferenze, accesso a Classeviva, account BCW e orario ricavato dalle lezioni; l'app parte in bianco e nero e i colori arrivano con un cerchio che si allarga dal tema scelto. Si rivede da Impostazioni › Generale o dalla schermata di accesso; in Impostazioni › Generale ci sono anche i link a BCW per iOS, Web e Android, al backend e all'autore su GitHub
 

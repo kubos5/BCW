@@ -1136,7 +1136,7 @@ Nome: **BCW** = Better ClasseViVa (W al posto di VV). Ispirata a https://github.
 
 ## Convenzioni
 - Versioni: ogni volta che cambia il numero di versione (`MARKETING_VERSION`, es. 4.0.1 → 4.1) va incrementato anche
-  il numero di build (`CURRENT_PROJECT_VERSION`, in tutte le configurazioni di app ed estensione). Con la 4.1 è 3.
+  il numero di build (`CURRENT_PROJECT_VERSION`, in tutte le configurazioni di app ed estensione). Con la 4.1.2 è 4.
 - Testi UI e commenti in italiano. Stile: liste segmentate, `StatusChip`, `FilterChip`, `StatTile` (anche in griglie
   collegate con `corners`), `GradeBadge`, `AverageRing`,
   `Pill` (stati su una riga, con versione abbreviata).
@@ -1434,3 +1434,37 @@ detto altro.
   (con 130 ms o `tap` no).
 - Verificati sul simulatore: build GitHub (Debug) sull'iPad e sull'iPhone 17; la build GitHub in Release compila e ha il
   menu; la build dell'App Store compila e il binario non lo contiene (nessuna sua stringa).
+
+## 4.1.2 (build 4, dicembre 2026)
+Le novità della 4.1.2 di BCW per Android (ramo `claude/jolly-newton-6wvsxb` di BCW-android, registro in `AGENTS.md`),
+portate su richiesta dell'utente con le stesse chiavi. Solo scritto: non compilato né provato (niente Xcode nell'ambiente).
+- Media delle medie di serie (`Preferences.averageMode`). Chi aveva salvata `allGrades` passa a `subjectAverages` una volta
+  sola per dispositivo (`averageModeDefaults412` in UserDefaults, come `testRuleDefaults41`), non prima del primo sblocco
+  (`ProtectedData.isAvailableAtLaunch`); la sincronizzazione lo vede come una modifica fatta qui. L'andamento dei Voti senza
+  una materia segue il calcolo scelto (`GradeBook.runningAverage`, somme per materia in `RunningTotals`): l'ultimo punto è il
+  numero grande dei Voti. Prova nell'autotest dell'orario ("andamento: media delle medie per materia"). `GradeBook` resta
+  `allGrades` di serie (l'autotest del simulatore lo usa).
+- Giorno dell'andamento sempre su una riga (`TrendDayLabel`, `ViewThatFits`: "Lunedì 5 ottobre", "Lun 5 ottobre",
+  "Lun 5 ott", "5 ott"): trascinando il grafico l'intestazione non va più a capo.
+- Introduzione, orbita dell'account BCW: l'orbita della funzione scelta sta sopra l'altra (`zIndex`), così dove due icone si
+  sovrappongono quella scelta è davanti anche nell'orbita interna.
+- Menu di debug › Demo: "Demo come account genitore" (`DebugOverrides.demoParent`, chiave `debug.demoParent`, salvata; letta
+  da `DemoTransport.isParentDemo` insieme a `-BCWDemoParent`). Cambiandola la demo riparte da capo
+  (`AppModel.restartDemo`: dati e cache della demo cancellati, orario tenuto); "Togli tutte le prove" la spegne.
+- Tu › Calendario scolastico: sotto "Anno scolastico", nella stessa lista segmentata, la card delle assenze
+  (`AttendanceSummary`, dati in `Store/Attendance.swift`): giorni di assenza intera fino a oggi, presenze e assenze in
+  percentuale sui giorni di lezione passati (barra divisa `AttendanceBar`) e quante assenze restano. Limite di serie un quarto
+  dei giorni di lezione (DPR 122/2009); la matita apre `AbsenceLimitSheet` (0–366, "Usa il valore di serie"), che lo salva per
+  account in `Preferences.absenceLimits` (`AppModel.cacheOwner` → giorni, `demo` per la demo), sincronizzata come
+  impostazione (`.object` di `JSONValue`, tutto o niente come Android). Il valore di serie non si salva.
+- Dashboard: una vista per il layout mobile (`dashboardMode`, quella di sempre) e una per il layout desktop
+  (`dashboardModeDesktop`: `windowClass == .regular || phoneLandscape`), sincronizzate tutte e due. Aggiornando, quella
+  desktop parte dalla vista scelta finora; `CloudSync.upgradedSettings` copia `dashboardMode` in `dashboardModeDesktop` nei
+  documenti del server che non ce l'hanno (versioni precedenti), così BCW-api non cambia. Menu "Vista e filtri" e
+  introduzione cambiano la vista del layout in uso; Impostazioni › Dashboard le mostra tutte e due con "In uso ora".
+- Non portato: "Avanzamento" della notifica "Lezione in corso" (`liveActivityProgress`): l'attività in diretta di iOS ha sempre
+  avuto la barra della sola fase in corso, che è il nuovo valore di serie di Android; una barra di tutta la giornata divisa nei
+  colori delle materie nell'attività non si aggiorna da sola (le maschere sopra `ProgressView(timerInterval:)` restano ferme).
+  Anteprima dei documenti di Office, OpenDocument, RTF, CSV e iWork: su iOS c'è già Quick Look (tranne OpenDocument). Freccia
+  di "Obiettivo" a destra: iOS l'aveva già. Foto per il cerchio del tema: `ThemeReveal` cambia già subito se la foto manca.
+  Build del Play Store e widget (4.1.1): solo Android.

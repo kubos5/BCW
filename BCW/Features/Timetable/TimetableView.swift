@@ -1036,6 +1036,10 @@ enum TimetableSelfTest {
             // Fisica (7 e 9) 8, Storia 5, Arte 10.
             check(abs((averages.adding(tried, position: 2, periodName: "Secondo").average() ?? 0) - 23.0 / 3) < 0.001,
                   "simulatore: media delle medie per materia")
+            // Andamento con la media delle medie (4.1.2): l'ultimo punto è la media delle medie, non quella
+            // di tutti i voti (31 / 4).
+            let trend = averages.adding(tried, position: 2, periodName: "Secondo").runningAverage()
+            check(abs((trend.last?.value ?? 0) - 23.0 / 3) < 0.001, "andamento: media delle medie per materia")
         } else {
             failures.append("simulatore: voti di prova non decodificati")
         }

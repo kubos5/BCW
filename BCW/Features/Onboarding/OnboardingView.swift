@@ -1701,19 +1701,26 @@ struct RailDensityPreview: View {
 private struct OnboardingDashboardPage: View {
     @Environment(AppModel.self) private var model
     @Environment(\.onboardingWide) private var wide
+    @Environment(\.windowClass) private var windowClass
+    @Environment(\.phoneLandscape) private var phoneLandscape
     let next: () -> Void
+
+    /// La vista del layout in cui si sta facendo l'introduzione (4.1.2, come la Dashboard): desktop
+    /// sull'iPad largo e sull'iPhone in orizzontale.
+    private var desktop: Bool { windowClass == .regular || phoneLandscape }
+    private var mode: DashboardMode { model.preferences.dashboardMode(desktop: desktop) }
 
     var body: some View {
         OnboardingPage(title: "Come vuoi la Dashboard?",
                        subtitle: "È la prima cosa che vedi: i prossimi compiti, le verifiche e gli eventi. Si cambia anche dopo, in Impostazioni › Dashboard.") {
             VStack(spacing: 10) {
                 HStack(spacing: wide ? 16 : 10) {
-                    PreviewChoice(title: "Lista", subtitle: "Vista compatta", selected: model.preferences.dashboardMode == .list) {
+                    PreviewChoice(title: "Lista", subtitle: "Vista compatta", selected: mode == .list) {
                         choose(.list)
                     } preview: {
                         DashboardModePreview(mode: .list)
                     }
-                    PreviewChoice(title: "Calendario", subtitle: "Vista estesa", selected: model.preferences.dashboardMode == .calendar) {
+                    PreviewChoice(title: "Calendario", subtitle: "Vista estesa", selected: mode == .calendar) {
                         choose(.calendar)
                     } preview: {
                         DashboardModePreview(mode: .calendar)
@@ -1742,9 +1749,9 @@ private struct OnboardingDashboardPage: View {
     static var recommended: DashboardMode { WindowClass.isPad ? .calendar : .list }
 
     private func choose(_ mode: DashboardMode) {
-        guard model.preferences.dashboardMode != mode else { return }
+        guard self.mode != mode else { return }
         Haptics.selection()
-        withAnimation(Motion.spatial) { model.preferences.dashboardMode = mode }
+        withAnimation(Motion.spatial) { model.preferences.setDashboardMode(mode, desktop: desktop) }
     }
 }
 

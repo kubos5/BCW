@@ -168,7 +168,14 @@ final class Preferences {
     var useBiometrics: Bool { didSet { defaults.set(useBiometrics, forKey: "useBiometrics") } }
     var homeworkReminders: Bool { didSet { defaults.set(homeworkReminders, forKey: "homeworkReminders") } }
     var reminderHour: Int { didSet { defaults.set(reminderHour, forKey: "reminderHour") } }
+    /// Vista della Dashboard nel layout mobile (iPhone in verticale, iPad stretto): `dashboardMode`, quella di
+    /// sempre, che le versioni precedenti continuano a leggere.
     var dashboardMode: DashboardMode { didSet { defaults.set(dashboardMode.rawValue, forKey: "dashboardMode"); syncedChanged() } }
+    /// Vista della Dashboard nel layout desktop (iPad largo, iPhone in orizzontale): dalla 4.1.2 si sceglie a
+    /// parte (richiesta dell'utente, come Android). Aggiornando parte da quella scelta finora.
+    var dashboardModeDesktop: DashboardMode {
+        didSet { defaults.set(dashboardModeDesktop.rawValue, forKey: "dashboardModeDesktop"); syncedChanged() }
+    }
     /// Verifiche nella vista Lista dell'orario (accese di serie: si nascondono solo su richiesta).
     var timetableShowsTests: Bool { didSet { defaults.set(timetableShowsTests, forKey: "timetableShowsTests"); syncedChanged() } }
     /// Card "Adesso" (evento in corso o prossimo) in cima all'orario di oggi (accesa di serie).
@@ -229,6 +236,12 @@ final class Preferences {
     /// Build GitHub: avviso quando su GitHub c'è una versione nuova (Impostazioni › Generale, solo su
     /// questo dispositivo). La build dell'App Store non avvisa: si aggiorna da sola.
     var updateAlerts: Bool { didSet { defaults.set(updateAlerts, forKey: "updateAlerts") } }
+    /// Assenze consentite scelte a mano in Tu › Calendario scolastico, per account (`AppModel.cacheOwner`:
+    /// l'id dell'account o `demo` → giorni). Senza una scelta vale un quarto dei giorni di lezione
+    /// (`Attendance`). Si sincronizza (gli account abbinati hanno lo stesso id ovunque). 4.1.2, come Android.
+    var absenceLimits: [String: Int] {
+        didSet { defaults.set(absenceLimits, forKey: "absenceLimits"); syncedChanged() }
+    }
     /// Voci che non si sincronizzano con l'account BCW (solo su questo dispositivo).
     private(set) var unsyncedCategories: Set<SyncCategory> {
         didSet { defaults.set(unsyncedCategories.map(\.rawValue).sorted(), forKey: "unsyncedCategories") }
@@ -236,7 +249,18 @@ final class Preferences {
 
     init() {
         let defaults = UserDefaults.standard
-        averageMode = AverageMode(rawValue: defaults.string(forKey: "averageMode") ?? "") ?? .allGrades
+        // Dalla 4.1.2 la media delle medie è il calcolo di serie (richiesta dell'utente, come Android). Chi
+        // aveva salvata la media di tutti i voti passa al nuovo valore una volta sola per dispositivo
+        // (`averageModeDefaults412`, come `testRuleDefaults41` dell'orario); le scelte fatte dopo restano.
+        // La sincronizzazione lo vede come una modifica fatta qui. Prima del primo sblocco le preferenze
+        // sembrano vuote: il passaggio aspetta l'avvio successivo.
+        if ProtectedData.isAvailableAtLaunch, !defaults.bool(forKey: "averageModeDefaults412") {
+            defaults.set(true, forKey: "averageModeDefaults412")
+            if defaults.string(forKey: "averageMode") == AverageMode.allGrades.rawValue {
+                defaults.set(AverageMode.subjectAverages.rawValue, forKey: "averageMode")
+            }
+        }
+        averageMode = AverageMode(rawValue: defaults.string(forKey: "averageMode") ?? "") ?? .subjectAverages
         weightedAverage = defaults.bool(forKey: "weightedAverage")
         let target = defaults.double(forKey: "targetAverage")
         targetAverage = target == 0 ? 7 : target
@@ -244,7 +268,18 @@ final class Preferences {
         homeworkReminders = defaults.bool(forKey: "homeworkReminders")
         let hour = defaults.integer(forKey: "reminderHour")
         reminderHour = hour == 0 ? 18 : hour
-        dashboardMode = DashboardMode(rawValue: defaults.string(forKey: "dashboardMode") ?? "") ?? .list
+        let mobileMode = DashboardMode(rawValue: defaults.string(forKey: "dashboardMode") ?? "") ?? .list
+        dashboardMode = mobileMode
+        // Aggiornando alla 4.1.2 la vista del layout desktop parte da quella scelta finora, così un iPad resta
+        // com'era.
+        if let desktop = DashboardMode(rawValue: defaults.string(forKey: "dashboardModeDesktop") ?? "") {
+            dashboardModeDesktop = desktop
+        } else {
+            dashboardModeDesktop = mobileMode
+            if ProtectedData.isAvailableAtLaunch, defaults.string(forKey: "dashboardMode") != nil {
+                defaults.set(mobileMode.rawValue, forKey: "dashboardModeDesktop")
+            }
+        }
         timetableShowsTests = defaults.object(forKey: "timetableShowsTests") == nil || defaults.bool(forKey: "timetableShowsTests")
         timetableShowsNowCard = defaults.object(forKey: "timetableShowsNowCard") == nil || defaults.bool(forKey: "timetableShowsNowCard")
         timetableMode = TimetableMode(rawValue: defaults.string(forKey: "timetableMode") ?? "") ?? .list
@@ -269,6 +304,27 @@ final class Preferences {
         // La barra di avanzamento della giornata (3.2.1) non c'è più.
         defaults.removeObject(forKey: "showsDayProgress")
         unsyncedCategories = Set((defaults.stringArray(forKey: "unsyncedCategories") ?? []).compactMap(SyncCategory.init(rawValue:)))
+        absenceLimits = (defaults.dictionary(forKey: "absenceLimits") ?? [:]).compactMapValues { $0 as? Int }
+    }
+
+    /// Vista della Dashboard nel layout desktop (iPad largo, iPhone in orizzontale) o mobile.
+    func dashboardMode(desktop: Bool) -> DashboardMode {
+        desktop ? dashboardModeDesktop : dashboardMode
+    }
+
+    func setDashboardMode(_ mode: DashboardMode, desktop: Bool) {
+        if desktop { dashboardModeDesktop = mode } else { dashboardMode = mode }
+    }
+
+    /// Le assenze consentite scelte per un account (`nil`: quelle di serie).
+    func absenceLimit(owner: String) -> Int? {
+        absenceLimits[owner].flatMap { $0 >= 0 ? $0 : nil }
+    }
+
+    /// Sceglie le assenze consentite di un account (`nil` torna a quelle di serie).
+    func setAbsenceLimit(_ limit: Int?, owner: String) {
+        guard absenceLimits[owner] != limit else { return }
+        absenceLimits[owner] = limit
     }
 
     /// La voce si sincronizza con l'account BCW.
@@ -293,6 +349,7 @@ final class Preferences {
             "weightedAverage": .bool(weightedAverage),
             "targetAverage": .number(targetAverage),
             "dashboardMode": .string(dashboardMode.rawValue),
+            "dashboardModeDesktop": .string(dashboardModeDesktop.rawValue),
             "hideCompletedHomework": .bool(hideCompletedHomework),
             "showUpcomingDays": .bool(showUpcomingDays),
             "completedHomework": .array(completedHomework.sorted().map { .number(Double($0)) }),
@@ -304,6 +361,7 @@ final class Preferences {
             "appearance": .string(appearance.rawValue),
             "showsTimetableTab": .bool(showsTimetableTab),
             "plusAvatarStyle": .string(plusAvatarStyle.rawValue),
+            "absenceLimits": .object(absenceLimits.mapValues { .number(Double($0)) }),
         ]
     }
 
@@ -320,6 +378,9 @@ final class Preferences {
         }
         if let value = values["dashboardMode"]?.string.flatMap(DashboardMode.init(rawValue:)), value != dashboardMode {
             dashboardMode = value
+        }
+        if let value = values["dashboardModeDesktop"]?.string.flatMap(DashboardMode.init(rawValue:)), value != dashboardModeDesktop {
+            dashboardModeDesktop = value
         }
         if let value = values["hideCompletedHomework"]?.bool, value != hideCompletedHomework { hideCompletedHomework = value }
         if let value = values["showUpcomingDays"]?.bool, value != showUpcomingDays { showUpcomingDays = value }
@@ -346,6 +407,11 @@ final class Preferences {
         if let value = values["showsTimetableTab"]?.bool, value != showsTimetableTab { showsTimetableTab = value }
         if let value = values["plusAvatarStyle"]?.string.flatMap(PlusAvatarStyle.init(rawValue:)), value != plusAvatarStyle {
             plusAvatarStyle = value
+        }
+        // Tutto o niente, come Android: ogni valore un numero intero di giorni tra 0 e 366.
+        if let object = values["absenceLimits"]?.object {
+            let value = object.compactMapValues { $0.number.flatMap { Int(exactly: $0) } }.filter { (0...366).contains($0.value) }
+            if value.count == object.count, value != absenceLimits { absenceLimits = value }
         }
     }
 

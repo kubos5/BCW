@@ -269,12 +269,18 @@ struct GradeSettingsSection: View {
 
 struct DashboardSettingsSection: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.windowClass) private var windowClass
+    @Environment(\.phoneLandscape) private var phoneLandscape
 
     var body: some View {
         @Bindable var preferences = model.preferences
+        // Una vista per layout (4.1.2, come Android), sincronizzate a parte: "In uso ora" dice quale si vede.
+        let desktop = windowClass == .regular || phoneLandscape
 
-        ListGroup("Dashboard", footer: "Il titolo abbreviato mostra la data in forma breve (es. \"Gio 1 ott\"). In automatico si abbrevia solo se il nome completo non entra.") {
-            SelectRow("Vista", selection: $preferences.dashboardMode,
+        ListGroup("Dashboard", footer: "Il layout desktop è quello dell'iPad e dell'iPhone in orizzontale; quello mobile dell'iPhone in verticale e delle finestre strette. Il titolo abbreviato mostra la data in forma breve (es. \"Gio 1 ott\"); in automatico solo se il nome completo non entra.") {
+            SelectRow("Vista nel layout mobile", subtitle: desktop ? nil : "In uso ora", selection: $preferences.dashboardMode,
+                      options: DashboardMode.allCases.map { ($0, $0.title, $0.icon) })
+            SelectRow("Vista nel layout desktop", subtitle: desktop ? "In uso ora" : nil, selection: $preferences.dashboardModeDesktop,
                       options: DashboardMode.allCases.map { ($0, $0.title, $0.icon) })
             ToggleRow("Mostra \"Nei prossimi giorni\"", isOn: $preferences.showUpcomingDays)
             SelectRow("Abbrevia il titolo", selection: $preferences.titleAbbreviation,

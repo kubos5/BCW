@@ -38,7 +38,10 @@ struct DashboardView: View {
     @State private var dayScroll = PageScrollState()
     @State private var searchScroll = PageScrollState()
 
-    private var mode: DashboardMode { model.preferences.dashboardMode }
+    /// Layout desktop (iPad largo, iPhone in orizzontale) o mobile: dalla 4.1.2 ognuno ha la sua vista
+    /// (richiesta dell'utente, come Android).
+    private var isDesktopLayout: Bool { windowClass == .regular || phoneLandscape }
+    private var mode: DashboardMode { model.preferences.dashboardMode(desktop: isDesktopLayout) }
 
     private static var initialOffset: Int {
         #if DEBUG
@@ -155,7 +158,7 @@ struct DashboardView: View {
     private var viewMenu: some View {
         BarMenu(icon: mode == .list ? "viewAgenda" : "calendarMonth", label: "Vista e filtri") {
             MenuPicker(title: "Vista", selection: Binding(get: { mode }, set: { new in
-                model.preferences.dashboardMode = new
+                model.preferences.setDashboardMode(new, desktop: isDesktopLayout)
             }), options: DashboardMode.allCases.map { ($0, $0.title, $0.icon) })
             MenuDivider()
             MenuItem("Vai a oggi", icon: "sun") {
