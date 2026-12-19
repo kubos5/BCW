@@ -3,6 +3,8 @@ import SwiftUI
 /// Sottopagine delle Impostazioni.
 enum SettingsPane: String, CaseIterable, Identifiable {
     case general, appearance, grades, dashboard, timetable, notifications, accounts
+    /// BCW Companion su Apple Watch (4.2): solo sull'iPhone (`showsCompanion`).
+    case companion
     /// Menu di debug: solo nella build GitHub (`showsDebug`).
     case debug
     var id: String { rawValue }
@@ -17,6 +19,9 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         #endif
     }
 
+    /// Companion c'è solo sull'iPhone: l'iPad non si abbina a un Apple Watch.
+    static var showsCompanion: Bool { !WindowClass.isPad }
+
     var title: String {
         switch self {
         case .general: "Generale"
@@ -26,6 +31,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .timetable: "Orario"
         case .notifications: "Notifiche"
         case .accounts: "Account"
+        case .companion: "Companion"
         case .debug: "Debug"
         }
     }
@@ -39,6 +45,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .timetable: "timetable"
         case .notifications: "bellActive"
         case .accounts: "users"
+        case .companion: "watch"
         case .debug: "tune"
         }
     }
@@ -52,6 +59,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .timetable: Theme.subject(3)
         case .notifications: Theme.fair
         case .accounts: Theme.subject(5)
+        case .companion: Theme.subject(7)
         case .debug: Theme.error
         }
     }
@@ -73,6 +81,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .timetable: TimetableSettingsSection()
         case .notifications: NotificationSettingsSection()
         case .accounts: AccountsSettingsPane()
+        case .companion: CompanionSettingsSection()
         case .debug:
             #if APPSTORE
             EmptyView()
@@ -115,6 +124,7 @@ struct SettingsView: View {
                         }
                         ListGroup {
                             selectable(.accounts)
+                            if SettingsPane.showsCompanion { selectable(.companion) }
                         }
                         if SettingsPane.showsDebug {
                             ListGroup {
@@ -149,6 +159,7 @@ struct SettingsView: View {
                         }
                         ListGroup {
                             link(.accounts)
+                            if SettingsPane.showsCompanion { link(.companion) }
                         }
                         if SettingsPane.showsDebug {
                             ListGroup {

@@ -35,6 +35,10 @@ nonisolated struct WidgetSnapshot: Codable, Equatable, Sendable {
     /// Prezzo di BCW+ nella valuta dell'utente, per i widget bloccati.
     var plusPrice: String?
 
+    /// Giorni di lezione dell'anno, per la complicazione dell'anno scolastico di BCW Companion (solo
+    /// sull'orologio). Facoltativo: le istantanee precedenti e quelle dell'iPhone non ce l'hanno.
+    var schoolYear: SchoolYear?
+
     /// Nessun contenitore condiviso con l'app (App Group mancante o diverso, es. IPA installati con
     /// AltStore, SideStore, Feather…): lo segna l'estensione, l'app non lo scrive mai. I widget lo dicono
     /// invece di chiedere l'accesso.
@@ -55,6 +59,18 @@ nonisolated struct WidgetSnapshot: Codable, Equatable, Sendable {
     }
 
     // MARK: Tipi
+
+    /// Giorni di lezione del calendario della scuola.
+    struct SchoolYear: Codable, Equatable, Sendable {
+        /// Giorni di lezione dell'anno (`yyyy-MM-dd`, `BCWShared.dayKey`), in ordine.
+        var days: [String]
+
+        /// Giorni di lezione passati (prima di `day`) e in tutto.
+        func progress(on day: Date) -> (done: Int, total: Int) {
+            let key = BCWShared.dayKey(day)
+            return (days.filter { $0 < key }.count, days.count)
+        }
+    }
 
     /// Colore chiaro e scuro (RGB esadecimale).
     struct Tint: Codable, Hashable, Sendable {

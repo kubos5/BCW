@@ -1,5 +1,7 @@
 import Foundation
+#if os(iOS)
 import UIKit
+#endif
 
 /// Server finto che risponde come l'API di Classeviva con dati plausibili e
 /// generati in modo deterministico rispetto alla data di oggi.
@@ -595,6 +597,7 @@ final class DemoTransport: Transport {
     }
 
     private func pdf(title: String, body: String) -> Data {
+        #if os(iOS)
         let renderer = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 595, height: 842))
         return renderer.pdfData { context in
             context.beginPage()
@@ -608,6 +611,10 @@ final class DemoTransport: Transport {
                                                      withAttributes: [.font: UIFont.systemFont(ofSize: 10),
                                                                       .foregroundColor: UIColor.gray])
         }
+        #else
+        // Sull'orologio gli allegati non si aprono: basta un PDF minimo.
+        return Data("%PDF-1.4\n% \(title): \(body)\n%%EOF\n".utf8)
+        #endif
     }
 }
 

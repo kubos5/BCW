@@ -4,6 +4,7 @@ options:
   bundleIdPrefix: com.bcw
   deploymentTarget:
     iOS: "26.0"
+    watchOS: "26.0"
   developmentLanguage: it
 # Due build (4.0): GitHub (Debug, Release: tutto sbloccato) e App Store (Debug-AppStore, Release-AppStore:
 # condizione APPSTORE, orario e widget con BCW+).
@@ -40,6 +41,14 @@ schemes:
       storeKitConfiguration: Config/BCW.storekit
     archive:
       config: Release-AppStore
+  BCWCompanion:
+    build:
+      targets:
+        BCWCompanion: all
+    run:
+      config: Debug
+    archive:
+      config: Release
 targets:
   BCW:
     type: application
@@ -50,6 +59,8 @@ targets:
     dependencies:
       # L'estensione dei widget e dell'attività in diretta, incorporata nell'app (PlugIns).
       - target: BCWWidgets
+      # BCW Companion per Apple Watch (4.2), incorporata nell'app (Watch).
+      - target: BCWCompanion
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.bcw.app
@@ -100,3 +111,97 @@ targets:
         SKIP_INSTALL: YES
         SUPPORTS_MACCATALYST: NO
         SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+  # BCW Companion: BCW su Apple Watch (4.2). Usa il modello dell'app (i file di BCW elencati qui) e, al posto
+  # dei tipi solo per iPhone, quelli di BCWCompanion/Shims.
+  BCWCompanion:
+    type: application
+    platform: watchOS
+    sources:
+      - BCWCompanion
+      - path: Shared
+        excludes: [LiveActivity/TimetableActivityViews.swift, "Widgets/**"]
+      - path: BCW
+        includes:
+          - Design/Motion.swift
+          - Design/Typography.swift
+          - Features/Timetable/TimetableDayLayout.swift
+          - Models/Account.swift
+          - Models/Agenda.swift
+          - Models/Communications.swift
+          - Models/Grade.swift
+          - Models/Homework.swift
+          - Models/Justification.swift
+          - Models/Timetable.swift
+          - Networking/BCWClient.swift
+          - Networking/ClassevivaClient.swift
+          - Networking/ClassevivaWeb.swift
+          - Networking/Keychain.swift
+          - Resources/AppIcon.icon
+          - Resources/Fonts/GoogleSansFlex.ttf
+          - Store/AppModel.swift
+          - Store/ArchiveModel.swift
+          - Store/Attendance.swift
+          - Store/CloudSync.swift
+          - Store/CompanionLink.swift
+          - Store/DemoServer.swift
+          - Store/GradeBook.swift
+          - Store/NewsNotifications.swift
+          - Store/Preferences.swift
+          - Store/Reminders.swift
+          - Store/TimetableGenerator.swift
+          - Store/TimetableStore.swift
+          - Store/TimetableTint.swift
+          - Store/WidgetExporter.swift
+          - Utilities/Dates.swift
+          - Utilities/FlexibleDecoding.swift
+    dependencies:
+      # Le complicazioni, incorporate nell'app dell'orologio (PlugIns).
+      - target: BCWCompanionWidgets
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.bcw.app.watchkitapp
+        CODE_SIGN_ENTITLEMENTS: Config/BCWCompanion.entitlements
+        MARKETING_VERSION: "4.1.2"
+        CURRENT_PROJECT_VERSION: 4
+        SWIFT_VERSION: "5.0"
+        SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+        SWIFT_APPROACHABLE_CONCURRENCY: YES
+        TARGETED_DEVICE_FAMILY: "4"
+        GENERATE_INFOPLIST_FILE: YES
+        # App Group, collegamenti bcw://, app indipendente dall'iPhone.
+        INFOPLIST_FILE: Config/Info-Companion.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_KEY_CFBundleDisplayName: BCW Companion
+        INFOPLIST_KEY_WKCompanionAppBundleIdentifier: com.bcw.app
+        INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp: YES
+        INFOPLIST_KEY_NSHumanReadableCopyright: "BCW non è affiliata a Gruppo Spaggiari Parma."
+        SKIP_INSTALL: YES
+  BCWCompanionWidgets:
+    type: app-extension
+    platform: watchOS
+    sources:
+      - BCWCompanionWidgets
+      - path: Shared
+        excludes:
+          - LiveActivity/TimetableActivityViews.swift
+          - Widgets/AgendaWidgets.swift
+          - Widgets/AverageWidgets.swift
+          - Widgets/LockedWidget.swift
+          - Widgets/NowWidgets.swift
+          - Widgets/TimetableWidgets.swift
+          - Widgets/UnavailableWidget.swift
+          - Widgets/WidgetKinds.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.bcw.app.watchkitapp.widgets
+        CODE_SIGN_ENTITLEMENTS: Config/BCWCompanionWidgets.entitlements
+        MARKETING_VERSION: "4.1.2"
+        CURRENT_PROJECT_VERSION: 4
+        SWIFT_VERSION: "5.0"
+        SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+        SWIFT_APPROACHABLE_CONCURRENCY: YES
+        TARGETED_DEVICE_FAMILY: "4"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: Config/Info-CompanionWidgets.plist
+        INFOPLIST_KEY_CFBundleDisplayName: BCW Companion
+        SKIP_INSTALL: YES

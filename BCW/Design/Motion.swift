@@ -1,5 +1,9 @@
 import SwiftUI
+#if os(iOS)
 import UIKit
+#elseif os(watchOS)
+import WatchKit
+#endif
 
 /// Movimento di Material 3 Expressive (`MotionScheme` di Compose): molle spaziali (posizione,
 /// forma) con un piccolo rimbalzo ed effetti (colore, opacità) senza. Valori espressivi: spaziali
@@ -114,8 +118,15 @@ extension Label where Title == Text, Icon == Image {
 
 // MARK: - Feedback aptico
 
-/// Vibrazioni dell'interfaccia (solo iPhone): tocco leggero, selezione, conferma.
+/// Vibrazioni dell'interfaccia: tocco leggero, selezione, conferma. Su Apple Watch (BCW Companion) i
+/// feedback di WatchKit più vicini.
 enum Haptics {
+    #if os(watchOS)
+    static func tap() { WKInterfaceDevice.current().play(.click) }
+    static func selection() { WKInterfaceDevice.current().play(.click) }
+    static func success() { WKInterfaceDevice.current().play(.success) }
+    static func soft() { WKInterfaceDevice.current().play(.click) }
+    #else
     static func tap() {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
     }
@@ -131,4 +142,5 @@ enum Haptics {
     static func soft() {
         UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.7)
     }
+    #endif
 }

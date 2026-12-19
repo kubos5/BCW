@@ -108,6 +108,15 @@ struct RootView: View {
                 Task { await model.linkLocalAccounts(accounts) }
             }]
         }
+        // BCW Companion chiede gli account di questo iPhone ("Accedi con l'iPhone"). Non sopra l'avvio,
+        // l'introduzione e il blocco con Face ID: gli account partono solo con l'app sbloccata.
+        .m3Dialog("Accedere su Apple Watch?",
+                  isPresented: Binding(get: { CompanionLink.shared.pendingAccountRequest && canAnswerCompanion },
+                                       set: { if !$0 { CompanionLink.shared.pendingAccountRequest = false } }),
+                  message: companionRequestMessage) {
+            [DialogAction.cancel("Non inviare") { CompanionLink.shared.declineAccounts() },
+             DialogAction(title: "Invia", style: .strong) { CompanionLink.shared.sendAccounts() }]
+        }
         .m3Dialog("Alcuni account non sono stati abbinati",
                   isPresented: Binding(get: { model.linkFailureMessage != nil },
                                        set: { if !$0 { model.linkFailureMessage = nil } }),
@@ -150,6 +159,8 @@ struct RootView: View {
             DebugScript.shared.start()
             #endif
             model.bootstrap()
+            // BCW Companion su Apple Watch: impostazioni, orario e "Accedi con l'iPhone".
+            CompanionLink.shared.start(model: model)
             #if DEBUG
             // Per le prove: `-BCWPaywall YES` apre la schermata di BCW+ (build dell'App Store).
             if UserDefaults.standard.bool(forKey: "BCWPaywall") { PlusStore.shared.presentPaywall() }
@@ -200,11 +211,13 @@ struct RootView: View {
             if phase == .background {
                 NewsNotifications.scheduleBackgroundRefresh(model: model)
                 model.widgets.flush()
+                CompanionLink.shared.publishNow()
                 finishRefreshInBackground()
             }
             if phase == .active {
                 AppIconController.shared.sceneBecameActive()
                 Task { await presentReleaseSheetIfNeeded() }
+                CompanionLink.shared.schedulePublish()
                 // Un'attività in diretta che iOS non disegna più si riprende solo rifacendola.
                 model.liveActivities.sceneBecameActive()
             }
@@ -240,6 +253,16 @@ extension RootView {
             ? "Su questo dispositivo c'è un account Classeviva"
             : "Su questo dispositivo ci sono \(accounts.count) account Classeviva"
         return "\(intro) (\(names)). Abbinandoli li ritroverai con il tuo account BCW su ogni dispositivo, insieme al loro orario."
+    }
+
+    /// La richiesta degli account di BCW Companion si mostra solo con l'app pronta e sbloccata.
+    private var canAnswerCompanion: Bool {
+        model.phase != .launching && !Onboarding.shared.isPresented && !(lock.isLocked && model.phase == .signedIn)
+    }
+
+    private var companionRequestMessage: String {
+        let what = model.isCloud ? "il tuo account BCW e gli account Classeviva" : "gli account Classeviva"
+        return "BCW Companion chiede di accedere con \(what) di questo iPhone. Invia solo se l'Apple Watch è tuo."
     }
 
     /// Note di rilascio o versione nuova, con l'app in primo piano e pronta: non sopra l'introduzione, il

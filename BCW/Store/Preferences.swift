@@ -141,6 +141,9 @@ enum SyncCategory: String, CaseIterable, Identifiable {
         }
     }
 
+    /// Voci che BCW Companion condivide con l'iPhone anche con le impostazioni separate.
+    static let companionAlwaysShared: Set<SyncCategory> = [.homework, .timetable]
+
     /// La voce di un'impostazione sincronizzata (`Preferences.syncedValues`,
     /// `ThemeStore.syncedValues`); quelle nuove o sconosciute stanno in Impostazioni.
     static func of(key: String) -> SyncCategory {
@@ -242,6 +245,15 @@ final class Preferences {
     var absenceLimits: [String: Int] {
         didSet { defaults.set(absenceLimits, forKey: "absenceLimits"); syncedChanged() }
     }
+    /// BCW Companion su Apple Watch usa le stesse impostazioni dell'iPhone (di serie). Separate, l'orologio
+    /// tiene le sue (tranne i compiti fatti e l'orario) e non le sincronizza neanche con l'account BCW.
+    /// Non va all'account BCW: la porta `CompanionLink` tra iPhone e orologio (Impostazioni › Companion e
+    /// Account › Da sincronizzare sull'iPhone, Impostazioni sull'orologio).
+    var companionSharesSettings: Bool {
+        didSet { defaults.set(companionSharesSettings, forKey: "companionSharesSettings"); onCompanionChange?() }
+    }
+    /// Avvisato quando cambia `companionSharesSettings` (`CompanionLink`).
+    @ObservationIgnored var onCompanionChange: (() -> Void)?
     /// Voci che non si sincronizzano con l'account BCW (solo su questo dispositivo).
     private(set) var unsyncedCategories: Set<SyncCategory> {
         didSet { defaults.set(unsyncedCategories.map(\.rawValue).sorted(), forKey: "unsyncedCategories") }
@@ -304,6 +316,8 @@ final class Preferences {
         // La barra di avanzamento della giornata (3.2.1) non c'è più.
         defaults.removeObject(forKey: "showsDayProgress")
         unsyncedCategories = Set((defaults.stringArray(forKey: "unsyncedCategories") ?? []).compactMap(SyncCategory.init(rawValue:)))
+        companionSharesSettings = defaults.object(forKey: "companionSharesSettings") == nil
+            || defaults.bool(forKey: "companionSharesSettings")
         absenceLimits = (defaults.dictionary(forKey: "absenceLimits") ?? [:]).compactMapValues { $0 as? Int }
     }
 
@@ -327,8 +341,14 @@ final class Preferences {
         absenceLimits[owner] = limit
     }
 
-    /// La voce si sincronizza con l'account BCW.
-    func syncs(_ category: SyncCategory) -> Bool { !unsyncedCategories.contains(category) }
+    /// La voce si sincronizza con l'account BCW. Su Apple Watch, con le impostazioni separate da quelle
+    /// dell'iPhone, restano fuori anche impostazioni, aspetto e icona.
+    func syncs(_ category: SyncCategory) -> Bool {
+        #if os(watchOS)
+        if !companionSharesSettings, !SyncCategory.companionAlwaysShared.contains(category) { return false }
+        #endif
+        return !unsyncedCategories.contains(category)
+    }
 
     func setSyncs(_ category: SyncCategory, _ enabled: Bool) {
         if enabled { unsyncedCategories.remove(category) } else { unsyncedCategories.insert(category) }

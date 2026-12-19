@@ -1,7 +1,11 @@
 import Foundation
 import SwiftUI
-import UIKit
 import WidgetKit
+#if os(iOS)
+import UIKit
+#elseif os(watchOS)
+import WatchKit
+#endif
 
 /// Scrive per i widget l'istantanea dei dati che mostrano (`WidgetSnapshot`, nel contenitore
 /// dell'App Group) e chiede a WidgetKit di ridisegnarli.
@@ -12,6 +16,9 @@ import WidgetKit
 /// Durante un aggiornamento o un cambio di sessione si aspetta che finisca; si scrive e si
 /// ricaricano i widget solo se il contenuto è cambiato. Anche a mezzanotte (i giorni sono
 /// relativi a oggi) e tornando nell'app.
+///
+/// Comune all'app per iPhone e a BCW Companion su Apple Watch, che scrive la sua istantanea per le
+/// complicazioni nel proprio contenitore (sull'orologio niente attività in diretta).
 @Observable
 final class WidgetExporter {
     /// L'ultima istantanea costruita (la galleria di prova la mostra).
@@ -38,7 +45,12 @@ final class WidgetExporter {
         self.model = model
         written = WidgetSnapshot.load()
         // Il giorno cambia a mezzanotte (anche con l'app aperta) e mentre l'app è sospesa.
-        for name in [UIApplication.significantTimeChangeNotification, UIApplication.didBecomeActiveNotification] {
+        #if os(iOS)
+        let names = [UIApplication.significantTimeChangeNotification, UIApplication.didBecomeActiveNotification]
+        #else
+        let names = [Notification.Name.NSCalendarDayChanged, WKApplication.didBecomeActiveNotification]
+        #endif
+        for name in names {
             observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.schedule() }
             })
@@ -81,8 +93,10 @@ final class WidgetExporter {
         }
         guard let snapshot else { return }
         current = snapshot
+        #if os(iOS)
         // L'attività in diretta usa gli stessi dati (e controlla da sé se qualcosa è cambiato).
         model.liveActivities.update(snapshot: snapshot)
+        #endif
         if let written, written.hasSameContent(as: snapshot) {
             // Stesso contenuto già su disco: i widget lo hanno, ma la prima volta in questo processo li si
             // ricarica comunque. Una linea temporale fatta senza dati (es. dopo un riavvio, con il file ancora
@@ -155,7 +169,7 @@ final class WidgetExporter {
 
         applyTestShift(days: &days, week: &week, now: now)
 
-        return WidgetSnapshot(
+        var snapshot = WidgetSnapshot(
             generatedAt: now,
             signedIn: true,
             isDemo: model.isDemo,
@@ -167,6 +181,12 @@ final class WidgetExporter {
             agenda: agenda(model: model, from: today),
             grades: grades(model: model, now: now),
             theme: theme)
+        #if os(watchOS)
+        // Complicazione dell'anno scolastico di BCW Companion.
+        let schoolDays = model.calendarDays.filter(\.isSchoolDay).map { BCWShared.dayKey($0.date) }.sorted()
+        if !schoolDays.isEmpty { snapshot.schoolYear = WidgetSnapshot.SchoolYear(days: schoolDays) }
+        #endif
+        return snapshot
     }
 
     /// Solo DEBUG, `-BCWWidgetNowLesson YES`: per provare i widget veri a qualsiasi ora, gli orari
@@ -214,7 +234,7 @@ final class WidgetExporter {
                              teacher: entry.teacher, start: entry.start, end: entry.end,
                              kind: entry.isBreak ? .breakTime : .lesson, isTest: isTest,
                              hasTest: hasTest == true ? true : nil,
-                             tint: tint(Theme.timetableColor(entry, store: store)),
+                             tint: tint(TimetableTint.pair(entry, store: store)),
                              liveActivity: entry.liveActivity)
     }
 
@@ -222,6 +242,10 @@ final class WidgetExporter {
     private static func agenda(model: AppModel, from today: Date) -> [WidgetSnapshot.AgendaItem] {
         guard let end = BCWShared.calendar.date(byAdding: .day, value: WidgetSnapshot.agendaDays, to: today) else { return [] }
         let preferences = model.preferences
+        // Senza materia il colore del testo secondario, come `Theme.subjectColor(nil)`.
+        let roles = themeSnapshot()
+        let neutral = (light: ThemeDefaults.hexValue(roles.light["on-surface-variant"]) ?? 0x6D5B58,
+                       dark: ThemeDefaults.hexValue(roles.dark["on-surface-variant"]) ?? 0xBCA6A2)
         return model.agenda
             .filter { $0.begin >= today && $0.begin < end }
             .filter { !(preferences.hideCompletedHomework && preferences.isCompleted($0)) }
@@ -237,7 +261,7 @@ final class WidgetExporter {
                     id: event.id, kind: kind, begin: event.begin, end: event.end, isFullDay: event.isFullDay,
                     title: event.title, text: event.notes, author: event.authorName,
                     isDone: event.kind == .homework && preferences.isCompleted(event),
-                    tint: tint(Theme.subjectColor(event.subjectId)))
+                    tint: tint(TimetableTint.subject(event.subjectId) ?? neutral))
             }
     }
 
@@ -271,6 +295,12 @@ final class WidgetExporter {
             rondBody: store.rondBody)
     }
 
+    /// Una coppia di `TimetableTint` (chiaro e scuro).
+    static func tint(_ pair: ThemeDefaults.Pair) -> WidgetSnapshot.Tint {
+        WidgetSnapshot.Tint(light: pair.light, dark: pair.dark)
+    }
+
+    #if os(iOS)
     /// Un colore dinamico dell'app risolto per il tema chiaro e per quello scuro.
     static func tint(_ color: Color) -> WidgetSnapshot.Tint {
         let ui = UIColor(color)
@@ -282,4 +312,5 @@ final class WidgetExporter {
         }
         return WidgetSnapshot.Tint(light: rgb(.light), dark: rgb(.dark))
     }
+    #endif
 }

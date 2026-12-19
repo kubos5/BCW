@@ -1,0 +1,692 @@
+import Foundation
+import SwiftUI
+import UserNotifications
+import WatchConnectivity
+#if os(iOS)
+import UIKit
+#endif
+
+/// Collegamento tra BCW per iPhone e BCW Companion su Apple Watch (WatchConnectivity). Comune ai due
+/// target: le parti che valgono solo da un lato stanno dentro `#if os(iOS)` / `#if os(watchOS)`.
+///
+/// BCW Companion è indipendente (accede da sé a Classeviva e all'account BCW): il collegamento serve a
+/// tenere allineati i due dispositivi quando si raggiungono, e a nient'altro.
+///
+/// - **Impostazioni condivise** (`shared`): le stesse dell'account BCW (`Preferences.syncedValues` e
+///   `ThemeStore.syncedValues`, senza l'icona dell'app), chiave per chiave: vince la modifica più recente
+///   (`SettingsLedger`). A parità vince l'iPhone, così un orologio appena installato prende le scelte già
+///   fatte sul telefono. Con le impostazioni separate (`Preferences.companionSharesSettings`) passano solo
+///   i compiti fatti (`SyncCategory.companionAlwaysShared`).
+/// - **Impostazioni dell'orologio** (`watch`): tutte quelle che BCW Companion usa, comprese le sue
+///   (notifiche, impostazioni separate). L'orologio ne è la fonte; l'iPhone ne tiene una copia per
+///   Impostazioni › Companion e la cambia da lì.
+/// - **Orario** degli account salvati sul dispositivo (non quelli dell'account BCW, che passano dal
+///   server): stesso account Classeviva = stesso orario, vince il salvataggio più recente. Gli id degli
+///   account sono diversi sui due dispositivi: conta il profilo (nome utente e codice).
+/// - Dall'iPhone anche i colori del tema (per un colore d'accento scelto a mano, che l'orologio non sa
+///   calcolare), BCW+ e quando ha controllato le novità; su richiesta dell'orologio, dopo una conferma
+///   sull'iPhone, gli account ("Accedi con l'iPhone").
+@Observable
+final class CompanionLink {
+    static let shared = CompanionLink()
+
+    enum AccountRequest: Equatable {
+        case idle
+        case waiting
+        case failed(String)
+    }
+
+    /// WatchConnectivity è attivo (sull'iPad non c'è).
+    private(set) var isActivated = false
+    /// iPhone: c'è un Apple Watch abbinato.
+    private(set) var isPaired = false
+    /// iPhone: BCW Companion è installata sull'orologio.
+    private(set) var isWatchAppInstalled = false
+    /// Apple Watch: BCW è installata sull'iPhone.
+    private(set) var isCompanionAppInstalled = false
+    /// L'altro dispositivo risponde subito (app aperta o raggiungibile in background).
+    private(set) var isReachable = false
+    /// Ultimo messaggio ricevuto dall'altro dispositivo.
+    private(set) var lastReceived: Date? {
+        didSet { UserDefaults.standard.set(lastReceived, forKey: Keys.lastReceived) }
+    }
+    /// Apple Watch: richiesta degli account all'iPhone.
+    private(set) var accountRequest: AccountRequest = .idle
+    /// iPhone: l'orologio ha chiesto gli account (dialogo in `RootView`).
+    var pendingAccountRequest = false
+    /// iPhone: impostazioni di BCW Companion (copia di quelle dell'orologio, cambiabile da qui).
+    private(set) var watchSettings: [String: JSONValue] = [:]
+    /// Apple Watch: BCW+ è sbloccata sull'iPhone (build dell'App Store).
+    private(set) var phonePlusUnlocked: Bool {
+        didSet { UserDefaults.standard.set(phonePlusUnlocked, forKey: Keys.phonePlus) }
+    }
+
+    @ObservationIgnored weak var model: AppModel?
+    @ObservationIgnored private let delegate = CompanionSessionDelegate()
+    @ObservationIgnored private var sharedLedger: SettingsLedger
+    @ObservationIgnored private var watchLedger: SettingsLedger
+    /// Ultimo salvataggio dell'orario per account (id di questo dispositivo).
+    @ObservationIgnored private var timetableStamps: [String: Date]
+    /// Novità controllate dall'iPhone: quando e di che tipo (Apple Watch).
+    @ObservationIgnored private var phoneNews: (date: Date, kinds: Set<String>)?
+    @ObservationIgnored private var publishTask: Task<Void, Never>?
+    @ObservationIgnored private var requestTimeout: Task<Void, Never>?
+    @ObservationIgnored private var applying = false
+
+    private enum Keys {
+        static let shared = "companion.sharedLedger"
+        static let watch = "companion.watchLedger"
+        static let timetables = "companion.timetableStamps"
+        static let phonePlus = "companion.phonePlusUnlocked"
+        static let phoneNews = "companion.phoneNews"
+        static let lastReceived = "companion.lastReceived"
+    }
+
+    /// Impostazioni solo dell'orologio, oltre a quelle sincronizzate.
+    static let watchOnlyKeys = ["newsNotifications", "notificationsHideDetails", "companionSharesSettings"]
+
+    /// Le novità controllate dall'iPhone valgono per l'orologio per questo tempo.
+    private static let phoneNewsValidity: TimeInterval = 45 * 60
+
+    private init() {
+        let defaults = UserDefaults.standard
+        sharedLedger = Self.load(Keys.shared) ?? SettingsLedger()
+        watchLedger = Self.load(Keys.watch) ?? SettingsLedger()
+        timetableStamps = Self.load(Keys.timetables) ?? [:]
+        phonePlusUnlocked = defaults.bool(forKey: Keys.phonePlus)
+        lastReceived = defaults.object(forKey: Keys.lastReceived) as? Date
+        if let news: StoredNews = Self.load(Keys.phoneNews) { phoneNews = (news.date, Set(news.kinds)) }
+        #if os(iOS)
+        watchSettings = watchLedger.values
+        #endif
+    }
+
+    // MARK: Avvio
+
+    /// Avvia il collegamento (all'avvio dell'app, dopo `AppModel.bootstrap`).
+    func start(model: AppModel) {
+        guard self.model == nil else { return }
+        self.model = model
+        model.onSettingsChanged = { [weak self] in self?.settingsChanged() }
+        model.onTimetableSaved = { [weak self] owner in self?.timetableSaved(owner: owner) }
+        model.preferences.onCompanionChange = { [weak self] in self?.companionSettingChanged() }
+        #if os(watchOS)
+        NewsNotifications.delivers = { [weak self] kind in self?.delivers(kind) ?? true }
+        #endif
+        // Prima volta: le impostazioni di adesso contano come "mai cambiate" (a parità vince l'iPhone).
+        refreshSharedLedger(initial: sharedLedger.values.isEmpty)
+        #if os(watchOS)
+        refreshWatchLedger(initial: watchLedger.values.isEmpty)
+        #endif
+        guard WCSession.isSupported() else { return }
+        let session = WCSession.default
+        session.delegate = delegate
+        session.activate()
+        observeState()
+    }
+
+    /// Lo stato della sessione è cambiato (attivazione, orologio abbinato, app installata, raggiungibile).
+    fileprivate func sessionChanged() {
+        let session = WCSession.default
+        isActivated = session.activationState == .activated
+        isReachable = isActivated && session.isReachable
+        #if os(iOS)
+        isPaired = isActivated && session.isPaired
+        isWatchAppInstalled = isPaired && session.isWatchAppInstalled
+        #else
+        isCompanionAppInstalled = isActivated && session.isCompanionAppInstalled
+        #endif
+        if isActivated {
+            // Le ultime notizie ricevute mentre l'app era chiusa.
+            if let data = session.receivedApplicationContext["p"] as? Data { receive(data) }
+            publishNow()
+            sendAllTimetables()
+        }
+    }
+
+    /// Ripubblica quando cambia qualcosa che l'altro dispositivo mostra: aggiornamento dei dati (per le
+    /// novità), BCW+, colori del tema.
+    private func observeState() {
+        withObservationTracking {
+            _ = model?.lastUpdated
+            _ = model?.preferences.newsNotifications
+            _ = PlusStore.shared.isUnlocked
+            _ = ThemeStore.shared.values.dark
+        } onChange: {
+            Task { @MainActor in
+                self.schedulePublish()
+                self.observeState()
+            }
+        }
+    }
+
+    // MARK: Pubblicazione dello stato
+
+    private var canSend: Bool {
+        guard isActivated else { return false }
+        #if os(iOS)
+        return isWatchAppInstalled
+        #else
+        return true
+        #endif
+    }
+
+    /// Pubblica lo stato dopo una breve attesa (più modifiche di seguito, un solo invio).
+    func schedulePublish() {
+        publishTask?.cancel()
+        publishTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(800))
+            guard !Task.isCancelled else { return }
+            self?.publishNow()
+        }
+    }
+
+    /// Pubblica subito lo stato (anche andando in secondo piano).
+    func publishNow() {
+        publishTask?.cancel()
+        publishTask = nil
+        guard canSend, let model else { return }
+        refreshSharedLedger()
+        var payload = CompanionPayload()
+        payload.shared = sharedLedger.filtered { key in sharesWithCompanion(key: key) }
+        #if os(iOS)
+        payload.watch = watchLedger
+        let theme = ThemeStore.shared
+        payload.theme = theme.values.dark.roles
+        payload.themeSignature = Self.signature(accent: theme.accentColor, style: theme.colorStyle.rawValue,
+                                                contrast: theme.contrast.rawValue)
+        payload.plusUnlocked = PlusStore.shared.isUnlocked
+        if !model.isDemo, let checked = model.lastUpdated, !model.preferences.newsNotifications.isEmpty {
+            payload.newsCheckedAt = checked
+            payload.newsKinds = model.preferences.newsNotifications.map(\.rawValue).sorted()
+        }
+        #else
+        refreshWatchLedger()
+        payload.watch = watchLedger
+        #endif
+        send(payload, context: true)
+    }
+
+    private func send(_ payload: CompanionPayload, context: Bool = false, message: Bool = false) {
+        guard WCSession.isSupported(), let data = try? JSONEncoder().encode(payload) else { return }
+        let session = WCSession.default
+        guard session.activationState == .activated else { return }
+        let dictionary: [String: Any] = ["p": data]
+        if context {
+            try? session.updateApplicationContext(dictionary)
+            return
+        }
+        if message, session.isReachable {
+            session.sendMessage(dictionary, replyHandler: nil) { _ in
+                // Non raggiungibile all'ultimo: resta l'invio in coda.
+                Task { @MainActor in WCSession.default.transferUserInfo(dictionary) }
+            }
+            return
+        }
+        session.transferUserInfo(dictionary)
+    }
+
+    // MARK: Ricezione
+
+    fileprivate func receive(_ data: Data?) {
+        guard let data, let payload = try? JSONDecoder().decode(CompanionPayload.self, from: data) else { return }
+        lastReceived = .now
+        applying = true
+        defer { applying = false }
+        #if os(watchOS)
+        if let roles = payload.theme, let signature = payload.themeSignature {
+            ThemeStore.shared.storeRoles(roles, signature: signature)
+        }
+        if let unlocked = payload.plusUnlocked { phonePlusUnlocked = unlocked }
+        if let checked = payload.newsCheckedAt {
+            phoneNews = (checked, Set(payload.newsKinds ?? []))
+            Self.save(StoredNews(date: checked, kinds: payload.newsKinds ?? []), Keys.phoneNews)
+        }
+        #endif
+        if let watch = payload.watch { mergeWatchSettings(watch) }
+        if let shared = payload.shared { mergeShared(shared) }
+        if let timetables = payload.timetables { receiveTimetables(timetables) }
+        if let request = payload.request { handleRequest(request) }
+        #if os(watchOS)
+        if let accounts = payload.accounts { adopt(accounts) }
+        if payload.declined == true {
+            requestTimeout?.cancel()
+            accountRequest = .failed("Invio annullato sull'iPhone.")
+        }
+        #endif
+    }
+
+    // MARK: Impostazioni condivise
+
+    /// La chiave passa tra iPhone e orologio (impostazioni condivise, o compiti fatti anche se separate).
+    private func sharesWithCompanion(key: String) -> Bool {
+        let category = SyncCategory.of(key: key)
+        guard category != .appIcon else { return false }
+        if model?.preferences.companionSharesSettings ?? true { return true }
+        return SyncCategory.companionAlwaysShared.contains(category)
+    }
+
+    private func currentSharedValues() -> [String: JSONValue] {
+        guard let model else { return [:] }
+        return model.preferences.syncedValues.merging(ThemeStore.shared.syncedValues) { first, _ in first }
+            .filter { SyncCategory.of(key: $0.key) != .appIcon }
+    }
+
+    /// Segna come cambiate adesso le impostazioni diverse dall'ultima volta (`initial`: senza data, la prima
+    /// volta su questo dispositivo).
+    private func refreshSharedLedger(initial: Bool = false) {
+        if sharedLedger.refresh(with: currentSharedValues(), at: initial ? .distantPast : .now) {
+            Self.save(sharedLedger, Keys.shared)
+        }
+    }
+
+    private func settingsChanged() {
+        guard !applying else { return }
+        refreshSharedLedger()
+        schedulePublish()
+    }
+
+    /// Unisce le impostazioni condivise arrivate dall'altro dispositivo e applica quelle più recenti.
+    private func mergeShared(_ remote: SettingsLedger) {
+        refreshSharedLedger()
+        #if os(watchOS)
+        let remoteWinsTies = true
+        #else
+        let remoteWinsTies = false
+        #endif
+        let incoming = remote.filtered { sharesWithCompanion(key: $0) }
+        let changed = sharedLedger.merge(incoming, remoteWinsTies: remoteWinsTies)
+        guard !changed.isEmpty, let model else { return }
+        Self.save(sharedLedger, Keys.shared)
+        model.preferences.applySynced(changed)
+        ThemeStore.shared.applySynced(changed)
+        model.settingsApplied()
+        // Le impostazioni applicate qui vanno anche all'account BCW (se c'è): lì contano come cambiate su
+        // questo dispositivo, quindi l'unione a tre vie le tiene.
+        model.cloudSync.settingsChanged()
+        #if os(watchOS)
+        refreshWatchLedger()
+        #endif
+    }
+
+    // MARK: Impostazioni dell'orologio
+
+    #if os(watchOS)
+    /// Tutte le impostazioni che BCW Companion usa, comprese le sue.
+    private func currentWatchValues() -> [String: JSONValue] {
+        guard let model else { return [:] }
+        let preferences = model.preferences
+        var values = currentSharedValues()
+        values["newsNotifications"] = .array(preferences.newsNotifications.map { .string($0.rawValue) }.sorted { ($0.string ?? "") < ($1.string ?? "") })
+        values["notificationsHideDetails"] = .bool(preferences.notificationsHideDetails)
+        values["companionSharesSettings"] = .bool(preferences.companionSharesSettings)
+        return values
+    }
+
+    private func refreshWatchLedger(initial: Bool = false) {
+        if watchLedger.refresh(with: currentWatchValues(), at: initial ? .distantPast : .now) {
+            Self.save(watchLedger, Keys.watch)
+        }
+    }
+    #endif
+
+    /// Le impostazioni dell'orologio arrivate dall'altro lato: sull'iPhone la copia per Impostazioni ›
+    /// Companion, sull'orologio le modifiche fatte da lì.
+    private func mergeWatchSettings(_ remote: SettingsLedger) {
+        #if os(iOS)
+        // L'orologio ne è la fonte: a parità vince lui.
+        let changed = watchLedger.merge(remote, remoteWinsTies: true)
+        guard !changed.isEmpty else { return }
+        Self.save(watchLedger, Keys.watch)
+        watchSettings = watchLedger.values
+        if let shares = changed["companionSharesSettings"]?.bool, let model,
+           model.preferences.companionSharesSettings != shares {
+            model.preferences.companionSharesSettings = shares
+        }
+        #else
+        refreshWatchLedger()
+        let changed = watchLedger.merge(remote, remoteWinsTies: false)
+        guard !changed.isEmpty, let model else { return }
+        Self.save(watchLedger, Keys.watch)
+        let preferences = model.preferences
+        if let list = changed["newsNotifications"]?.array {
+            preferences.newsNotifications = Set(list.compactMap { $0.string.flatMap(NewsKind.init(rawValue:)) })
+        }
+        if let value = changed["notificationsHideDetails"]?.bool { preferences.notificationsHideDetails = value }
+        if let value = changed["companionSharesSettings"]?.bool, value != preferences.companionSharesSettings {
+            preferences.companionSharesSettings = value
+        }
+        let synced = changed.filter { !Self.watchOnlyKeys.contains($0.key) }
+        if !synced.isEmpty {
+            preferences.applySynced(synced)
+            ThemeStore.shared.applySynced(synced)
+            model.settingsApplied()
+            refreshSharedLedger()
+        }
+        #endif
+    }
+
+    /// `companionSharesSettings` è cambiata su questo dispositivo.
+    private func companionSettingChanged() {
+        guard !applying, let model else { return }
+        #if os(iOS)
+        setWatchSetting("companionSharesSettings", .bool(model.preferences.companionSharesSettings))
+        #else
+        refreshWatchLedger()
+        if model.preferences.companionSharesSettings {
+            // Di nuovo condivise: l'account BCW riprende le impostazioni (vince quello cambiato più di recente).
+            model.cloudSync.pullSettings()
+        }
+        schedulePublish()
+        #endif
+    }
+
+    #if os(iOS)
+    /// Cambia un'impostazione di BCW Companion da Impostazioni › Companion.
+    func setWatchSetting(_ key: String, _ value: JSONValue) {
+        guard watchLedger.values[key] != value else { return }
+        watchLedger.values[key] = value
+        watchLedger.stamps[key] = .now
+        Self.save(watchLedger, Keys.watch)
+        watchSettings = watchLedger.values
+        schedulePublish()
+    }
+    #endif
+
+    // MARK: Orario
+
+    /// Profilo di un account (uguale sui due dispositivi): nome utente e codice.
+    static func profileKey(_ credentials: Credentials) -> String {
+        credentials.username.lowercased() + "|" + (credentials.ident ?? "").uppercased()
+    }
+
+    /// Account salvati sul dispositivo (non quelli dell'account BCW, il cui orario passa dal server).
+    private var localAccounts: [SavedAccount] {
+        guard let model else { return [] }
+        return model.isCloud ? Keychain.loadAccounts() : model.accounts
+    }
+
+    private func stamp(owner: String) -> Date {
+        if let stamp = timetableStamps[owner] { return stamp }
+        let url = TimetableStore.directory(owner: owner).appendingPathComponent("timetable.json")
+        let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
+        return attributes?[.modificationDate] as? Date ?? .distantPast
+    }
+
+    private func timetableSaved(owner: String) {
+        guard !applying, let account = localAccounts.first(where: { $0.id == owner }) else { return }
+        timetableStamps[owner] = .now
+        Self.save(timetableStamps, Keys.timetables)
+        sendTimetables(for: [account])
+    }
+
+    private func sendAllTimetables() {
+        sendTimetables(for: localAccounts)
+    }
+
+    private func sendTimetables(for accounts: [SavedAccount]) {
+        guard canSend else { return }
+        let copies = accounts.compactMap { account -> CompanionTimetable? in
+            guard let data = TimetableStore.storedData(owner: account.id) else { return nil }
+            return CompanionTimetable(profile: Self.profileKey(account.credentials), stamp: stamp(owner: account.id), data: data)
+        }
+        guard !copies.isEmpty else { return }
+        var payload = CompanionPayload()
+        payload.timetables = copies
+        send(payload)
+    }
+
+    private func receiveTimetables(_ copies: [CompanionTimetable]) {
+        guard let model else { return }
+        for copy in copies {
+            guard let account = localAccounts.first(where: { Self.profileKey($0.credentials) == copy.profile }) else { continue }
+            #if os(watchOS)
+            let wins = copy.stamp >= stamp(owner: account.id)
+            #else
+            let wins = copy.stamp > stamp(owner: account.id)
+            #endif
+            guard wins, copy.data != TimetableStore.storedData(owner: account.id) else { continue }
+            guard model.timetable.applyRemote(owner: account.id, data: copy.data) != nil else { continue }
+            timetableStamps[account.id] = copy.stamp
+        }
+        Self.save(timetableStamps, Keys.timetables)
+    }
+
+    // MARK: Accesso con l'iPhone
+
+    private func handleRequest(_ request: String) {
+        #if os(iOS)
+        guard request == "accounts" else { return }
+        pendingAccountRequest = true
+        Task { await notifyAccountRequest() }
+        #endif
+    }
+
+    #if os(iOS)
+    /// Con BCW in secondo piano l'avviso arriva come notifica: toccandola si apre il dialogo.
+    private func notifyAccountRequest() async {
+        guard UIApplication.shared.applicationState != .active else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "BCW Companion"
+        content.body = "L'Apple Watch chiede di accedere con gli account di questo iPhone. Tocca per confermare."
+        let request = UNNotificationRequest(identifier: "companion.accounts", content: content, trigger: nil)
+        try? await UNUserNotificationCenter.current().add(request)
+    }
+
+    /// Invia all'orologio gli account di questo iPhone (dopo la conferma, o da Impostazioni › Companion).
+    func sendAccounts() {
+        pendingAccountRequest = false
+        guard let model else { return }
+        var payload = CompanionPayload()
+        payload.accounts = CompanionAccounts(local: Keychain.loadAccounts(), cloud: model.cloud,
+                                             cloudAccounts: model.isCloud ? model.accounts : [],
+                                             active: model.isDemo ? nil : model.activeAccount?.credentials)
+        send(payload, message: true)
+        // Con gli account anche gli orari salvati sul dispositivo.
+        sendAllTimetables()
+    }
+
+    func declineAccounts() {
+        pendingAccountRequest = false
+        var payload = CompanionPayload()
+        payload.declined = true
+        send(payload, message: true)
+    }
+
+    /// Account che si possono inviare all'orologio.
+    var hasAccountsToSend: Bool {
+        guard let model else { return false }
+        return model.isCloud || !Keychain.loadAccounts().isEmpty
+    }
+    #endif
+
+    #if os(watchOS)
+    /// Chiede gli account all'iPhone, che li invia dopo una conferma.
+    func requestAccounts() {
+        guard isActivated else {
+            accountRequest = .failed("Collegamento con l'iPhone non disponibile.")
+            return
+        }
+        guard isCompanionAppInstalled else {
+            accountRequest = .failed("Installa BCW sull'iPhone per accedere da lì.")
+            return
+        }
+        accountRequest = .waiting
+        var payload = CompanionPayload()
+        payload.request = "accounts"
+        send(payload, message: true)
+        requestTimeout?.cancel()
+        requestTimeout = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(120))
+            guard !Task.isCancelled, let self, self.accountRequest == .waiting else { return }
+            self.accountRequest = .failed("Nessuna risposta dall'iPhone. Apri BCW sull'iPhone e riprova.")
+        }
+    }
+
+    func cancelAccountRequest() {
+        requestTimeout?.cancel()
+        accountRequest = .idle
+    }
+
+    private func adopt(_ accounts: CompanionAccounts) {
+        requestTimeout?.cancel()
+        accountRequest = .idle
+        guard let model else { return }
+        guard !accounts.local.isEmpty || accounts.cloud != nil else {
+            accountRequest = .failed("Sull'iPhone non c'è nessun account.")
+            return
+        }
+        model.adoptCompanionAccounts(local: accounts.local, cloud: accounts.cloud, cloudAccounts: accounts.cloudAccounts,
+                                     activeProfile: accounts.active)
+        Haptics.success()
+    }
+
+    /// Le notifiche delle novità di un tipo partono dall'orologio solo se l'iPhone non le ha controllate da
+    /// poco (le sue arrivano già sull'orologio).
+    private func delivers(_ kind: NewsKind) -> Bool {
+        guard isCompanionAppInstalled, let news = phoneNews, news.kinds.contains(kind.rawValue) else { return true }
+        return Date().timeIntervalSince(news.date) > Self.phoneNewsValidity
+    }
+    #endif
+
+    // MARK: Utilità
+
+    static func signature(accent: String, style: String, contrast: String) -> String {
+        [ThemeStore.normalize(accent) ?? accent, style, contrast].joined(separator: "|")
+    }
+
+    private struct StoredNews: Codable {
+        var date: Date
+        var kinds: [String]
+    }
+
+    private static func load<T: Decodable>(_ key: String) -> T? {
+        guard let data = UserDefaults.standard.data(forKey: key) else { return nil }
+        return try? JSONDecoder().decode(T.self, from: data)
+    }
+
+    private static func save<T: Encodable>(_ value: T, _ key: String) {
+        if let data = try? JSONEncoder().encode(value) { UserDefaults.standard.set(data, forKey: key) }
+    }
+}
+
+// MARK: - Dati scambiati
+
+/// Impostazioni con la data dell'ultima modifica di ogni chiave: vince la più recente.
+struct SettingsLedger: Codable, Equatable {
+    var values: [String: JSONValue] = [:]
+    var stamps: [String: Date] = [:]
+
+    /// Segna con `date` le chiavi diverse da quelle salvate. `true` se qualcosa è cambiato.
+    mutating func refresh(with current: [String: JSONValue], at date: Date) -> Bool {
+        var changed = false
+        for (key, value) in current where values[key] != value {
+            values[key] = value
+            stamps[key] = date
+            changed = true
+        }
+        return changed
+    }
+
+    /// Prende dall'altro lato le chiavi modificate più di recente; restituisce i valori presi.
+    mutating func merge(_ remote: SettingsLedger, remoteWinsTies: Bool) -> [String: JSONValue] {
+        var taken: [String: JSONValue] = [:]
+        for (key, value) in remote.values {
+            let theirs = remote.stamps[key] ?? .distantPast
+            let ours = stamps[key] ?? .distantPast
+            let wins = values[key] == nil || theirs > ours || (remoteWinsTies && theirs == ours)
+            guard wins, values[key] != value || stamps[key] != theirs else { continue }
+            if values[key] != value { taken[key] = value }
+            values[key] = value
+            stamps[key] = theirs
+        }
+        return taken
+    }
+
+    func filtered(_ include: (String) -> Bool) -> SettingsLedger {
+        SettingsLedger(values: values.filter { include($0.key) }, stamps: stamps.filter { include($0.key) })
+    }
+}
+
+/// Orario di un account salvato sul dispositivo.
+struct CompanionTimetable: Codable {
+    var profile: String
+    var stamp: Date
+    var data: Data
+}
+
+/// Account inviati all'orologio ("Accedi con l'iPhone").
+struct CompanionAccounts: Codable {
+    var local: [SavedAccount]
+    var cloud: BCWSession?
+    var cloudAccounts: [SavedAccount]
+    var active: Credentials?
+}
+
+/// Un messaggio tra iPhone e orologio (JSON nel campo `p`).
+struct CompanionPayload: Codable {
+    var shared: SettingsLedger?
+    var watch: SettingsLedger?
+    var theme: [String: String]?
+    var themeSignature: String?
+    var plusUnlocked: Bool?
+    var newsCheckedAt: Date?
+    var newsKinds: [String]?
+    var timetables: [CompanionTimetable]?
+    var accounts: CompanionAccounts?
+    var request: String?
+    var declined: Bool?
+}
+
+// MARK: - Delegato
+
+/// Riceve gli eventi di WatchConnectivity (da una coda in background) e li passa a `CompanionLink`.
+final class CompanionSessionDelegate: NSObject, WCSessionDelegate {
+    nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState,
+                             error: Error?) {
+        Task { @MainActor in CompanionLink.shared.sessionChanged() }
+    }
+
+    nonisolated func sessionReachabilityDidChange(_ session: WCSession) {
+        Task { @MainActor in CompanionLink.shared.sessionChanged() }
+    }
+
+    nonisolated func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
+        let data = applicationContext["p"] as? Data
+        Task { @MainActor in CompanionLink.shared.receive(data) }
+    }
+
+    nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
+        let data = userInfo["p"] as? Data
+        Task { @MainActor in CompanionLink.shared.receive(data) }
+    }
+
+    nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
+        let data = message["p"] as? Data
+        Task { @MainActor in CompanionLink.shared.receive(data) }
+    }
+
+    nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any],
+                             replyHandler: @escaping ([String: Any]) -> Void) {
+        let data = message["p"] as? Data
+        replyHandler([:])
+        Task { @MainActor in CompanionLink.shared.receive(data) }
+    }
+
+    #if os(iOS)
+    nonisolated func sessionDidBecomeInactive(_ session: WCSession) {}
+
+    nonisolated func sessionDidDeactivate(_ session: WCSession) {
+        // Orologio cambiato: si riattiva per quello nuovo.
+        session.activate()
+    }
+
+    nonisolated func sessionWatchStateDidChange(_ session: WCSession) {
+        Task { @MainActor in CompanionLink.shared.sessionChanged() }
+    }
+    #else
+    nonisolated func sessionCompanionAppInstalledDidChange(_ session: WCSession) {
+        Task { @MainActor in CompanionLink.shared.sessionChanged() }
+    }
+    #endif
+}

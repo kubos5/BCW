@@ -1,0 +1,353 @@
+import SwiftUI
+
+// Componenti di BCW Companion: lo stile delle attività in diretta dell'app per iPhone (Google Sans Flex,
+// forme di Material 3 Expressive, accenti del tema di BCW) adattato all'orologio.
+
+// MARK: - Sfondo
+
+extension View {
+    /// Sfondo delle pagine: una sfumatura che parte dal nero puro, per lo schermo OLED, e arriva in basso
+    /// al colore del tema (o di una lezione). Il nero puro è una scelta dell'utente per l'orologio:
+    /// nell'app per iPhone e sul web gli sfondi non sono mai neri.
+    func watchBackground(_ tint: Color? = nil) -> some View {
+        containerBackground(for: .navigation) { WatchGradient(tint: tint ?? Theme.primaryContainer) }
+    }
+
+    /// Lo stesso sfondo per le pagine della `TabView` verticale.
+    func watchPageBackground(_ tint: Color? = nil) -> some View {
+        containerBackground(for: .tabView) { WatchGradient(tint: tint ?? Theme.primaryContainer) }
+    }
+}
+
+struct WatchGradient: View {
+    let tint: Color
+
+    var body: some View {
+        LinearGradient(stops: [
+            .init(color: .black, location: 0),
+            .init(color: .black, location: 0.3),
+            .init(color: tint.opacity(0.5), location: 1),
+        ], startPoint: .top, endPoint: .bottom)
+        .ignoresSafeArea()
+    }
+}
+
+// MARK: - Testo
+
+extension Font {
+    /// Titoli delle pagine e numeri grandi.
+    static func watchTitle(_ size: CGFloat = 20) -> Font { .m3(size, weight: 600, rounded: true) }
+}
+
+/// Etichetta piccola sopra un gruppo ("OGGI", "VOTI RECENTI").
+struct WatchEyebrow: View {
+    let text: String
+    var color: Color = Theme.secondaryInk
+
+    init(_ text: String, color: Color = Theme.secondaryInk) {
+        self.text = text
+        self.color = color
+    }
+
+    var body: some View {
+        Text(text.uppercased())
+            .font(.m3(11, weight: 650))
+            .tracking(0.6)
+            .foregroundStyle(color)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 6)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+// MARK: - Card e liste segmentate
+
+extension View {
+    /// Card di Material sopra lo sfondo sfumato.
+    func watchCard(_ color: Color = Theme.card, padding: CGFloat = 12) -> some View {
+        self.padding(padding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(color, in: .rect(cornerRadius: Theme.radii.li, style: .continuous))
+    }
+}
+
+/// Lista segmentata di Material 3 Expressive: voci staccate di 2 punti, la prima e l'ultima con gli
+/// angoli ampi, quelle in mezzo con gli angoli stretti (come `ListGroup` dell'app per iPhone).
+struct WatchListGroup<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        Group(subviews: content) { subviews in
+            VStack(spacing: 2) {
+                ForEach(subviews.indices, id: \.self) { index in
+                    let first = index == 0
+                    let last = index == subviews.count - 1
+                    let large = Theme.radii.li
+                    let small = Theme.radii.xs
+                    subviews[index]
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Theme.card, in: UnevenRoundedRectangle(
+                            topLeadingRadius: first ? large : small, bottomLeadingRadius: last ? large : small,
+                            bottomTrailingRadius: last ? large : small, topTrailingRadius: first ? large : small,
+                            style: .continuous))
+                }
+            }
+        }
+    }
+}
+
+/// Riga di una lista: contenuto con i margini, tutta toccabile.
+struct WatchRow<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        content
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(.rect)
+    }
+}
+
+/// Stile dei pulsanti dentro le liste: nessuna piattaforma di sistema, solo un velo alla pressione.
+struct WatchRowButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.6 : 1)
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(Motion.effectsFast, value: configuration.isPressed)
+    }
+}
+
+extension ButtonStyle where Self == WatchRowButtonStyle {
+    static var watchRow: WatchRowButtonStyle { WatchRowButtonStyle() }
+}
+
+/// Pulsante pieno di Material (pillola nel primario o in un contenitore).
+struct WatchFilledButtonStyle: ButtonStyle {
+    var fill: Color = Theme.primary
+    var ink: Color = Theme.onPrimary
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.m3(15, weight: 600))
+            .foregroundStyle(ink)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 11)
+            .background(fill, in: .capsule)
+            .opacity(configuration.isPressed ? 0.75 : 1)
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .animation(Motion.spatialFast, value: configuration.isPressed)
+    }
+}
+
+extension ButtonStyle where Self == WatchFilledButtonStyle {
+    static var watchFilled: WatchFilledButtonStyle { WatchFilledButtonStyle() }
+    static var watchTonal: WatchFilledButtonStyle {
+        WatchFilledButtonStyle(fill: Theme.secondaryContainer, ink: Theme.onSecondaryContainer)
+    }
+}
+
+// MARK: - Forme, chip e anelli
+
+/// Forma di Material 3 Expressive con una sigla (come nell'attività in diretta).
+struct ShapeBadge: View {
+    let text: String
+    var shape: MaterialShapeName = .cookie9Sided
+    var fill: Color
+    var ink: Color = .black
+    var size: CGFloat = 30
+
+    var body: some View {
+        ZStack {
+            MaterialShape(shape).fill(fill)
+            Text(text)
+                .font(.m3(size * 0.42, weight: 700, rounded: true))
+                .foregroundStyle(ink)
+                .minimumScaleFactor(0.6)
+                .lineLimit(1)
+                .padding(size * 0.12)
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Forma con un'icona di Material Symbols.
+struct ShapeIcon: View {
+    let icon: String
+    var shape: MaterialShapeName = .cookie9Sided
+    var fill: Color = Theme.primaryContainer
+    var ink: Color = Theme.onPrimaryContainer
+    var size: CGFloat = 30
+
+    var body: some View {
+        ZStack {
+            MaterialShape(shape).fill(fill)
+            Icon(icon, size: size * 0.55).foregroundStyle(ink)
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Testo con un'icona di Material Symbols della stessa misura del testo (le `Label` di sistema
+/// lascerebbero le icone a 24 punti).
+struct WatchLabel: View {
+    let text: String
+    let icon: String
+    var size: CGFloat = 14
+
+    init(_ text: String, icon: String, size: CGFloat = 14) {
+        self.text = text
+        self.icon = icon
+        self.size = size
+    }
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Icon(icon, size: size)
+            Text(text)
+        }
+    }
+}
+
+/// Chip di stato pieno ("Verifica", "In corso").
+struct WatchChip: View {
+    let text: String
+    var icon: String?
+    var fill: Color = Theme.secondaryContainer
+    var ink: Color = Theme.onSecondaryContainer
+
+    var body: some View {
+        HStack(spacing: 3) {
+            if let icon { Icon(icon, size: 12) }
+            Text(text).lineLimit(1)
+        }
+        .font(.m3(11, weight: 650))
+        .foregroundStyle(ink)
+        .padding(.horizontal, 7)
+        .padding(.vertical, 3)
+        .background(fill, in: .capsule)
+    }
+}
+
+/// Anello di avanzamento di Material 3 Expressive (ondulato quando è abbastanza lungo).
+struct WatchRing: View {
+    let progress: Double
+    var color: Color = Theme.primary
+    var track: Color = Theme.secondaryContainer
+    var lineWidth: CGFloat = 7
+
+    var body: some View {
+        let value = min(max(progress, 0), 1)
+        ZStack {
+            RingShape(progress: value, lineWidth: lineWidth, track: true, wavy: false)
+                .stroke(track, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+            RingShape(progress: value, lineWidth: lineWidth, track: false, wavy: true)
+                .stroke(color, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
+        }
+    }
+}
+
+/// Barra di avanzamento lineare (traccia e parte piena staccate, come in Material 3 Expressive).
+struct WatchProgressBar: View {
+    let progress: Double
+    var color: Color = Theme.primary
+    var track: Color = Theme.secondaryContainer
+    var height: CGFloat = 6
+
+    var body: some View {
+        GeometryReader { proxy in
+            let value = min(max(progress, 0), 1)
+            let gap: CGFloat = value > 0 && value < 1 ? 4 : 0
+            let filled = proxy.size.width * value
+            HStack(spacing: gap) {
+                if value > 0 { Capsule().fill(color).frame(width: max(height, filled - gap / 2)) }
+                if value < 1 { Capsule().fill(track) }
+            }
+        }
+        .frame(height: height)
+    }
+}
+
+/// Stato vuoto o di caricamento di una pagina.
+struct WatchEmptyState: View {
+    let icon: String
+    let title: String
+    var message: String?
+    var shape: MaterialShapeName = .cookie9Sided
+
+    var body: some View {
+        VStack(spacing: 8) {
+            ShapeIcon(icon: icon, shape: shape, fill: Theme.secondaryContainer, ink: Theme.onSecondaryContainer, size: 44)
+            Text(title)
+                .font(.m3(15, weight: 600))
+                .foregroundStyle(Theme.ink)
+                .multilineTextAlignment(.center)
+            if let message {
+                Text(message)
+                    .font(.m3(12))
+                    .foregroundStyle(Theme.secondaryInk)
+                    .multilineTextAlignment(.center)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 12)
+    }
+}
+
+/// Media o voto in un cerchio colorato con il tono (bene, quasi, insufficiente).
+struct GradeBadge: View {
+    let text: String
+    let tone: Theme.Tone
+    var size: CGFloat = 34
+
+    var body: some View {
+        Text(text)
+            .font(.numeral(size * 0.4))
+            .foregroundStyle(tone.onContainer)
+            .minimumScaleFactor(0.5)
+            .lineLimit(1)
+            .padding(3)
+            .frame(width: size, height: size)
+            .background(tone.container, in: MaterialShape(.cookie9Sided))
+    }
+}
+
+// MARK: - Date
+
+enum WatchDates {
+    private static let locale = Locale(identifier: "it_IT")
+
+    /// "Oggi", "Domani", "Ieri" o "Lunedì 22".
+    static func dayTitle(_ day: Date, now: Date = .now) -> String {
+        let calendar = CVDate.calendar
+        if calendar.isDate(day, inSameDayAs: now) { return "Oggi" }
+        if calendar.isDate(day, inSameDayAs: now.adding(days: 1)) { return "Domani" }
+        if calendar.isDate(day, inSameDayAs: now.adding(days: -1)) { return "Ieri" }
+        return day.formatted(.dateTime.weekday(.wide).day().locale(locale)).capitalized(with: locale)
+    }
+
+    /// "22 dicembre".
+    static func dayMonth(_ day: Date) -> String {
+        day.formatted(.dateTime.day().month(.wide).locale(locale))
+    }
+
+    /// "lun 22 dic".
+    static func short(_ day: Date) -> String {
+        day.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).locale(locale))
+    }
+
+    static func time(_ date: Date) -> String {
+        date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(locale))
+    }
+}
+
+extension String {
+    /// Iniziale per le forme (la prima lettera o cifra).
+    var initialLetter: String {
+        guard let first = first(where: { $0.isLetter || $0.isNumber }) else { return "?" }
+        return String(first).uppercased()
+    }
+}

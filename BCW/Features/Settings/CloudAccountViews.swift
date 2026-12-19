@@ -112,6 +112,12 @@ private struct CloudSyncChoicesSection: View {
             ForEach(SyncCategory.allCases) { category in
                 ToggleRow(category.title, subtitle: category.subtitle, icon: category.icon, isOn: binding(category))
             }
+            // Anche in Impostazioni › Companion (richiesta dell'utente, 4.2): spenta, BCW Companion tiene
+            // impostazioni sue e l'account BCW non le cambia.
+            if SettingsPane.showsCompanion {
+                ToggleRow("BCW Companion uguale all'iPhone", subtitle: "Impostazioni e aspetto su Apple Watch", icon: "watch",
+                          isOn: Bindable(model.preferences).companionSharesSettings)
+            }
         }
     }
 

@@ -44,11 +44,13 @@ enum Typography {
         return font
     }
 
+    #if os(iOS)
     /// Font di UIKit o AppKit (barre di sistema con Liquid Glass).
     static func platformFont(size: CGFloat, weight: CGFloat, rounded: Bool = false) -> PlatformFont {
         let rond = rounded ? ThemeStore.shared.rond : ThemeStore.shared.rondBody
         return ctFont(size: size, weight: weight, rond: rond) as PlatformFont
     }
+    #endif
 }
 
 /// Stili della scala tipografica di M3 (le varianti "em" sono quelle enfatizzate di Expressive).

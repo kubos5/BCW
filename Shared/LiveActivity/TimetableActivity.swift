@@ -1,4 +1,6 @@
+#if os(iOS)
 import ActivityKit
+#endif
 import Foundation
 
 // MARK: - Scelta per evento
@@ -36,6 +38,7 @@ nonisolated enum LiveActivityTapAction: String, Codable, Hashable, Sendable, Cas
 
 // MARK: - Attributi e stato
 
+#if os(iOS)
 /// Attività in diretta "Orario di oggi": la lezione in corso con il tempo che manca e
 /// l'avanzamento, poi la successiva (come `TimetableNowCard` nella scheda Orario), nella schermata
 /// di blocco e nella Dynamic Island. Comune all'app (che la avvia e la aggiorna,
@@ -49,6 +52,7 @@ nonisolated struct TimetableActivityAttributes: ActivityAttributes {
     /// un'attività in attesa con un altro inizio va rifatta.
     var scheduledStart: Date?
 }
+#endif
 
 /// Contenuto dell'attività. Senza server l'app la aggiorna solo quando è in esecuzione, quindi lo
 /// stato porta la fase attuale e le successive: passata la fine della prima (`staleDate`), iOS
@@ -374,6 +378,7 @@ nonisolated struct TimetableActivityPlan {
         phases.lastIndex { $0.start <= date } ?? 0
     }
 
+    #if os(iOS)
     /// Contenuto dell'attività a un certo istante: la fase in corso e le successive, scaduto alla
     /// fine della fase in corso. `nil` dopo l'ultima lezione.
     func content(at date: Date, theme: TimetableActivityTheme, compactTime: Bool = true,
@@ -395,6 +400,7 @@ nonisolated struct TimetableActivityPlan {
                                                       theme: theme, tapAction: tapAction),
                         staleDate: nil)
     }
+    #endif
 
     /// Il prossimo istante in cui il contenuto cambia: inizio di una fase, fine delle lezioni o
     /// conto alla rovescia che perde delle cifre (l'isola va ridisegnata per stringersi).

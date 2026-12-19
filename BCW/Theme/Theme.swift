@@ -91,23 +91,9 @@ enum Theme {
 
     // MARK: Materie e voti
 
-    /// Palette tonali delle materie (`--subject-N`, `-container`, `on-…-container`).
-    private static let subjectPalette: [(tone: (Int, Int), container: (Int, Int), onContainer: (Int, Int))] = [
-        ((0x9E412B, 0xFFB4A3), (0xFFDAD2, 0x7F2A17), (0x3D0600, 0xFFDAD2)),
-        ((0x29685F, 0x94D2C7), (0xAFEFE2, 0x055047), (0x00201C, 0xAFEFE2)),
-        ((0x5357A0, 0xBFC1FF), (0xE1E0FF, 0x3B3F86), (0x0C0E5A, 0xE1E0FF)),
-        ((0x7C5808, 0xEFBF6A), (0xFFDEA9, 0x5E4100), (0x271900, 0xFFDEA9)),
-        ((0x854A78, 0xF8B0E4), (0xFFD7F1, 0x6A335F), (0x370531, 0xFFD7F1)),
-        ((0x306388, 0x9CCCF6), (0xCCE5FF, 0x114B6F), (0x001E31, 0xCCE5FF)),
-        ((0x4C671D, 0xB1D27B), (0xCDEE94, 0x354E04), (0x131F00, 0xCDEE94)),
-        ((0x99452F, 0xFFB4A2), (0xFFDAD2, 0x7B2E1A), (0x3C0800, 0xFFDAD2)),
-        ((0x6B5C4A, 0xD7C3AE), (0xF4DFC9, 0x524434), (0x241A0C, 0xF4DFC9)),
-        ((0x136779, 0x8BD1E5), (0xADECFF, 0x004E5D), (0x001F26, 0xADECFF)),
-        ((0x944555, 0xFFB2BE), (0xFFD9DE, 0x772E3E), (0x3E0215, 0xFFD9DE)),
-        ((0x47663C, 0xACD19D), (0xC8EDB7, 0x304E26), (0x042101, 0xC8EDB7)),
-    ]
-
-    private static let subjectColors: [Color] = subjectPalette.map { dynamic(light: $0.tone.0, dark: $0.tone.1) }
+    /// Toni delle materie (`--subject-N` della versione web), in `TimetableTint` (comuni ai widget e a
+    /// BCW Companion).
+    private static let subjectColors: [Color] = TimetableTint.subjectTones.map { dynamic($0) }
 
     /// Colore stabile di una materia (`--subject-N`).
     static func subjectColor(_ id: Int?) -> Color {

@@ -795,6 +795,7 @@ struct TimetableDraft {
     }
 }
 
+#if os(iOS)
 /// Documento per esportare il backup con `fileExporter`.
 struct TimetableBackupDocument: FileDocument {
     static var readableContentTypes: [UTType] { [.json] }
@@ -814,3 +815,4 @@ struct TimetableBackupDocument: FileDocument {
         "Orario BCW \(Date().it("ddMMyyyy").replacingOccurrences(of: "/", with: "-"))"
     }
 }
+#endif

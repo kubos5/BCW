@@ -20,10 +20,16 @@ final class AppModel {
     let timetable = TimetableStore()
     /// Sincronizzazione di impostazioni e orario con l'account BCW.
     let cloudSync = CloudSync()
-    /// Istantanea dei dati per i widget (nel contenitore dell'App Group).
+    /// Istantanea dei dati per i widget (nel contenitore dell'App Group; su Apple Watch per le complicazioni).
     let widgets = WidgetExporter()
+    #if os(iOS)
     /// Attività in diretta "Orario di oggi" (segue le istantanee dei widget).
     let liveActivities = LiveActivityManager()
+    #endif
+    /// Avvisati quando cambia un'impostazione sincronizzata o l'orario di un account (oltre all'account
+    /// BCW): li usa `CompanionLink` per la sincronizzazione tra iPhone e BCW Companion su Apple Watch.
+    @ObservationIgnored var onSettingsChanged: (() -> Void)?
+    @ObservationIgnored var onTimetableSaved: ((String) -> Void)?
     /// Collegamento `bcw://` aperto da un widget, in attesa che la scheda giusta lo usi.
     var openedLink: DeepLink?
 
@@ -100,12 +106,23 @@ final class AppModel {
     private static let demoKey = "demoMode"
     private static let activeAccountKey = "activeAccount"
     private static let activeCloudAccountKey = "activeCloudAccount"
+    /// La sessione dell'account BCW è arrivata dall'iPhone (solo su Apple Watch).
+    private static let sharedCloudSessionKey = "companionSharedCloudSession"
     static let gradePaths = ["grades", "grades2324", "grades2"]
 
     init() {
         cloudSync.model = self
-        preferences.onSyncedChange = { [weak self] in self?.cloudSync.settingsChanged() }
-        timetable.onSaved = { [weak self] owner in self?.cloudSync.timetableChanged(owner: owner) }
+        preferences.onSyncedChange = { [weak self] in self?.syncedSettingsChanged() }
+        timetable.onSaved = { [weak self] owner in
+            self?.cloudSync.timetableChanged(owner: owner)
+            self?.onTimetableSaved?(owner)
+        }
+    }
+
+    /// Un'impostazione sincronizzata è cambiata qui (preferenze o aspetto).
+    private func syncedSettingsChanged() {
+        cloudSync.settingsChanged()
+        onSettingsChanged?()
     }
 
     /// Account attivo salvato: separato per gli account del dispositivo e per l'account BCW.
@@ -150,9 +167,11 @@ final class AppModel {
         guard !didBootstrap else { return }
         didBootstrap = true
         // L'aspetto è in `ThemeStore`: anche i suoi cambi vanno all'account BCW.
-        ThemeStore.shared.onSyncedChange = { [weak self] in self?.cloudSync.settingsChanged() }
+        ThemeStore.shared.onSyncedChange = { [weak self] in self?.syncedSettingsChanged() }
         defer {
+            #if os(iOS)
             liveActivities.start(model: self)
+            #endif
             widgets.start(model: self)
         }
         cloud = Keychain.loadCloudSession()
@@ -650,7 +669,11 @@ final class AppModel {
         guard let session = cloud else { return }
         // Le ultime modifiche in attesa partono prima di uscire (al massimo 3 secondi).
         await cloudSync.flush(timeout: .seconds(3))
-        Task { try? await BCWAPI.signOut(token: session.token) }
+        // Una sessione ricevuta dall'iPhone ("Accedi con l'iPhone" di BCW Companion) è la stessa
+        // dell'iPhone: chiuderla sul server farebbe uscire anche lui. Si dimentica e basta.
+        if !sharesCloudSessionWithPhone {
+            Task { try? await BCWAPI.signOut(token: session.token) }
+        }
         leaveCloud()
     }
 
@@ -675,6 +698,7 @@ final class AppModel {
             Keychain.saveCloudSession(nil)
             Keychain.saveCloudAccounts([])
             UserDefaults.standard.removeObject(forKey: Self.activeCloudAccountKey)
+            UserDefaults.standard.removeObject(forKey: Self.sharedCloudSessionKey)
             self.cloudSync.reset()
             self.cloud = nil
             self.accounts = Keychain.loadAccounts()
@@ -969,8 +993,15 @@ final class AppModel {
     }
 
     func rescheduleReminders() async {
+        #if os(watchOS)
+        // Su Apple Watch i promemoria dell'app per iPhone arrivano già (iOS inoltra le notifiche): BCW
+        // Companion li programma da sé solo senza l'app sull'iPhone, così non arrivano due volte.
+        let enabled = preferences.homeworkReminders && !CompanionLink.shared.isCompanionAppInstalled
+        #else
+        let enabled = preferences.homeworkReminders
+        #endif
         await Reminders.reschedule(events: agenda, hour: preferences.reminderHour,
-                                   enabled: preferences.homeworkReminders,
+                                   enabled: enabled,
                                    completed: preferences.completedHomework,
                                    hidingDetails: preferences.notificationsHideDetails)
     }
@@ -1146,4 +1177,52 @@ final class AppModel {
 
     /// Da giustificare: non quelle già giustificate online, in attesa che la scuola approvi.
     var unjustifiedAbsences: [AbsenceEvent] { absences.filter { !$0.isJustified && !$0.isAwaitingApproval } }
+}
+
+// MARK: - BCW Companion
+
+extension AppModel {
+    /// La sessione dell'account BCW è quella dell'iPhone, arrivata con "Accedi con l'iPhone" (BCW Companion).
+    var sharesCloudSessionWithPhone: Bool { UserDefaults.standard.bool(forKey: Self.sharedCloudSessionKey) }
+
+    /// Account arrivati dall'iPhone ("Accedi con l'iPhone" di BCW Companion su Apple Watch). Gli account del
+    /// dispositivo si aggiungono a quelli già salvati qui (o li aggiornano, con un id proprio di questo
+    /// dispositivo); la sessione dell'account BCW, se c'è, prende il posto di quella di prima con i suoi
+    /// account abbinati (stesso id del server). Poi si apre l'account che l'iPhone sta usando, o il primo.
+    func adoptCompanionAccounts(local: [SavedAccount], cloud session: BCWSession?, cloudAccounts: [SavedAccount],
+                                activeProfile: Credentials?) {
+        changeSession {
+            if self.isDemo { self.leaveDemo() }
+            var stored = Keychain.loadAccounts()
+            for account in local {
+                if let index = stored.firstIndex(where: { $0.matches(account.credentials) }) {
+                    stored[index].credentials = account.credentials
+                    stored[index].name = account.name
+                    if let school = account.school { stored[index].school = school }
+                } else {
+                    stored.append(SavedAccount(credentials: account.credentials, name: account.name, school: account.school))
+                }
+            }
+            Keychain.saveAccounts(stored)
+            if let session {
+                if self.cloud?.token != session.token { self.cloudSync.reset() }
+                self.cloud = session
+                Keychain.saveCloudSession(session)
+                UserDefaults.standard.set(true, forKey: Self.sharedCloudSessionKey)
+                self.accounts = cloudAccounts
+                Keychain.saveCloudAccounts(cloudAccounts)
+                self.cloudNotice = nil
+                self.cloudRefreshedAt = .now
+                self.cloudSync.pullSettings()
+            } else if self.cloud == nil {
+                self.accounts = stored
+            }
+            let target = activeProfile.flatMap { profile in self.accounts.first { $0.matches(profile) } } ?? self.accounts.first
+            if let target {
+                self.activate(target)
+            } else {
+                self.endSession()
+            }
+        }
+    }
 }

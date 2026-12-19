@@ -1,6 +1,8 @@
 import Foundation
 import UserNotifications
+#if os(iOS)
 import BackgroundTasks
+#endif
 
 /// Tipi di novità per cui si può ricevere una notifica (Impostazioni › Notifiche).
 enum NewsKind: String, CaseIterable, Identifiable {
@@ -54,6 +56,10 @@ enum NewsKind: String, CaseIterable, Identifiable {
 /// di nuovo: niente voti, testi, titoli o docenti (per la privacy o per non rovinarsi la sorpresa).
 enum NewsNotifications {
     private static let prefix = "bcw.news."
+    /// Le notifiche di un tipo partono da questo dispositivo. Su Apple Watch BCW Companion le lascia
+    /// all'iPhone quando le ha già controllate da poco (iOS le inoltra all'orologio), così non arrivano
+    /// due volte (`CompanionLink`).
+    static var delivers: (NewsKind) -> Bool = { _ in true }
     /// Oltre questo numero di novità dello stesso tipo arriva una notifica sola, riassuntiva.
     private static let maxSingle = 4
 
@@ -169,7 +175,7 @@ enum NewsNotifications {
             guard !fresh.isEmpty else { continue }
             // Si tengono gli ultimi 3000 id: abbastanza per un anno scolastico.
             UserDefaults.standard.set(Array((stored + fresh.map(\.id)).suffix(3000)), forKey: key)
-            if enabled.contains(kind) { toSend.append((kind, fresh)) }
+            if enabled.contains(kind), delivers(kind) { toSend.append((kind, fresh)) }
         }
         guard !toSend.isEmpty else { return }
         let settings = await UNUserNotificationCenter.current().notificationSettings()

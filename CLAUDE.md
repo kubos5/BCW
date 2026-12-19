@@ -1468,3 +1468,68 @@ portate su richiesta dell'utente con le stesse chiavi. Solo scritto: non compila
   Anteprima dei documenti di Office, OpenDocument, RTF, CSV e iWork: su iOS c'è già Quick Look (tranne OpenDocument). Freccia
   di "Obiettivo" a destra: iOS l'aveva già. Foto per il cerchio del tema: `ThemeReveal` cambia già subito se la foto manca.
   Build del Play Store e widget (4.1.1): solo Android.
+
+## BCW Companion (Apple Watch, 4.2)
+Richiesta dell'utente (dicembre 2026). Ramo `claude/project-thread-ldmsph`, partito dalla 4.1.2 (non c'era ancora un ramo
+della 4.2): finirà nella 4.2. Scritto senza Xcode: **non ancora compilato né provato** (vedi "Da verificare" sotto). In
+futuro l'utente vuole rifarla anche per Wear OS.
+- Nome: "BCW Companion" quando si parla dell'app per l'orologio. Funzioni scelte dall'utente: orario completo in sola
+  lettura con "Adesso" e l'anello di avanzamento, più segnare una verifica su un evento (come dal telefono: per quel giorno
+  o ogni settimana, `TimetableStore.setTest`); niente modifica dell'orario. Compiti e verifiche dei prossimi 14 giorni con
+  le spunte (vanno all'iPhone). Voti: media generale e dei periodi, medie delle materie, voti recenti (niente andamento,
+  "Obiettivo", "E se prendessi…"). Note e annotazioni, assenze e ritardi, calendario scolastico (solo l'avanzamento
+  dell'anno). Complicazioni: lezione in corso (anello), prossima verifica, media, avanzamento dell'anno.
+- Indipendente dall'iPhone (richiesta dell'utente): accede da sé a Classeviva e all'account BCW (`AppModel` comune), entra
+  ed esce dagli account, più account insieme. Accesso: Classeviva o Account BCW, scrivendo sull'orologio o con "Accedi con
+  l'iPhone" (l'iPhone chiede conferma). Si sincronizza con l'iPhone quando lo raggiunge (`CompanionLink`).
+- Aspetto (richiesta dell'utente): come l'attività in diretta (Google Sans Flex, forme di M3 Expressive, accenti del tema);
+  sfondo sfumato dal **nero puro** (scelta dell'utente per lo schermo OLED: eccezione alla regola "niente nero puro") al
+  colore del tema (`containerBackground(for: .tabView/.navigation)`). Tema sceglibile anche dall'orologio.
+- Build dell'App Store: BCW Companion è un'esclusiva di BCW+ (`PlusLockedView`; sblocca l'acquisto sull'orologio o
+  quello dell'iPhone, `CompanionLink.phonePlusUnlocked`). Build GitHub: tutto sbloccato.
+- Target: `BCWCompanion` (app watchOS 26, `com.bcw-classeviva.app.watchkitapp`, schema `BCWCompanion`, incorporata
+  nell'app per iPhone da "Embed Watch Content") e `BCWCompanionWidgets` (complicazioni,
+  `com.bcw-classeviva.app.watchkitapp.widgets`, incorporata nell'app dell'orologio). Id nel pbxproj: `BC…30`–`3E` (app),
+  `BC…40`–`4A` (complicazioni), `BC…50`–`53` (incorporazione nell'app per iPhone), `BC…60`–`62` (eccezioni delle cartelle).
+  Anche in `project.yml`. Info.plist: `Config/Info-Companion.plist`, `Config/Info-CompanionWidgets.plist`; diritti con lo
+  stesso App Group.
+- Codice comune: la cartella `BCW` non appartiene all'app dell'orologio; i file che usa sono elencati nell'eccezione
+  `BC…60` (per un target che non possiede la cartella, `membershipExceptions` = file inclusi): modelli, rete, `AppModel`,
+  `Preferences`, `GradeBook`, `TimetableStore`, `CloudSync`, `NewsNotifications`, `WidgetExporter`, `CompanionLink`, il
+  carattere e `AppIcon.icon`. Un file nuovo di `BCW` che serve all'orologio va aggiunto lì (e in `project.yml`). `Shared`
+  appartiene a tutti e tre i target, tranne le viste dei widget dell'iPhone e dell'attività (`BC…61`, `BC…62`).
+  `TimetableTint` (colori dell'orario) è in `Shared/TimetableTint.swift` per le complicazioni; le funzioni che leggono lo
+  `TimetableStore` restano in `BCW/Store/TimetableTint.swift`. Il layout del giorno (`TimetableLayout`,
+  `TimetableDayContent`) è in `Features/Timetable/TimetableDayLayout.swift`, senza viste.
+- Sostituti per l'orologio (`BCWCompanion/Shims`): `ThemeStore` (temi scuri già calcolati in
+  `BCWCompanion/Resources/WatchThemes.json`, perché watchOS non ha JavaScriptCore; un colore scelto a mano arriva calcolato
+  dall'iPhone, senza iPhone il tema proposto più vicino), `Theme`, `BuildVariant`/`PlusStore`, `DebugOverrides`,
+  `ProtectedData`, `BackgroundRefresh`. Stessi nomi e firme di quelli dell'iPhone. Nei file comuni le parti solo per
+  iPhone stanno in `#if os(iOS)` (ActivityKit, UIKit, attività in diretta, documenti di backup). `WatchThemes.json` si
+  rigenera con `Config/Companion/generate-watch-themes.js` (comando nel commento in cima) quando cambiano i temi.
+- `CompanionLink` (WatchConnectivity, comune ai due target): impostazioni condivise chiave per chiave (`SettingsLedger`,
+  vince la più recente, a parità l'iPhone), le stesse dell'account BCW senza l'icona dell'app; con le impostazioni separate
+  (`Preferences.companionSharesSettings`, di serie uguali) passano solo compiti fatti e orario
+  (`SyncCategory.companionAlwaysShared`) e sull'orologio l'account BCW non sincronizza le altre. Impostazioni
+  dell'orologio (`watch`): l'orologio ne è la fonte, l'iPhone ne tiene una copia per Impostazioni › Companion
+  (`setWatchSetting`). Orario degli account salvati sul dispositivo per profilo (nome utente e codice: gli id sono diversi
+  sui due dispositivi), vince il salvataggio più recente; quelli dell'account BCW passano dal server. Stato con
+  `updateApplicationContext`, orari con `transferUserInfo`, richiesta e invio degli account con `sendMessage`.
+- Notifiche: l'orologio controlla le novità da sé (aggiornamento in background di watchOS), ma salta i tipi che l'iPhone
+  ha controllato negli ultimi 45 minuti (`NewsNotifications.delivers`), così non arrivano due volte. I promemoria li fa
+  l'orologio solo se BCW non è installata sull'iPhone. Il permesso si chiede accendendo una notifica sull'orologio o, se
+  accese dall'iPhone, alla prima apertura.
+- iPhone: Impostazioni › Companion (sotto Account, solo sull'iPhone, `CompanionSettingsSection`): stato, "Invia gli
+  account all'Apple Watch", "Impostazioni uguali all'iPhone" e, se separate, aspetto, voti, orario e compiti
+  dell'orologio; sempre le notifiche dell'orologio. Lo stesso interruttore è in Account › Da sincronizzare. "Accedi con
+  l'iPhone" sull'orologio apre sull'iPhone il dialogo "Accedere su Apple Watch?" (`RootView`, mai sopra avvio,
+  introduzione o blocco; con BCW in secondo piano una notifica).
+- Orologio: `NavigationStack` con le pagine in verticale (`TabView(.verticalPage)`): Adesso (`NowPage`, fasi di
+  `TimetableActivityPlan` come l'attività in diretta), Orario (giorno per giorno, dettaglio con le verifiche), Compiti
+  (`AgendaPage`), Voti, Altro (account, note, assenze, calendario, impostazioni). Icone: catalogo
+  `BCWCompanion/Assets.xcassets/Material` (copie di quelle dell'app, più `iphone` e `watch`).
+- Da verificare sul Mac: che compili (nessun file dell'orologio è mai passato dal compilatore), le eccezioni delle cartelle
+  sincronizzate, che actool per watchOS accetti `AppIcon.icon` (altrimenti esportare le immagini con `ictool --platform
+  watchOS` in un `appiconset`), che con l'app per iPhone si compili anche l'orologio (serve la piattaforma watchOS in
+  Xcode), le API di WidgetKit sull'orologio, l'acquisto di BCW+ sull'orologio, l'accesso con l'iPhone e la
+  sincronizzazione su dispositivi veri.
