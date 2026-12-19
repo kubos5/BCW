@@ -1,6 +1,6 @@
 import Foundation
 
-/// Colore di un evento dell'orario (le coppie di colori sono in `Shared/TimetableTint.swift`, comune alle
+/// Colore di un evento dell'orario (le coppie di colori sono in `Shared/TimetableTones.swift`, comune alle
 /// estensioni).
 extension TimetableTint {
     /// Colore di un evento dell'orario. Senza un colore scelto si usa quello della materia nella sezione

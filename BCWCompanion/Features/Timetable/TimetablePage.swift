@@ -15,7 +15,7 @@ struct TimetablePage: View {
         ScrollView {
             DayTimetable(day: day)
                 .id(CVDate.dayKey(day))
-                .transition(Motion.sharedAxisX(forward: forward, distance: 24))
+                .transition(.sharedAxisX(forward: forward, distance: 24))
         }
         .navigationTitle("Orario")
         .watchPageBackground()

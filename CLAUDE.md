@@ -1498,7 +1498,7 @@ futuro l'utente vuole rifarla anche per Wear OS.
   `Preferences`, `GradeBook`, `TimetableStore`, `CloudSync`, `NewsNotifications`, `WidgetExporter`, `CompanionLink`, il
   carattere e `AppIcon.icon`. Un file nuovo di `BCW` che serve all'orologio va aggiunto lì (e in `project.yml`). `Shared`
   appartiene a tutti e tre i target, tranne le viste dei widget dell'iPhone e dell'attività (`BC…61`, `BC…62`).
-  `TimetableTint` (colori dell'orario) è in `Shared/TimetableTint.swift` per le complicazioni; le funzioni che leggono lo
+  `TimetableTint` (colori dell'orario) è in `Shared/TimetableTones.swift` per le complicazioni; le funzioni che leggono lo
   `TimetableStore` restano in `BCW/Store/TimetableTint.swift`. Il layout del giorno (`TimetableLayout`,
   `TimetableDayContent`) è in `Features/Timetable/TimetableDayLayout.swift`, senza viste.
 - Sostituti per l'orologio (`BCWCompanion/Shims`): `ThemeStore` (temi scuri già calcolati in

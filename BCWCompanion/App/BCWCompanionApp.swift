@@ -49,7 +49,7 @@ struct BCWCompanionApp: App {
             }
         }
         // Aggiornamento in background di watchOS: novità, notifiche e complicazioni.
-        .backgroundTask(.appRefresh) {
+        .backgroundTask(.appRefresh) { _ in
             await BackgroundRefresh.run(model: model)
         }
     }
