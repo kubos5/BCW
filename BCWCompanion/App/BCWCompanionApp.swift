@@ -23,6 +23,10 @@ struct BCWCompanionApp: App {
                     model.bootstrap()
                     CompanionLink.shared.start(model: model)
                     BackgroundRefresh.schedule(model: model)
+                    #if DEBUG
+                    // `-demoMode YES -BCWTimetableDemo YES`: l'orario della demo, come nell'app per iPhone.
+                    await DebugTimetable.prepareIfRequested(model: model)
+                    #endif
                 }
         }
         .onChange(of: scenePhase) { _, phase in

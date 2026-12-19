@@ -78,6 +78,7 @@
 			membershipExceptions = (
 				Design/Motion.swift,
 				Design/Typography.swift,
+				Features/Timetable/DebugTimetable.swift,
 				Features/Timetable/TimetableDayLayout.swift,
 				Models/Account.swift,
 				Models/Agenda.swift,

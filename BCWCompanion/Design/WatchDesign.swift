@@ -317,8 +317,14 @@ struct GradeBadge: View {
 
 // MARK: - Date
 
+/// Date in italiano, nel fuso dell'orario scolastico (come nell'app e nei widget): con l'orologio in un
+/// altro fuso "08:00" resta "08:00".
 enum WatchDates {
     private static let locale = Locale(identifier: "it_IT")
+
+    private static var style: Date.FormatStyle {
+        Date.FormatStyle(locale: locale, calendar: BCWShared.calendar, timeZone: BCWShared.calendar.timeZone)
+    }
 
     /// "Oggi", "Domani", "Ieri" o "Lunedì 22".
     static func dayTitle(_ day: Date, now: Date = .now) -> String {
@@ -326,21 +332,21 @@ enum WatchDates {
         if calendar.isDate(day, inSameDayAs: now) { return "Oggi" }
         if calendar.isDate(day, inSameDayAs: now.adding(days: 1)) { return "Domani" }
         if calendar.isDate(day, inSameDayAs: now.adding(days: -1)) { return "Ieri" }
-        return day.formatted(.dateTime.weekday(.wide).day().locale(locale)).capitalized(with: locale)
+        return day.formatted(style.weekday(.wide).day()).capitalized(with: locale)
     }
 
     /// "22 dicembre".
     static func dayMonth(_ day: Date) -> String {
-        day.formatted(.dateTime.day().month(.wide).locale(locale))
+        day.formatted(style.day().month(.wide))
     }
 
     /// "lun 22 dic".
     static func short(_ day: Date) -> String {
-        day.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).locale(locale))
+        day.formatted(style.weekday(.abbreviated).day().month(.abbreviated))
     }
 
     static func time(_ date: Date) -> String {
-        date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(locale))
+        date.formatted(style.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
     }
 }
 

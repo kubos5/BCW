@@ -21,7 +21,7 @@ struct AgendaPage: View {
                     guard event.kind == .homework, preferences.hideCompletedHomework else { return true }
                     return !preferences.isCompleted(event) || keptVisible.contains(event.id)
                 }
-                .sorted(by: Self.order)
+                .sorted { Self.order($0, $1) }
             return events.isEmpty ? nil : AgendaDay(day: day, events: events)
         }
         ScrollView {

@@ -214,7 +214,8 @@ private struct SubjectGradesView: View {
             }
             .padding(.horizontal, 2)
         }
-        .navigationTitle(subject.name.nameCased)
+        // Il nome per intero sta sotto la media.
+        .navigationTitle("Materia")
         .watchBackground(Theme.tone(value: subject.average).container)
     }
 }

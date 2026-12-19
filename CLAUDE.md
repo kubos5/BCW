@@ -1471,8 +1471,8 @@ portate su richiesta dell'utente con le stesse chiavi. Solo scritto: non compila
 
 ## BCW Companion (Apple Watch, 4.2)
 Richiesta dell'utente (dicembre 2026). Ramo `claude/project-thread-ldmsph`, partito dalla 4.1.2 (non c'era ancora un ramo
-della 4.2): finirà nella 4.2. Scritto senza Xcode: **non ancora compilato né provato** (vedi "Da verificare" sotto). In
-futuro l'utente vuole rifarla anche per Wear OS.
+della 4.2): finirà nella 4.2. Scritto senza Xcode; **compila** (Xcode 27.0, dicembre 2026), provato con la demo sul
+simulatore (vedi "Verificato" e "Da verificare" sotto). In futuro l'utente vuole rifarla anche per Wear OS.
 - Nome: "BCW Companion" quando si parla dell'app per l'orologio. Funzioni scelte dall'utente: orario completo in sola
   lettura con "Adesso" e l'anello di avanzamento, più segnare una verifica su un evento (come dal telefono: per quel giorno
   o ogni settimana, `TimetableStore.setTest`); niente modifica dell'orario. Compiti e verifiche dei prossimi 14 giorni con
@@ -1528,8 +1528,23 @@ futuro l'utente vuole rifarla anche per Wear OS.
   `TimetableActivityPlan` come l'attività in diretta), Orario (giorno per giorno, dettaglio con le verifiche), Compiti
   (`AgendaPage`), Voti, Altro (account, note, assenze, calendario, impostazioni). Icone: catalogo
   `BCWCompanion/Assets.xcassets/Material` (copie di quelle dell'app, più `iphone` e `watch`).
-- Da verificare sul Mac: che compili (nessun file dell'orologio è mai passato dal compilatore), le eccezioni delle cartelle
-  sincronizzate, che actool per watchOS accetti `AppIcon.icon` (altrimenti esportare le immagini con `ictool --platform
-  watchOS` in un `appiconset`), che con l'app per iPhone si compili anche l'orologio (serve la piattaforma watchOS in
-  Xcode), le API di WidgetKit sull'orologio, l'acquisto di BCW+ sull'orologio, l'accesso con l'iPhone e la
-  sincronizzazione su dispositivi veri.
+- Verificato (dicembre 2026, Xcode 27.0, simulatori iOS 27.2 e watchOS 27.0): compilano `BCWCompanion` e, con l'orologio
+  incorporato in `BCW.app/Watch`, `BCW` e `BCW App Store`; autotest dell'orario e dei widget PASS. Le eccezioni `BC…60`–`62`
+  funzionano come previsto (file inclusi per la cartella `BCW`, esclusi per `Shared`) e actool accetta `AppIcon.icon` per
+  watchOS: niente `appiconset`. Guardate sull'Apple Watch Series 12 da 46 mm, con la demo, tutte le pagine (accesso, Adesso
+  prima delle lezioni e con la lezione in corso, Orario e dettaglio con le verifiche, Compiti, Voti e una materia, Altro,
+  Account, Note, Assenze, Calendario, Impostazioni), sull'iPhone 17 Impostazioni › Companion. Un compito spuntato e una
+  verifica segnata restano dopo il riavvio dell'app.
+- watchOS riempie i pulsanti della `.bottomBar` con la tinta: con `primary` le frecce dell'Orario non si vedevano. Ora
+  tinta `secondaryContainer` e contenuto `onSecondaryContainer` (`DayArrow`). Le date dell'orologio si scrivono nel fuso di
+  `BCWShared.calendar` (`WatchDates`), non in quello del dispositivo.
+- Due file con lo stesso nome in cartelle diverse dello stesso target non compilano ("Filename … used twice"): per questo
+  `Shared/TimetableTones.swift` e non `TimetableTint.swift`. La cartella `.build` (`-derivedDataPath .build/dd`) non è ignorata
+  da git: attenzione a `git add -A`.
+- Prove: `simctl launch <udid> com.bcw-classeviva.app.watchkitapp -demoMode YES -BCWTimetableDemo YES` (solo DEBUG,
+  `BCW/Features/Timetable/DebugTimetable.swift`, comune all'app per iPhone) crea l'orario della demo, che altrimenti
+  sull'orologio è vuoto. `-BCWTimetableNow YES` (demo) sposta gli eventi di oggi perché la prima lezione sia cominciata da
+  20 minuti (lo spostamento resta salvato nell'orario della demo).
+- Da verificare: lo schermo da 40 mm, le complicazioni su un quadrante (compilano, mai viste),
+  l'aggiornamento in background (`.appRefresh` senza identificatore è deprecato in watchOS 27), l'acquisto di BCW+
+  sull'orologio, l'accesso con l'iPhone e la sincronizzazione su dispositivi veri.

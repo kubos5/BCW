@@ -24,8 +24,9 @@ struct TimetablePage: View {
                 Button {
                     go(day.adding(days: -1), forward: false)
                 } label: {
-                    Image.m("chevronLeft")
+                    DayArrow(icon: "chevronLeft")
                 }
+                .tint(Theme.secondaryContainer)
                 .accessibilityLabel("Giorno prima")
                 if !day.isSameDay(as: defaultDay) {
                     Button {
@@ -33,14 +34,17 @@ struct TimetablePage: View {
                     } label: {
                         Text(WatchDates.dayTitle(defaultDay))
                             .font(.m3(13, weight: 600))
+                            .foregroundStyle(Theme.onSecondaryContainer)
                             .lineLimit(1)
                     }
+                    .tint(Theme.secondaryContainer)
                 }
                 Button {
                     go(day.adding(days: 1), forward: true)
                 } label: {
-                    Image.m("chevronRight")
+                    DayArrow(icon: "chevronRight")
                 }
+                .tint(Theme.secondaryContainer)
                 .accessibilityLabel("Giorno dopo")
             }
         }
@@ -52,6 +56,17 @@ struct TimetablePage: View {
         withAnimation(Motion.spatial) {
             selectedDay = day.startOfDay
         }
+    }
+}
+
+/// Freccia di un pulsante in basso. watchOS riempie i pulsanti della barra con la tinta: con il primario
+/// dell'app la freccia, dello stesso colore, non si vedeva.
+private struct DayArrow: View {
+    let icon: String
+
+    var body: some View {
+        Icon(icon, size: 20)
+            .foregroundStyle(Theme.onSecondaryContainer)
     }
 }
 
@@ -161,13 +176,19 @@ struct WatchLessonRow: View {
                     .fill(tint)
                     .frame(width: 4)
                 VStack(alignment: .leading, spacing: 1) {
-                    HStack(spacing: 4) {
-                        Text("\(TimeOfDay.string(entry.start))–\(TimeOfDay.string(end))")
-                            .font(.m3(11, weight: 600))
-                            .foregroundStyle(isNow ? tint : Theme.secondaryInk)
-                        if isNow {
-                            WatchChip(text: "In corso", fill: tint, ink: .black)
+                    let time = Text("\(TimeOfDay.string(entry.start))–\(TimeOfDay.string(end))")
+                        .font(.m3(11, weight: 600))
+                        .foregroundStyle(isNow ? tint : Theme.secondaryInk)
+                        .lineLimit(1)
+                    if isNow {
+                        // Accanto all'orario se ci sta (non con l'icona della verifica), altrimenti sopra.
+                        let chip = WatchChip(text: "In corso", fill: tint, ink: .black)
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 4) { time; chip }
+                            VStack(alignment: .leading, spacing: 2) { chip; time }
                         }
+                    } else {
+                        time
                     }
                     Text(entry.displayTitle)
                         .font(.m3(15, weight: 600))

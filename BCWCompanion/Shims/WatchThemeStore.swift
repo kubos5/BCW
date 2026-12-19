@@ -265,7 +265,7 @@ final class ThemeStore {
     func applySynced(_ values: [String: JSONValue]) {
         applyingRemote = true
         defer { applyingRemote = false }
-        if let value = values["accentColor"]?.string.flatMap(Self.normalize), value != Self.normalize(accentColor) {
+        if let value = values["accentColor"]?.string.flatMap({ Self.normalize($0) }), value != Self.normalize(accentColor) {
             accentColor = value
         }
         if let value = values["colorStyle"]?.string.flatMap(ColorStyle.init(rawValue:)), value != colorStyle { colorStyle = value }

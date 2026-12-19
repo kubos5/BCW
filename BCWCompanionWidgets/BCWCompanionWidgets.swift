@@ -388,7 +388,7 @@ private struct NextTestComplication: View {
                 ZStack {
                     AccessoryWidgetBackground()
                     VStack(spacing: -1) {
-                        Text(day.formatted(.dateTime.day()))
+                        Text("\(BCWShared.calendar.component(.day, from: day))")
                             .font(palette.numeral(18, weight: 700, rounded: true))
                             .widgetAccentable()
                         Text(WidgetDates.monthShort(day).uppercased())
