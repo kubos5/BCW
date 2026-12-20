@@ -1573,7 +1573,7 @@ simulatore (vedi "Verificato" e "Da verificare" sotto). In futuro l'utente vuole
   Complicazioni viste sul 40 mm: rettangolo e cerchi su Modular, i quattro angoli su Infograph, in linea su Utility.
   Sull'arco di un angolo entrano circa 12 caratteri: "Nessuna verifica" veniva tagliata, ora "0 verifiche" (e "0 lezioni",
   non vista). Un testo lungo (materia della prossima verifica) lì può ancora essere tagliato da watchOS.
-  Sul 46 mm le stesse pagine, ricontrollate dopo le correzioni, non sono peggiorate.
+  Sul 46 mm ricontrollate le pagine toccate dalle correzioni (non le pagine delle scelte né i quadranti): non peggiorate.
 - Le materie sull'orologio si scrivono come arrivano dai modelli (già `sentenceCased`), come sull'iPhone; `nameCased` solo
   per le persone (prima "Lingua E Cultura Inglese").
 - Da verificare: l'aggiornamento in background (`.appRefresh` senza identificatore è deprecato in
