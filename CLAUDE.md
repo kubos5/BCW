@@ -1539,7 +1539,12 @@ simulatore (vedi "Verificato" e "Da verificare" sotto). In futuro l'utente vuole
   cerchi su Infograph (anche con la scritta curva nel cerchio in alto), rettangolo su Modular, in linea nella curva in
   basso di Utility (la data di Modular accetta solo quella di sistema). Le quattro complicazioni si leggono in tutti e
   quattro i formati; "Prossima verifica" vista sia vuota sia con una verifica aggiunta a mano a `snapshot.json` del
-  simulatore, perché in quei giorni la demo non ne aveva.
+  simulatore, perché in quei giorni la demo non ne aveva. Anche con un quadrante a colore unico (Modular, "Abyss Blue").
+- Al tocco ogni complicazione apre la sua pagina (`CompanionWidgetView(link:)`, `onOpenURL` in `WatchRootView`): lezione →
+  Adesso, verifica → Compiti, media → Voti; anno scolastico e stati senza dati aprono solo l'app. Con l'app chiusa la
+  `TabView` appena comparsa riscrive la sua pagina iniziale 10 ms dopo il collegamento: `WatchRootView.show` la rimette.
+  Su Infograph l'area della complicazione in alto, con la scritta curva, copre il quadrante: fuori dal centro degli altri
+  cerchi il tocco va a lei.
 - Testo curvo degli angoli (`widgetCurvesContent()`) solo con il carattere di sistema (`Font.companionCorner`): con Google
   Sans Flex l'archivio delle 19 voci di "Lezione in corso" pesava 27,6 MB, watchOS lo rifiutava ("too large timeline
   archive" nel registro di `chronod`) e nell'angolo restava il segnaposto; con quello di sistema 0,2 MB. I cerchi e i
@@ -1555,6 +1560,5 @@ simulatore (vedi "Verificato" e "Da verificare" sotto). In futuro l'utente vuole
   `BCW/Features/Timetable/DebugTimetable.swift`, comune all'app per iPhone) crea l'orario della demo, che altrimenti
   sull'orologio è vuoto. `-BCWTimetableNow YES` (demo) sposta gli eventi di oggi perché la prima lezione sia cominciata da
   20 minuti (lo spostamento resta salvato nell'orario della demo).
-- Da verificare: lo schermo da 40 mm, le complicazioni con un colore unico (quadranti tinti),
-  l'aggiornamento in background (`.appRefresh` senza identificatore è deprecato in watchOS 27), l'acquisto di BCW+
-  sull'orologio, l'accesso con l'iPhone e la sincronizzazione su dispositivi veri.
+- Da verificare: lo schermo da 40 mm, l'aggiornamento in background (`.appRefresh` senza identificatore è deprecato in
+  watchOS 27), l'acquisto di BCW+ sull'orologio, l'accesso con l'iPhone e la sincronizzazione su dispositivi veri.

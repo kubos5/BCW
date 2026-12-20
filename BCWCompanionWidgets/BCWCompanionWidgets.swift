@@ -91,7 +91,7 @@ nonisolated struct CompanionProvider: TimelineProvider {
 struct CompanionNowWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: CompanionKind.now.identifier, provider: CompanionProvider(kind: .now)) { entry in
-            CompanionWidgetView(entry: entry) { NowComplication(entry: entry) }
+            CompanionWidgetView(entry: entry, link: .timetable(nil)) { NowComplication(entry: entry) }
         }
         .configurationDisplayName("Lezione in corso")
         .description("La lezione di adesso con l'anello di avanzamento, o la prossima.")
@@ -102,7 +102,7 @@ struct CompanionNowWidget: Widget {
 struct CompanionNextTestWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: CompanionKind.nextTest.identifier, provider: CompanionProvider(kind: .nextTest)) { entry in
-            CompanionWidgetView(entry: entry) { NextTestComplication(entry: entry) }
+            CompanionWidgetView(entry: entry, link: .dashboard(nil)) { NextTestComplication(entry: entry) }
         }
         .configurationDisplayName("Prossima verifica")
         .description("Quando e di che materia è la prossima verifica.")
@@ -113,7 +113,7 @@ struct CompanionNextTestWidget: Widget {
 struct CompanionAverageWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: CompanionKind.average.identifier, provider: CompanionProvider(kind: .average)) { entry in
-            CompanionWidgetView(entry: entry) { AverageComplication(entry: entry) }
+            CompanionWidgetView(entry: entry, link: .grades) { AverageComplication(entry: entry) }
         }
         .configurationDisplayName("Media")
         .description("La media generale e quella del periodo.")
@@ -138,6 +138,8 @@ struct CompanionYearWidget: Widget {
 /// da sbloccare, dati non condivisi.
 struct CompanionWidgetView<Content: View>: View {
     let entry: CompanionEntry
+    /// La pagina da aprire al tocco (`onOpenURL` dell'app); senza dati si apre solo l'app.
+    var link: DeepLink = .app
     @ViewBuilder var content: Content
     @Environment(\.widgetFamily) private var family
 
@@ -154,7 +156,7 @@ struct CompanionWidgetView<Content: View>: View {
                 content
             }
         }
-        .widgetURL(DeepLink.app.url)
+        .widgetURL((snapshot.isLocked || !snapshot.signedIn ? DeepLink.app : link).url)
         .containerBackground(for: .widget) {
             LinearGradient(colors: [.black, palette.role("primary-container").opacity(0.55)],
                            startPoint: .top, endPoint: .bottom)

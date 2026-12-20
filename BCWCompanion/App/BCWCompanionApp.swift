@@ -62,6 +62,7 @@ struct BCWCompanionApp: App {
 /// Schermata principale: accesso, BCW+ (build dell'App Store) o le pagine dell'app.
 struct WatchRootView: View {
     @Environment(AppModel.self) private var model
+    @State private var page = WatchPage.now
 
     var body: some View {
         Group {
@@ -80,20 +81,44 @@ struct WatchRootView: View {
                         // Account BCW senza account Classeviva abbinati: si abbina il primo.
                         NavigationStack { ClassevivaLoginForm(mode: .linkFirst) }
                     } else {
-                        WatchMainView()
+                        WatchMainView(page: $page)
                             .opacity(model.isChangingSession ? 0 : 1)
                     }
                 }
             }
         }
         .tint(Theme.primary)
+        // Qui e non in `WatchMainView`: toccando una complicazione con l'app chiusa il collegamento può
+        // arrivare durante l'avvio, prima che ci siano le pagine.
+        .onOpenURL { url in
+            guard let link = DeepLink(url: url) else { return }
+            switch link {
+            case .timetable, .timetableEvent: show(.now)
+            case .grades: show(.grades)
+            case .dashboard: show(.agenda)
+            case .app, .plus: break
+            }
+        }
+        .onChange(of: model.phase) { _, phase in
+            if phase == .signedOut { page = .now }
+        }
+    }
+
+    /// Apre una pagina da un collegamento. All'avvio la `TabView` è appena comparsa e, subito dopo, riscrive
+    /// la sua pagina iniziale (misurato: 10 ms dopo): se succede, la pagina chiesta si rimette.
+    private func show(_ target: WatchPage) {
+        page = target
+        Task {
+            try? await Task.sleep(for: .milliseconds(200))
+            if page != target { page = target }
+        }
     }
 }
 
 /// Le pagine dell'app in una `TabView` verticale: Adesso, Orario, Compiti e verifiche, Voti, Altro.
 struct WatchMainView: View {
     @Environment(AppModel.self) private var model
-    @State private var page = WatchPage.now
+    @Binding var page: WatchPage
 
     var body: some View {
         NavigationStack {
@@ -105,15 +130,6 @@ struct WatchMainView: View {
                 MorePage().tag(WatchPage.more)
             }
             .tabViewStyle(.verticalPage)
-        }
-        .onOpenURL { url in
-            guard let link = DeepLink(url: url) else { return }
-            switch link {
-            case .timetable, .timetableEvent: page = .now
-            case .grades: page = .grades
-            case .dashboard: page = .agenda
-            case .app, .plus: break
-            }
         }
     }
 }
