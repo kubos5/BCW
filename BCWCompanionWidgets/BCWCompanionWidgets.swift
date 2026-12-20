@@ -259,8 +259,9 @@ private struct NowComplication: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         case .accessoryCorner:
-            Text(String(title(phase).prefix(1)).uppercased())
-                .font(palette.font(20, weight: 700, rounded: true))
+            Text(String(title(phase).prefix(3)).uppercased())
+                .font(.companionCorner)
+                .widgetCurvesContent()
                 .widgetAccentable()
                 .widgetLabel {
                     ProgressView(timerInterval: interval, countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }
@@ -276,6 +277,8 @@ private struct NowComplication: View {
             .progressViewStyle(.circular)
             .tint(color)
             .widgetAccentable()
+            .widgetLabel(phase.kind == .lesson ? "\(title(phase)) fino alle \(WidgetDates.time(phase.end))"
+                         : "\(WidgetDates.time(phase.countdownEnd)) \(phase.lesson?.title ?? title(phase))")
         }
     }
 
@@ -343,11 +346,19 @@ private struct NowComplication: View {
                     }
                 }
             }
+            .widgetLabel(lessons.first.map { isToday ? "Lezioni finite" : "\(name) \($0.title)" } ?? "Nessuna lezione")
         }
     }
 }
 
 // MARK: - Prossima verifica
+
+private extension Font {
+    /// Testo curvo degli angoli, con il carattere di sistema: con `widgetCurvesContent()` e Google Sans Flex
+    /// l'archivio delle 19 voci di "Lezione in corso" pesava 27,6 MB (0,2 così): watchOS lo rifiuta
+    /// ("too large timeline archive") e nell'angolo resta il segnaposto.
+    static let companionCorner = Font.system(size: 20, weight: .bold, design: .rounded)
+}
 
 private struct NextTestComplication: View {
     let entry: CompanionEntry
@@ -360,7 +371,8 @@ private struct NextTestComplication: View {
         let test = entry.snapshot.agenda.first { $0.kind == .test && $0.begin >= today }
         if let test {
             let day = BCWShared.calendar.startOfDay(for: test.begin)
-            let when = WidgetDates.relativeName(day, now: entry.date)
+            // Con il numero: l'agenda copre 14 giorni e "Martedì" potrebbe essere quello della settimana dopo
+            let when = WidgetDates.relativeShort(day, now: entry.date)
             switch family {
             case .accessoryInline:
                 Text("Verifica \(when.lowercased()) · \(test.title)")
@@ -457,8 +469,9 @@ private struct AverageComplication: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         case .accessoryCorner:
             Text(WidgetGradeFormat.average(average, digits: 1))
-                .font(palette.numeral(18, weight: 700, rounded: true))
+                .font(.companionCorner)
                 .foregroundStyle(tone)
+                .widgetCurvesContent()
                 .widgetAccentable()
                 .widgetLabel {
                     Gauge(value: min(max(average ?? 0, 0), 10), in: 0...10) { Text("Media") }
@@ -474,6 +487,7 @@ private struct AverageComplication: View {
             .gaugeStyle(.accessoryCircularCapacity)
             .tint(tone)
             .widgetAccentable()
+            .widgetLabel(grades?.current.map { "\($0.name) \(WidgetGradeFormat.average($0.average))" } ?? "Media generale")
         }
     }
 }
@@ -517,7 +531,8 @@ private struct YearComplication: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             case .accessoryCorner:
                 Text(percent)
-                    .font(palette.numeral(16, weight: 700, rounded: true))
+                    .font(.companionCorner)
+                    .widgetCurvesContent()
                     .widgetAccentable()
                     .widgetLabel {
                         Gauge(value: share) { Text("Anno") }
@@ -533,6 +548,7 @@ private struct YearComplication: View {
                 .gaugeStyle(.accessoryCircularCapacity)
                 .tint(palette.primary)
                 .widgetAccentable()
+                .widgetLabel("\(progress.total - progress.done) giorni al termine")
             }
         } else {
             switch family {

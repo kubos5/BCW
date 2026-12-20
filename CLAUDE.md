@@ -1535,6 +1535,16 @@ simulatore (vedi "Verificato" e "Da verificare" sotto). In futuro l'utente vuole
   prima delle lezioni e con la lezione in corso, Orario e dettaglio con le verifiche, Compiti, Voti e una materia, Altro,
   Account, Note, Assenze, Calendario, Impostazioni), sull'iPhone 17 Impostazioni › Companion. Un compito spuntato e una
   verifica segnata restano dopo il riavvio dell'app.
+- Complicazioni verificate sullo stesso orologio, con la demo e la lezione in corso (`-BCWTimetableNow YES`): angoli e
+  cerchi su Infograph (anche con la scritta curva nel cerchio in alto), rettangolo su Modular, in linea nella curva in
+  basso di Utility (la data di Modular accetta solo quella di sistema). Le quattro complicazioni si leggono in tutti e
+  quattro i formati; "Prossima verifica" vista sia vuota sia con una verifica aggiunta a mano a `snapshot.json` del
+  simulatore, perché in quei giorni la demo non ne aveva.
+- Testo curvo degli angoli (`widgetCurvesContent()`) solo con il carattere di sistema (`Font.companionCorner`): con Google
+  Sans Flex l'archivio delle 19 voci di "Lezione in corso" pesava 27,6 MB, watchOS lo rifiutava ("too large timeline
+  archive" nel registro di `chronod`) e nell'angolo restava il segnaposto; con quello di sistema 0,2 MB. I cerchi e i
+  rettangoli, senza testo curvo, tengono Google Sans Flex. I cerchi hanno un `widgetLabel`: senza, dove il quadrante
+  mostra la scritta curva non c'era nulla. Il giorno della verifica ha il numero ("Mar 22"): l'agenda copre 14 giorni.
 - watchOS riempie i pulsanti della `.bottomBar` con la tinta: con `primary` le frecce dell'Orario non si vedevano. Ora
   tinta `secondaryContainer` e contenuto `onSecondaryContainer` (`DayArrow`). Le date dell'orologio si scrivono nel fuso di
   `BCWShared.calendar` (`WatchDates`), non in quello del dispositivo.
@@ -1545,6 +1555,6 @@ simulatore (vedi "Verificato" e "Da verificare" sotto). In futuro l'utente vuole
   `BCW/Features/Timetable/DebugTimetable.swift`, comune all'app per iPhone) crea l'orario della demo, che altrimenti
   sull'orologio è vuoto. `-BCWTimetableNow YES` (demo) sposta gli eventi di oggi perché la prima lezione sia cominciata da
   20 minuti (lo spostamento resta salvato nell'orario della demo).
-- Da verificare: lo schermo da 40 mm, le complicazioni su un quadrante (compilano, mai viste),
+- Da verificare: lo schermo da 40 mm, le complicazioni con un colore unico (quadranti tinti),
   l'aggiornamento in background (`.appRefresh` senza identificatore è deprecato in watchOS 27), l'acquisto di BCW+
   sull'orologio, l'accesso con l'iPhone e la sincronizzazione su dispositivi veri.
