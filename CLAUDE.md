@@ -1564,7 +1564,7 @@ simulatore (vedi "Verificato" e "Da verificare" sotto). In futuro l'utente vuole
   Per tornare a una giornata senza lezioni disinstallare l'app dal simulatore. `simctl openurl` su watchOS non funziona
   (errore 115): i collegamenti si provano toccando le complicazioni.
 - Schermo da 40 mm (Apple Watch SE 3, watchOS 27.0, con la demo): guardate tutte le pagine e corretto ciò che non ci stava.
-  Le differenze dipendono da `WatchScreen.isSmall` (schermo più basso di 210 punti; Adesso è descritta sotto): nell'Orario il giorno nella barra (le frecce coprivano la prima lezione), pulsanti con il testo a 14, niente freccia
+  Le differenze dipendono da `WatchScreen.isSmall` (schermo più basso di 210 punti; Adesso è descritta sotto): nell'Orario il giorno è un pulsante in alto a sinistra, accanto all'ora (vedi "Terza serie di richieste"), pulsanti con il testo a 14, niente freccia
   nella card dell'account. Su tutti gli schermi: `WordText` sceglie la misura più grande che non spezza una parola
   ("Matematic/a", "Impostazio/ni"), `PairText` mette due dati su una riga con " · " o su due righe, senza un " ·" appeso in
   fondo; nomi lunghi delle materie fino a 3 righe; `WatchFilledButtonStyle` ha un margine ai lati e sbiadisce se
@@ -1597,7 +1597,8 @@ simulatore (vedi "Verificato" e "Da verificare" sotto). In futuro l'utente vuole
   colore del testo, come in Material 3 (sbiadito nel primario "Accedi" non si leggeva). Guardate tutte le pagine, i
   dettagli, i moduli di accesso e BCW+ bloccata su 40 e 46 mm con la demo.
 - Menu di debug (solo build GitHub, anche in Release; non compilato con `APPSTORE`, verificato cercando le sue stringhe nei
-  binari): Altro › Impostazioni › Build GitHub › "Mostra il menu di debug", o 7 tocchi su "Versione", o dall'iPhone.
+  binari): si mostra con 7 tocchi su "Versione" in Altro › Impostazioni o dall'iPhone; poi c'è Build GitHub › "Mostra il
+  menu di debug" (vedi "Terza serie di richieste").
   `Features/Debug/WatchDebugView.swift` e `WatchDebugOverrides.swift` (`DebugOverrides` dell'orologio, stesso nome e
   proprietà di quello dell'iPhone, più `WatchDiagnostics`): evento finto in Adesso (`NowScene`), ora simulata (va avanti da
   sola), BCW+ (Build GitHub, App Store senza o con BCW+; dalla schermata bloccata si esce con "Togli la prova"), rete,
@@ -1624,3 +1625,22 @@ simulatore (vedi "Verificato" e "Da verificare" sotto). In futuro l'utente vuole
   scorsa), `-BCWNowScene lesson|longName|long|ending|pause|empty`, `-BCWFakeCloudUser nome`.
 - Da verificare: l'aggiornamento in background (`.appRefresh` senza identificatore è deprecato in
   watchOS 27), l'acquisto di BCW+ sull'orologio, l'accesso con l'iPhone e la sincronizzazione su dispositivi veri.
+
+### Terza serie di richieste (dicembre 2026)
+- Orario: toccando il nome del giorno si apre `WatchDayPicker` (in un foglio, `Features/Timetable/WatchDayPicker.swift`):
+  i mesi dell'anno scolastico (`CVDate.schoolYear`) uno sotto l'altro, da scorrere con la corona, aperto sul mese del giorno
+  mostrato (`scrollTo` in una `task` dopo una breve attesa: in `onAppear` restava su settembre; `VStack`, non pigro, così
+  il mese c'è già). Giorno scelto pieno nel primario, oggi con il contorno, domeniche e vacanze (`calendarStatus`) in
+  grigio, un punto sotto i giorni con una verifica; "Oggi" in basso se il giorno mostrato non è oggi. Sul 46 mm il nome
+  grande nel contenuto è il pulsante (con l'icona del calendario); sul 40 mm la barra non ha titolo (che non si tocca) e
+  il nome è un pulsante `.topBarLeading` accanto all'ora, abbreviato (`WatchDates.shortDayTitle`: "Oggi", "Domani",
+  "Mer 23"; "Mercoledì 23" non ci stava): la prima lezione si vede tutta sopra le frecce. Provato su 40 e 46 mm.
+- Voti: le medie delle materie stanno in una pagina a parte ("Materie", `SubjectAveragesView`), aperta dalla voce "Medie
+  delle materie" sotto la media generale (`SubjectsLink`: quante materie e quante insufficienze; sul 40 mm senza la forma,
+  accanto il titolo andava su tre righe e veniva troncato). Lo stesso nella pagina di un periodo, con le medie del periodo.
+  Nella pagina principale restano media generale, periodi e voti recenti. Provato su 40 e 46 mm.
+- Impostazioni: la sezione Build GitHub (interruttore "Mostra il menu di debug" e voce Debug) c'è solo con il menu di debug
+  attivo, anche nella build GitHub; si attiva con 7 tocchi su "Versione" a meno di 1,5 s l'uno dall'altro (dal quarto la
+  riga dice "Ancora N tocchi per il menu di debug") o dall'iPhone. Spegnendo l'interruttore sparisce tutta la sezione.
+  L'iPhone resta com'era: lì l'interruttore sta in Impostazioni › Generale della build GitHub. Provato sul 40 mm: sezione nascosta, suggerimento al quarto tocco, sezione al settimo,
+  sparita spegnendo l'interruttore.

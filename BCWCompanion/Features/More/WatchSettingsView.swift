@@ -7,6 +7,9 @@ struct WatchSettingsView: View {
     @Environment(AppModel.self) private var model
     @State private var theme = ThemeStore.shared
     @State private var plus = PlusStore.shared
+    /// Tocchi di seguito su "Versione" (menu di debug).
+    @State private var versionTaps = 0
+    @State private var lastVersionTap = Date.distantPast
 
     var body: some View {
         @Bindable var preferences = model.preferences
@@ -87,14 +90,9 @@ struct WatchSettingsView: View {
                 WatchEyebrow("Informazioni")
                     .padding(.top, 4)
                 WatchListGroup {
-                    info("Versione", version)
-                        #if !APPSTORE
-                        // Via di riserva per il menu di debug, come sull'iPhone: 7 tocchi.
-                        .onTapGesture(count: 7) {
-                            Haptics.success()
-                            DebugOverrides.shared.menuVisible = true
-                        }
-                        #endif
+                    info("Versione", version, detail: versionTapsHint)
+                        .contentShape(.rect)
+                        .onTapGesture(perform: tapVersion)
                     info("iPhone", phoneStatus)
                     if model.isCloud { info("Server BCW", BCWServer.displayName) }
                 }
@@ -113,6 +111,43 @@ struct WatchSettingsView: View {
         let short = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
         return "\(short) (\(build))"
+    }
+
+    /// Il menu di debug (con il suo interruttore) compare solo dopo 7 tocchi di seguito su "Versione" (richiesta
+    /// dell'utente, dicembre 2026); dal quarto tocco la riga dice quanti ne mancano.
+    private func tapVersion() {
+        #if !APPSTORE
+        let overrides = DebugOverrides.shared
+        guard !overrides.menuVisible else { return }
+        let now = Date()
+        versionTaps = now.timeIntervalSince(lastVersionTap) < Self.tapInterval ? versionTaps + 1 : 1
+        lastVersionTap = now
+        if versionTaps >= Self.tapsForDebug {
+            versionTaps = 0
+            Haptics.success()
+            withAnimation(Motion.spatial) { overrides.menuVisible = true }
+        } else if versionTaps > 3 {
+            Haptics.tap()
+            // Fermandosi, il conto riparte e il suggerimento sparisce.
+            Task {
+                try? await Task.sleep(for: .seconds(Self.tapInterval + 0.1))
+                if Date().timeIntervalSince(lastVersionTap) >= Self.tapInterval { versionTaps = 0 }
+            }
+        }
+        #endif
+    }
+
+    private static let tapsForDebug = 7
+    private static let tapInterval: TimeInterval = 1.5
+
+    private var versionTapsHint: String? {
+        #if APPSTORE
+        return nil
+        #else
+        let left = Self.tapsForDebug - versionTaps
+        guard versionTaps > 3, left > 0 else { return nil }
+        return left == 1 ? "Ancora 1 tocco per il menu di debug" : "Ancora \(left) tocchi per il menu di debug"
+        #endif
     }
 
     private var phoneStatus: String {
@@ -136,7 +171,7 @@ struct WatchSettingsView: View {
         }
     }
 
-    private func info(_ title: String, _ value: String) -> some View {
+    private func info(_ title: String, _ value: String, detail: String? = nil) -> some View {
         WatchRow {
             VStack(alignment: .leading, spacing: 1) {
                 Text(title)
@@ -145,7 +180,13 @@ struct WatchSettingsView: View {
                 Text(value)
                     .font(.m3(13))
                     .foregroundStyle(Theme.ink)
+                if let detail {
+                    Text(detail)
+                        .font(.m3(11))
+                        .foregroundStyle(Theme.primary)
+                }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }

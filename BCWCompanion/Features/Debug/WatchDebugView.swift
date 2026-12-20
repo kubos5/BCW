@@ -314,39 +314,38 @@ private struct ClockStepper: View {
     }
 }
 
-/// Nella build GitHub, in fondo alle Impostazioni: mostra il menu di debug e, se è attivo, lo apre.
+/// Nella build GitHub, in fondo alle Impostazioni, solo dopo 7 tocchi su "Versione" (o acceso dall'iPhone): l'interruttore
+/// e la voce del menu di debug. Spegnendo l'interruttore la sezione sparisce tutta (richiesta dell'utente, dicembre 2026).
 struct WatchDebugSettingsSection: View {
     @Bindable private var overrides = DebugOverrides.shared
 
     var body: some View {
-        if BuildVariant.current == .github || overrides.menuVisible {
+        if overrides.menuVisible {
             WatchEyebrow("Build GitHub")
                 .padding(.top, 4)
             WatchListGroup {
                 WatchRow {
-                    Toggle(isOn: $overrides.menuVisible) {
+                    Toggle(isOn: $overrides.menuVisible.animation(Motion.spatial)) {
                         WordText("Mostra il menu di debug", size: 13, weight: 550)
                             .foregroundStyle(Theme.ink)
                     }
                     .tint(Theme.primary)
                 }
-                if overrides.menuVisible {
-                    NavigationLink {
-                        WatchDebugView()
-                    } label: {
-                        WatchRow {
-                            HStack(spacing: 6) {
-                                Text("Debug")
-                                    .font(.m3(13, weight: 550))
-                                    .foregroundStyle(Theme.ink)
-                                Spacer(minLength: 0)
-                                Icon("chevronRight", size: 14)
-                                    .foregroundStyle(Theme.secondaryInk)
-                            }
+                NavigationLink {
+                    WatchDebugView()
+                } label: {
+                    WatchRow {
+                        HStack(spacing: 6) {
+                            Text("Debug")
+                                .font(.m3(13, weight: 550))
+                                .foregroundStyle(Theme.ink)
+                            Spacer(minLength: 0)
+                            Icon("chevronRight", size: 14)
+                                .foregroundStyle(Theme.secondaryInk)
                         }
                     }
-                    .buttonStyle(.watchRow)
                 }
+                .buttonStyle(.watchRow)
             }
         }
     }

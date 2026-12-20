@@ -1,26 +1,54 @@
 import SwiftUI
 
 /// L'orario di un giorno, in sola lettura: solo le lezioni (ore uguali di seguito in una riga sola), con un
-/// piccolo stacco dove c'è un intervallo. Si cambia giorno con le frecce in basso.
+/// piccolo stacco dove c'è un intervallo. Si cambia giorno con le frecce in basso o toccando il nome del giorno,
+/// che apre il calendario (`WatchDayPicker`).
 struct TimetablePage: View {
     @Environment(AppModel.self) private var model
     /// `nil`: il giorno predefinito dell'orario.
     @State private var selectedDay: Date?
     @State private var forward = true
+    @State private var pickingDay = false
 
     var body: some View {
         let store = model.timetable
         let defaultDay = WatchTimetable.defaultDay(store)
         let day = selectedDay ?? defaultDay
         ScrollView {
-            DayTimetable(day: day)
+            DayTimetable(day: day) { pickingDay = true }
                 .id(CVDate.dayKey(day))
                 .transition(.sharedAxisX(forward: forward, distance: 24))
         }
-        // Sui 40 mm il giorno sta nella barra: in grande spingeva la prima lezione sotto le frecce.
-        .navigationTitle(WatchScreen.isSmall ? WatchDates.dayTitle(day) : "Orario")
+        // Sui 40 mm il nome del giorno è un pulsante accanto all'ora (il titolo della barra non si può toccare) e la
+        // barra non ha titolo: così non c'è la sua riga e la prima lezione si vede tutta. Con il titolo e il nome
+        // sotto, la lezione finiva dietro le frecce.
+        .navigationTitle(WatchScreen.isSmall ? "" : "Orario")
         .watchPageBackground()
+        .sheet(isPresented: $pickingDay) {
+            NavigationStack {
+                WatchDayPicker(selection: day) { picked in
+                    guard !picked.isSameDay(as: day) else { return }
+                    go(picked, forward: picked > day)
+                }
+            }
+        }
         .toolbar {
+            if WatchScreen.isSmall {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { pickingDay = true } label: {
+                        HStack(spacing: 4) {
+                            Text(WatchDates.shortDayTitle(day))
+                                .font(.m3(14, weight: 600))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                            Icon("calendarMonth", size: 14)
+                        }
+                        .foregroundStyle(Theme.onSecondaryContainer)
+                    }
+                    .tint(Theme.secondaryContainer)
+                    .accessibilityLabel("\(WatchDates.dayTitle(day)), scegli il giorno")
+                }
+            }
             ToolbarItemGroup(placement: .bottomBar) {
                 Button {
                     go(day.adding(days: -1), forward: false)
@@ -74,6 +102,8 @@ private struct DayArrow: View {
 /// Contenuto di un giorno dell'orario.
 private struct DayTimetable: View {
     let day: Date
+    /// Apre il calendario (tocco sul nome del giorno).
+    let pickDay: () -> Void
     @Environment(AppModel.self) private var model
 
     var body: some View {
@@ -85,10 +115,24 @@ private struct DayTimetable: View {
         let groups = Self.groups(layout)
         VStack(spacing: 8) {
             VStack(spacing: 2) {
+                // Sui 40 mm il nome sta nella barra in alto (vedi `TimetablePage`).
                 if !WatchScreen.isSmall {
-                    Text(WatchDates.dayTitle(day))
-                        .font(.watchTitle(22))
-                        .foregroundStyle(Theme.ink)
+                    Button(action: pickDay) {
+                        HStack(spacing: 5) {
+                            Text(WatchDates.dayTitle(day))
+                                .font(.watchTitle(22))
+                                .foregroundStyle(Theme.ink)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                            Icon("calendarMonth", size: 17)
+                                .foregroundStyle(Theme.primary)
+                        }
+                        .padding(.horizontal, 8)
+                        .frame(minHeight: 30)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.watchRow)
+                    .accessibilityLabel("\(WatchDates.dayTitle(day)), scegli il giorno")
                 }
                 Text(subtitle(layout, count: content.lessonCount, holiday: status?.isHoliday == true))
                     .font(.m3(12))

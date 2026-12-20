@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// Voti: media generale con i periodi, medie delle materie e voti recenti (senza andamento, obiettivo
-/// ed "E se prendessi…", che restano sull'iPhone).
+/// Voti: media generale, la voce delle medie delle materie (in una pagina a parte, richiesta dell'utente,
+/// dicembre 2026), i periodi e i voti recenti (senza andamento, obiettivo ed "E se prendessi…", che restano
+/// sull'iPhone).
 struct GradesPage: View {
     @Environment(AppModel.self) private var model
 
@@ -17,6 +18,7 @@ struct GradesPage: View {
                     }
                 } else {
                     AverageHeader(average: book.average(), title: "Media generale", subtitle: model.preferences.averageMode.title)
+                    SubjectsLink(book: book, period: nil)
                     let periods = book.activePeriods
                     if periods.count > 1 {
                         WatchEyebrow("Periodi")
@@ -33,7 +35,7 @@ struct GradesPage: View {
                             }
                         }
                     }
-                    GradesSections(book: book, period: nil)
+                    RecentGrades(book: book, period: nil)
                 }
             }
             .padding(.horizontal, 2)
@@ -57,7 +59,8 @@ private struct PeriodGradesView: View {
         ScrollView {
             VStack(spacing: 8) {
                 AverageHeader(average: book.average(period: period.position), title: period.name)
-                GradesSections(book: book, period: period.position)
+                SubjectsLink(book: book, period: period)
+                RecentGrades(book: book, period: period.position)
             }
             .padding(.horizontal, 2)
         }
@@ -66,27 +69,88 @@ private struct PeriodGradesView: View {
     }
 }
 
-/// Materie e voti recenti (dell'anno o di un periodo).
-private struct GradesSections: View {
+/// Voce che apre le medie delle materie (dell'anno o di un periodo): quante sono e quante sotto il 6.
+private struct SubjectsLink: View {
+    let book: GradeBook
+    let period: Period?
+
+    var body: some View {
+        let subjects = book.subjects(in: period?.position)
+        let insufficient = subjects.filter { ($0.average ?? 10) < 6 }.count
+        let count = "\(subjects.count) \(subjects.count == 1 ? "materia" : "materie")"
+        let detail = insufficient == 0 ? count
+            : "\(count) · \(insufficient == 1 ? "1 insufficienza" : "\(insufficient) insufficienze")"
+        WatchListGroup {
+            NavigationLink {
+                SubjectAveragesView(period: period)
+            } label: {
+                WatchRow {
+                    HStack(spacing: 8) {
+                        // Sui 40 mm senza la forma: accanto il titolo andava su tre righe e veniva troncato.
+                        if !WatchScreen.isSmall {
+                            ShapeIcon(icon: "school", shape: .cookie9Sided, fill: Theme.secondaryContainer,
+                                      ink: Theme.onSecondaryContainer, size: 30)
+                        }
+                        VStack(alignment: .leading, spacing: 1) {
+                            WordText("Medie delle materie", size: 14)
+                                .foregroundStyle(Theme.ink)
+                                .lineLimit(2)
+                            Text(detail)
+                                .font(.m3(11))
+                                .foregroundStyle(insufficient == 0 ? Theme.secondaryInk : Theme.error)
+                                .lineLimit(2)
+                        }
+                        Spacer(minLength: 0)
+                        Icon("chevronRight", size: 14)
+                            .foregroundStyle(Theme.secondaryInk)
+                    }
+                }
+            }
+            .buttonStyle(.watchRow)
+        }
+        .padding(.top, 4)
+    }
+}
+
+/// Le medie delle materie (dell'anno o di un periodo), ognuna apre i suoi voti.
+private struct SubjectAveragesView: View {
+    let period: Period?
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let subjects = model.gradeBook.subjects(in: period?.position)
+            .sorted { $0.name.localizedCompare($1.name) == .orderedAscending }
+        ScrollView {
+            VStack(spacing: 8) {
+                if let period {
+                    WatchEyebrow(period.name)
+                }
+                WatchListGroup {
+                    ForEach(subjects) { subject in
+                        NavigationLink {
+                            SubjectGradesView(subject: subject, period: period?.position)
+                        } label: {
+                            AverageRow(title: subject.name, average: subject.average,
+                                       detail: subject.lastGrade.map { "Ultimo: \($0.displayValue)" })
+                        }
+                        .buttonStyle(.watchRow)
+                    }
+                }
+            }
+            .padding(.horizontal, 2)
+        }
+        .navigationTitle("Materie")
+        .watchBackground()
+    }
+}
+
+/// Gli ultimi 10 voti (dell'anno o di un periodo).
+private struct RecentGrades: View {
     let book: GradeBook
     let period: Int?
 
     var body: some View {
-        let subjects = book.subjects(in: period).sorted { $0.name.localizedCompare($1.name) == .orderedAscending }
         let recent = book.grades(in: period).sorted { $0.date > $1.date }.prefix(10)
-        WatchEyebrow("Materie")
-            .padding(.top, 4)
-        WatchListGroup {
-            ForEach(subjects) { subject in
-                NavigationLink {
-                    SubjectGradesView(subject: subject, period: period)
-                } label: {
-                    AverageRow(title: subject.name, average: subject.average,
-                               detail: subject.lastGrade.map { "Ultimo: \($0.displayValue)" })
-                }
-                .buttonStyle(.watchRow)
-            }
-        }
         WatchEyebrow("Voti recenti")
             .padding(.top, 4)
         WatchListGroup {

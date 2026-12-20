@@ -475,6 +475,16 @@ enum WatchDates {
         return day.formatted(style.weekday(.wide).day()).capitalized(with: locale)
     }
 
+    /// "Oggi", "Domani", "Ieri" o "Mer 23": per il pulsante del giorno accanto all'ora sui 40 mm, dove "Mercoledì 23"
+    /// non stava e l'ora spariva.
+    static func shortDayTitle(_ day: Date, now: Date = .now) -> String {
+        let calendar = CVDate.calendar
+        if calendar.isDate(day, inSameDayAs: now) { return "Oggi" }
+        if calendar.isDate(day, inSameDayAs: now.adding(days: 1)) { return "Domani" }
+        if calendar.isDate(day, inSameDayAs: now.adding(days: -1)) { return "Ieri" }
+        return day.formatted(style.weekday(.abbreviated).day()).capitalized(with: locale)
+    }
+
     /// "22 dicembre".
     static func dayMonth(_ day: Date) -> String {
         day.formatted(style.day().month(.wide))
