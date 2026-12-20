@@ -61,6 +61,21 @@ final class CompanionLink {
         didSet { UserDefaults.standard.set(phonePlusUnlocked, forKey: Keys.phonePlus) }
     }
 
+    #if !APPSTORE
+    /// Menu di debug: esito dell'ultima prova del collegamento.
+    enum Ping: Equatable {
+        case none, waiting
+        case answered(milliseconds: Int)
+        case failed
+    }
+
+    private(set) var ping = Ping.none
+    /// iPhone: prove attive sull'orologio e la sua diagnostica (`nil` finché non risponde).
+    private(set) var watchDebug: CompanionDebugState?
+    private(set) var watchReport: String?
+    @ObservationIgnored private var pingTimeout: Task<Void, Never>?
+    #endif
+
     @ObservationIgnored weak var model: AppModel?
     @ObservationIgnored private let delegate = CompanionSessionDelegate()
     @ObservationIgnored private var sharedLedger: SettingsLedger
@@ -247,6 +262,9 @@ final class CompanionLink {
         if let shared = payload.shared { mergeShared(shared) }
         if let timetables = payload.timetables { receiveTimetables(timetables) }
         if let request = payload.request { handleRequest(request) }
+        #if !APPSTORE
+        if let debug = payload.debug { handleDebug(debug) }
+        #endif
         #if os(watchOS)
         if let accounts = payload.accounts { adopt(accounts) }
         if payload.declined == true {
@@ -570,6 +588,110 @@ final class CompanionLink {
     }
 }
 
+// MARK: - Menu di debug
+
+#if !APPSTORE
+extension CompanionLink {
+    /// Prova il collegamento: l'altro dispositivo rimanda indietro l'ora di partenza. Con l'altra app chiusa
+    /// non arriva nessuna risposta entro 8 secondi.
+    func debugPing() {
+        guard canSend else {
+            ping = .failed
+            return
+        }
+        ping = .waiting
+        sendDebug(CompanionDebugMessage(action: .ping, sentAt: .now))
+        pingTimeout?.cancel()
+        pingTimeout = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(8))
+            guard !Task.isCancelled, let self, self.ping == .waiting else { return }
+            self.ping = .failed
+        }
+    }
+
+    /// Invia adesso impostazioni, tema e orari, senza aspettare una modifica.
+    func debugSyncNow() {
+        publishNow()
+        sendAllTimetables()
+    }
+
+    private func sendDebug(_ message: CompanionDebugMessage) {
+        var payload = CompanionPayload()
+        payload.debug = message
+        send(payload, message: true)
+    }
+
+    private func handleDebug(_ message: CompanionDebugMessage) {
+        switch message.action {
+        case .ping:
+            sendDebug(CompanionDebugMessage(action: .pong, sentAt: message.sentAt))
+        case .pong:
+            guard ping == .waiting, let sentAt = message.sentAt else { return }
+            pingTimeout?.cancel()
+            ping = .answered(milliseconds: max(1, Int(Date().timeIntervalSince(sentAt) * 1000)))
+        default:
+            handleDebugCommand(message)
+        }
+    }
+
+    #if os(iOS)
+    /// Chiede all'orologio le prove attive e la diagnostica.
+    func debugRequestStatus() {
+        guard canSend else { return }
+        sendDebug(CompanionDebugMessage(action: .requestStatus))
+    }
+
+    /// Cambia le prove dell'orologio.
+    func debugApply(_ state: CompanionDebugState) {
+        watchDebug = state
+        sendDebug(CompanionDebugMessage(action: .apply, state: state))
+    }
+
+    /// Un comando all'orologio. Con BCW Companion chiusa resta in coda fino alla prossima apertura.
+    func debugCommand(_ action: CompanionDebugMessage.Action, news: NewsKind? = nil) {
+        sendDebug(CompanionDebugMessage(action: action, news: news?.rawValue))
+    }
+
+    /// Mostra il dialogo "Accedere su Apple Watch?" come se l'orologio avesse chiesto gli account.
+    func debugShowAccountRequest() {
+        pendingAccountRequest = true
+    }
+
+    private func handleDebugCommand(_ message: CompanionDebugMessage) {
+        guard message.action == .status else { return }
+        if let state = message.state { watchDebug = state }
+        if let report = message.report { watchReport = report }
+    }
+    #else
+    /// Manda all'iPhone le prove attive e la diagnostica (per il suo menu di debug).
+    func debugSendStatus() {
+        sendDebug(CompanionDebugMessage(action: .status, state: DebugOverrides.shared.state,
+                                        report: WatchDiagnostics.text(model: model)))
+    }
+
+    private func handleDebugCommand(_ message: CompanionDebugMessage) {
+        guard let model else { return }
+        switch message.action {
+        case .apply:
+            if let state = message.state { DebugOverrides.shared.apply(state) }
+        case .refresh:
+            Task { await model.refreshAll() }
+        case .reloadWidgets:
+            WatchDiagnostics.reloadComplications(model: model)
+        case .testNotification:
+            let kind = message.news.flatMap(NewsKind.init(rawValue:))
+            Task { _ = await NewsNotifications.sendTest(kind, hidingDetails: model.preferences.notificationsHideDetails) }
+        case .startDemo:
+            if !model.isDemo { model.startDemo() }
+        default:
+            break
+        }
+        debugSendStatus()
+    }
+    #endif
+}
+#endif
+
 // MARK: - Dati scambiati
 
 /// Impostazioni con la data dell'ultima modifica di ogni chiave: vince la più recente.
@@ -636,6 +758,10 @@ struct CompanionPayload: Codable {
     var accounts: CompanionAccounts?
     var request: String?
     var declined: Bool?
+    #if !APPSTORE
+    /// Menu di debug (build GitHub).
+    var debug: CompanionDebugMessage?
+    #endif
 }
 
 // MARK: - Delegato

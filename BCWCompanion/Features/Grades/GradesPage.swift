@@ -118,12 +118,13 @@ struct AverageHeader: View {
                     .foregroundStyle(Theme.ink)
                     .minimumScaleFactor(0.6)
                     .lineLimit(1)
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, 16)
             }
             .frame(width: 96, height: 96)
             Text(title)
                 .font(.m3(14, weight: 600))
                 .foregroundStyle(Theme.ink)
+                .multilineTextAlignment(.center)
             if let subtitle {
                 Text(subtitle)
                     .font(.m3(11))
@@ -132,34 +133,41 @@ struct AverageHeader: View {
             }
         }
         .frame(maxWidth: .infinity)
+        .padding(.horizontal, WatchMetrics.inset)
         .accessibilityElement(children: .combine)
     }
 }
 
-/// Riga con una media: nome, dettaglio e media nel suo tono.
+/// Riga con una media (di una materia o di un periodo): nome, dettaglio, il numero nel suo tono e sotto la
+/// barra da 0 a 10.
 private struct AverageRow: View {
     let title: String
     let average: Double?
     var detail: String?
 
     var body: some View {
+        let tone = Theme.tone(value: average)
         WatchRow {
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 1) {
-                    WordText(title, size: 14)
-                        .foregroundStyle(Theme.ink)
-                        .lineLimit(3)
-                    if let detail {
-                        Text(detail)
-                            .font(.m3(11))
-                            .foregroundStyle(Theme.secondaryInk)
-                            .lineLimit(1)
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        WordText(title, size: 14)
+                            .foregroundStyle(Theme.ink)
+                            .lineLimit(4)
+                        if let detail {
+                            Text(detail)
+                                .font(.m3(11))
+                                .foregroundStyle(Theme.secondaryInk)
+                                .lineLimit(1)
+                        }
                     }
+                    Spacer(minLength: 0)
+                    WatchAverage(average: average)
                 }
-                Spacer(minLength: 4)
-                GradeBadge(text: GradeFormat.short(average.map { ($0 * 100).rounded() / 100 }), tone: Theme.tone(value: average), size: 36)
+                WatchProgressBar(progress: (average ?? 0) / 10, color: tone.color, track: tone.container.opacity(0.6), height: 5)
             }
         }
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -189,7 +197,7 @@ struct GradeRow: View {
 }
 
 /// Media e voti di una materia.
-private struct SubjectGradesView: View {
+struct SubjectGradesView: View {
     let subject: SubjectSummary
     let period: Int?
 
@@ -218,7 +226,7 @@ private struct SubjectGradesView: View {
 }
 
 /// Tutti i dati di un voto.
-private struct GradeDetail: View {
+struct GradeDetail: View {
     let grade: Grade
 
     var body: some View {
@@ -236,6 +244,7 @@ private struct GradeDetail: View {
                             .foregroundStyle(Theme.secondaryInk)
                     }
                 }
+                .padding(.horizontal, WatchMetrics.inset)
                 WatchListGroup {
                     detailRow("Data", grade.date.longDay)
                     if !grade.periodName.isEmpty { detailRow("Periodo", grade.periodName) }
@@ -262,7 +271,7 @@ private struct GradeDetail: View {
                         .watchCard()
                 }
             }
-            .padding(.horizontal, 4)
+            .padding(.horizontal, 2)
         }
         .navigationTitle("Voto")
         .watchBackground(tone.container)

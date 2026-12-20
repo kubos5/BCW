@@ -88,6 +88,9 @@ struct WatchRootView: View {
             }
         }
         .tint(Theme.primary)
+        #if DEBUG
+        .modifier(WatchLaunchScroll())
+        #endif
         // Qui e non in `WatchMainView`: toccando una complicazione con l'app chiusa il collegamento può
         // arrivare durante l'avvio, prima che ci siano le pagine.
         .onOpenURL { url in
@@ -130,9 +133,79 @@ struct WatchMainView: View {
                 MorePage().tag(WatchPage.more)
             }
             .tabViewStyle(.verticalPage)
+            #if DEBUG
+            .modifier(WatchLaunchPage(page: $page))
+            #endif
         }
     }
 }
+
+#if DEBUG
+/// Per gli screenshot: `-BCWScroll 0.4` apre le pagine già scorse (0 in cima, 1 in fondo).
+private struct WatchLaunchScroll: ViewModifier {
+    func body(content: Content) -> some View {
+        let position = UserDefaults.standard.double(forKey: "BCWScroll")
+        content.defaultScrollAnchor(position > 0 ? UnitPoint(x: 0.5, y: position) : nil)
+    }
+}
+
+/// Per gli screenshot: `-BCWPage timetable|agenda|grades|more` sceglie la pagina all'avvio, `-BCWOpenPage
+/// account|note|assenze|calendario|impostazioni|debug|accesso|classeviva|accountbcw|lezione|materia|voto|
+/// compito|nota` ne apre una sopra. `-BCWFakeCloudUser nome` mostra un account BCW finto in Altro e Account.
+private struct WatchLaunchPage: ViewModifier {
+    @Environment(AppModel.self) private var model
+    @Binding var page: WatchPage
+    @State private var opened: String?
+    /// La `task` riparte tornando indietro: senza, la pagina si riaprirebbe ogni volta.
+    @State private var didOpen = false
+
+    func body(content: Content) -> some View {
+        content
+            .navigationDestination(item: $opened) { name in
+                switch name {
+                case "account": WatchAccountsView()
+                case "note": NotesView()
+                case "assenze": AbsencesView()
+                case "calendario": SchoolYearView()
+                case "impostazioni": WatchSettingsView()
+                case "accesso": WatchLoginView()
+                case "classeviva": ClassevivaLoginForm(mode: .add)
+                case "accountbcw": CloudLoginForm()
+                case "lezione":
+                    if let entry = model.timetable.timetable.entries.first(where: { !$0.isBreak }) {
+                        WatchEntryDetail(entry: entry, day: BCWShared.calendar.startOfDay(for: .now))
+                    }
+                case "materia":
+                    if let subject = model.gradeBook.subjects().last { SubjectGradesView(subject: subject, period: nil) }
+                case "voto": if let grade = model.grades.first { GradeDetail(grade: grade) }
+                case "compito": if let event = model.agenda.first { AgendaEventDetail(event: event) }
+                case "nota": if let note = model.notes.first { NoteDetail(note: note) }
+                #if !APPSTORE
+                case "debug": WatchDebugView()
+                #endif
+                default: EmptyView()
+                }
+            }
+            .task {
+                guard !didOpen else { return }
+                didOpen = true
+                let defaults = UserDefaults.standard
+                try? await Task.sleep(for: .milliseconds(600))
+                switch defaults.string(forKey: "BCWPage") {
+                case "timetable": page = .timetable
+                case "agenda": page = .agenda
+                case "grades": page = .grades
+                case "more": page = .more
+                default: break
+                }
+                guard let name = defaults.string(forKey: "BCWOpenPage") else { return }
+                // I dettagli mostrano il primo voto, compito o nota: servono i dati.
+                while !Task.isCancelled, model.isDemo, model.lastUpdated == nil { try? await Task.sleep(for: .milliseconds(100)) }
+                opened = name
+            }
+    }
+}
+#endif
 
 enum WatchPage: Hashable {
     case now, timetable, agenda, grades, more
@@ -151,10 +224,12 @@ struct PlusLockedView: View {
                         .font(.watchTitle(17))
                         .multilineTextAlignment(.center)
                         .foregroundStyle(Theme.ink)
+                        .padding(.horizontal, WatchMetrics.inset)
                     Text("Sblocca BCW+ con un acquisto unico: orario, widget, attività in diretta e BCW per Apple Watch, anche su iPhone.")
                         .font(.m3(12))
                         .foregroundStyle(Theme.secondaryInk)
                         .multilineTextAlignment(.center)
+                        .padding(.horizontal, WatchMetrics.inset)
                     Button {
                         Task { await store.purchase() }
                     } label: {
@@ -171,8 +246,17 @@ struct PlusLockedView: View {
                             .foregroundStyle(Theme.secondaryInk)
                             .multilineTextAlignment(.center)
                     }
+                    #if !APPSTORE
+                    // Menu di debug: qui il resto dell'app non si raggiunge.
+                    if DebugOverrides.shared.simulatesAppStore {
+                        Button("Togli la prova") { DebugOverrides.shared.plus = .automatic }
+                            .buttonStyle(.watchRow)
+                            .font(.m3(13, weight: 600))
+                            .foregroundStyle(Theme.primary)
+                    }
+                    #endif
                 }
-                .padding(.horizontal, 4)
+                .padding(.horizontal, 2)
             }
             .watchBackground()
         }

@@ -15,9 +15,9 @@ struct WatchSettingsView: View {
                 WatchListGroup {
                     toggle("Uguali all'iPhone", isOn: $preferences.companionSharesSettings)
                 }
-                footer(preferences.companionSharesSettings
-                       ? "Colori, voti, orario e notifiche cambiano insieme su iPhone e Apple Watch."
-                       : "Le impostazioni valgono solo qui. Compiti fatti e orario passano comunque.")
+                WatchFootnote(preferences.companionSharesSettings
+                              ? "Colori, voti, orario e notifiche cambiano insieme su iPhone e Apple Watch."
+                              : "Le impostazioni valgono solo qui. Compiti fatti e orario passano comunque.")
 
                 WatchEyebrow("Aspetto")
                     .padding(.top, 4)
@@ -57,7 +57,7 @@ struct WatchSettingsView: View {
                     }
                     toggle("Nascondi i dettagli", isOn: $preferences.notificationsHideDetails)
                 }
-                footer("Con BCW sull'iPhone vicino le novità arrivano da lì; altrimenti le controlla l'orologio.")
+                WatchFootnote("Con BCW sull'iPhone vicino le novità arrivano da lì; altrimenti le controlla l'orologio.")
 
                 if BuildVariant.isAppStore {
                     WatchEyebrow("BCW+")
@@ -88,9 +88,20 @@ struct WatchSettingsView: View {
                     .padding(.top, 4)
                 WatchListGroup {
                     info("Versione", version)
+                        #if !APPSTORE
+                        // Via di riserva per il menu di debug, come sull'iPhone: 7 tocchi.
+                        .onTapGesture(count: 7) {
+                            Haptics.success()
+                            DebugOverrides.shared.menuVisible = true
+                        }
+                        #endif
                     info("iPhone", phoneStatus)
                     if model.isCloud { info("Server BCW", BCWServer.displayName) }
                 }
+
+                #if !APPSTORE
+                WatchDebugSettingsSection()
+                #endif
             }
             .padding(.horizontal, 2)
         }
@@ -119,17 +130,10 @@ struct WatchSettingsView: View {
             Toggle(isOn: isOn) {
                 WordText(title, size: 13, weight: 550)
                     .foregroundStyle(Theme.ink)
+                    .padding(.trailing, 2)
             }
             .tint(Theme.primary)
         }
-    }
-
-    private func footer(_ text: String) -> some View {
-        Text(text)
-            .font(.m3(11))
-            .foregroundStyle(Theme.secondaryInk)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 6)
     }
 
     private func info(_ title: String, _ value: String) -> some View {

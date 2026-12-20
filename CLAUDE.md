@@ -1429,7 +1429,8 @@ detto altro.
   inizio scelti, `LiveActivityManager.startDemo`, tutte le fasi, "Chiudi tutte le attività", che segna il giorno come
   fermato); Notifiche (permesso, promemoria in programma, notifica di prova tra 5 s, "Rendi nuove le ultime novità" con
   `NewsNotifications.forgetLatest`, ripianifica, aggiornamento in background); Diagnostica (versione, build, sistema,
-  accesso; "Copia la diagnostica" senza nomi né credenziali).
+  accesso; "Copia la diagnostica" senza nomi né credenziali); BCW Companion (solo sull'iPhone, `CompanionDebugSection`:
+  vedi "Menu di debug" nella sezione di BCW Companion).
 - Sul simulatore i menu di sistema delle `SelectRow` con Liquid Glass si aprono solo con un `touch_path` di circa 60 ms
   (con 130 ms o `tap` no).
 - Verificati sul simulatore: build GitHub (Debug) sull'iPad e sull'iPhone 17; la build GitHub in Release compila e ha il
@@ -1563,9 +1564,7 @@ simulatore (vedi "Verificato" e "Da verificare" sotto). In futuro l'utente vuole
   Per tornare a una giornata senza lezioni disinstallare l'app dal simulatore. `simctl openurl` su watchOS non funziona
   (errore 115): i collegamenti si provano toccando le complicazioni.
 - Schermo da 40 mm (Apple Watch SE 3, watchOS 27.0, con la demo): guardate tutte le pagine e corretto ciò che non ci stava.
-  Le differenze dipendono da `WatchScreen.isSmall` (schermo più basso di 210 punti): in Adesso anello da 88 ed etichetta
-  "Fine tra" (con le misure del 46 mm orario e docente uscivano dallo schermo e "Finisce tra" andava su due righe),
-  nell'Orario il giorno nella barra (le frecce coprivano la prima lezione), pulsanti con il testo a 14, niente freccia
+  Le differenze dipendono da `WatchScreen.isSmall` (schermo più basso di 210 punti; Adesso è descritta sotto): nell'Orario il giorno nella barra (le frecce coprivano la prima lezione), pulsanti con il testo a 14, niente freccia
   nella card dell'account. Su tutti gli schermi: `WordText` sceglie la misura più grande che non spezza una parola
   ("Matematic/a", "Impostazio/ni"), `PairText` mette due dati su una riga con " · " o su due righe, senza un " ·" appeso in
   fondo; nomi lunghi delle materie fino a 3 righe; `WatchFilledButtonStyle` ha un margine ai lati e sbiadisce se
@@ -1576,5 +1575,52 @@ simulatore (vedi "Verificato" e "Da verificare" sotto). In futuro l'utente vuole
   Sul 46 mm ricontrollate le pagine toccate dalle correzioni (non le pagine delle scelte né i quadranti): non peggiorate.
 - Le materie sull'orologio si scrivono come arrivano dai modelli (già `sentenceCased`), come sull'iPhone; `nameCased` solo
   per le persone (prima "Lingua E Cultura Inglese").
+
+### Seconda serie di richieste (dicembre 2026)
+- Adesso (`NowPage`): mostra solo l'evento in corso (`WatchTimetable.currentEvent`: una lezione o un intervallo
+  dell'orario); senza, anche in un'ora libera o prima delle lezioni, "Nessun evento". Tutto sta in una schermata, senza
+  scorrere: "ANCORA" al posto di "FINISCE TRA", niente "x di y", niente titolo durante un evento (la pagina usa anche lo
+  spazio della barra: `.ignoresSafeArea(edges: .vertical)` con margini propri, perché con `.verticalPage` l'area sicura
+  in alto resta alta anche senza titolo). `ViewThatFits` sceglie tra `Detail.full`, `.noTeacher`, `.compact` (nome a 15
+  punti senza forma, fino a 3 righe) e `.tight` (2 righe, il nome si stringe: "Lingua e cultura straniera (inglese)" sui
+  40 mm finiva con i puntini) e tra le misure dell'anello (128–76); numeri ed etichetta sono in proporzione all'anello
+  (`RemainingTimeRing`), così non lo toccano mai.
+- Orario (`TimetablePage`): solo lezioni; al posto di un intervallo, o di più di 5 minuti liberi, la lista si divide con
+  7 punti di stacco, come nel widget dell'iPhone.
+- Voti: la media di una materia è un numero grande nel colore del tono con una barra sotto (`WatchAverage`,
+  `WatchProgressBar`), i singoli voti restano nella forma di biscotto (`GradeBadge`). Scelta lasciata dall'utente.
+- Account BCW in Altro e Account: si scriveva `"\(cloud.user)"`, cioè l'intera struct `BCWUser`; ora `username`
+  (`AppModel.shownCloudUser`). Provato con `-BCWFakeCloudUser nome`, non con un account BCW vero.
+- Testi e angoli: ogni testo in una card sta a `WatchMetrics.inset` (12) dal bordo, anche etichette dei gruppi e note
+  (`WatchEyebrow`, `WatchFootnote`); i testi centrati fuori dalle card hanno lo stesso margine. Nei Compiti la casella e
+  le forme occupano la stessa larghezza, quindi i testi sono allineati. Un pulsante spento ha contenitore e testo nel
+  colore del testo, come in Material 3 (sbiadito nel primario "Accedi" non si leggeva). Guardate tutte le pagine, i
+  dettagli, i moduli di accesso e BCW+ bloccata su 40 e 46 mm con la demo.
+- Menu di debug (solo build GitHub, anche in Release; non compilato con `APPSTORE`, verificato cercando le sue stringhe nei
+  binari): Altro › Impostazioni › Build GitHub › "Mostra il menu di debug", o 7 tocchi su "Versione", o dall'iPhone.
+  `Features/Debug/WatchDebugView.swift` e `WatchDebugOverrides.swift` (`DebugOverrides` dell'orologio, stesso nome e
+  proprietà di quello dell'iPhone, più `WatchDiagnostics`): evento finto in Adesso (`NowScene`), ora simulata (va avanti da
+  sola), BCW+ (Build GitHub, App Store senza o con BCW+; dalla schermata bloccata si esce con "Togli la prova"), rete,
+  dati e demo, complicazioni, notifiche, iPhone, diagnostica. Restano salvati solo BCW+, la lezione in corso nelle
+  complicazioni e la voce del menu. "Togli tutte le prove" è sempre in cima, spento senza prove attive: comparendo solo
+  quando serve spostava la voce appena toccata.
+- iPhone, Impostazioni › Debug › BCW Companion (`CompanionDebugSection`, solo con `SettingsPane.showsCompanion`): stato di
+  WatchConnectivity, prova del collegamento con il tempo di risposta, sincronizzazione subito, dialogo "Accedere su Apple
+  Watch?"; le prove dell'orologio scelte dall'iPhone (`CompanionDebugState`), i suoi comandi, la notifica di prova e la
+  sua diagnostica. Messaggi e tipi comuni in `Store/CompanionDebug.swift`, in `CompanionLink` i metodi `debug…`
+  (`CompanionPayload.debug`).
+- Verificato toccando l'orologio da 46 mm: interruttore e voce Debug, evento finto, ora simulata, BCW+ bloccata e acquisto
+  finto, "Togli tutte le prove", notifica di prova ricevuta, prova del collegamento senza risposta.
+- Sezione dell'iPhone guardata sull'iPhone 17 simulato (impostazioni senza orologio: voci spente, il dialogo
+  "Accedere su Apple Watch?" si apre). I pulsanti spenti sbiadiscono da sé (`ListRowButtonStyle`): l'opacità va sulle
+  singole righe, non sul gruppo, altrimenti il testo spariva quasi.
+- Collegamento provato con iPhone 17 e Apple Watch SE 3 simulati e abbinati (`simctl pair`, poi il primo avvio dura una
+  decina di minuti; subito dopo l'iPhone può dire "Non raggiungibile" finché non si riaprono le due app): "Raggiungibile",
+  ultimo contatto, risposta in 4,8 s con il Mac molto carico, interruttore del menu di debug salvato sull'orologio, evento
+  finto in Adesso comparso in 2 s, "Togli tutte le prove dell'orologio", diagnostica dell'orologio. Non provati
+  dall'iPhone: notifica di prova, ora simulata, build e rete (sull'orologio sì, tranne la rete).
+- Prove (solo DEBUG): `-BCWPage timetable|agenda|grades|more`, `-BCWOpenPage account|note|assenze|calendario|impostazioni|
+  debug|accesso|classeviva|accountbcw|lezione|materia|voto|compito|nota`, `-BCWScroll 0.4` (parte della pagina già
+  scorsa), `-BCWNowScene lesson|longName|long|ending|pause|empty`, `-BCWFakeCloudUser nome`.
 - Da verificare: l'aggiornamento in background (`.appRefresh` senza identificatore è deprecato in
   watchOS 27), l'acquisto di BCW+ sull'orologio, l'accesso con l'iPhone e la sincronizzazione su dispositivi veri.

@@ -90,12 +90,13 @@ private struct AgendaRow: View {
                 } label: {
                     Icon(done ? "checkCircleFill" : "circle", size: 24)
                         .foregroundStyle(done ? Theme.primary : Theme.secondaryInk)
+                        // Larga quanto la forma degli altri eventi: i testi cominciano tutti alla stessa distanza.
                         .frame(width: 36, height: 40)
                         .contentShape(.rect)
                 }
                 .buttonStyle(.watchRow)
                 .accessibilityLabel(done ? "Segna da fare" : "Segna come fatto")
-                .padding(.leading, 4)
+                .padding(.leading, 2)
             }
             NavigationLink {
                 AgendaEventDetail(event: event)
@@ -106,13 +107,13 @@ private struct AgendaRow: View {
                                   shape: event.kind == .test ? .cookie6Sided : .circle,
                                   fill: event.kind == .test ? Theme.tertiaryContainer : Theme.secondaryContainer,
                                   ink: event.kind == .test ? Theme.onTertiaryContainer : Theme.onSecondaryContainer,
-                                  size: 26)
+                                  size: 23)
                     }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(event.subjectName ?? event.title.nameCased)
                             .font(.m3(12, weight: 650))
                             .foregroundStyle(event.kind == .test ? Theme.tertiary : Theme.secondaryInk)
-                            .lineLimit(2)
+                            .lineLimit(4)
                         if !event.notes.isEmpty {
                             Text(event.notes)
                                 .font(.m3(13))
@@ -128,7 +129,7 @@ private struct AgendaRow: View {
                     }
                     Spacer(minLength: 0)
                 }
-                .padding(.leading, event.kind == .homework ? 0 : 12)
+                .padding(.leading, event.kind == .homework ? 0 : 9)
                 .padding(.trailing, 12)
                 .padding(.vertical, 10)
                 .contentShape(.rect)
@@ -158,6 +159,7 @@ struct AgendaEventDetail: View {
                         .font(.m3(12))
                         .foregroundStyle(Theme.secondaryInk)
                 }
+                .padding(.horizontal, WatchMetrics.inset)
                 if !event.notes.isEmpty {
                     Text(event.notes)
                         .font(.m3(14))
@@ -168,11 +170,13 @@ struct AgendaEventDetail: View {
                     WatchLabel(event.authorName.nameCased, icon: "person", size: 13)
                         .font(.m3(12))
                         .foregroundStyle(Theme.secondaryInk)
+                        .padding(.horizontal, WatchMetrics.inset)
                 }
                 if event.attachments > 0 {
                     WatchLabel("\(event.attachments) allegati su Classeviva", icon: "paperclip", size: 13)
                         .font(.m3(12))
                         .foregroundStyle(Theme.secondaryInk)
+                        .padding(.horizontal, WatchMetrics.inset)
                 }
                 if event.kind == .homework {
                     Button {
@@ -185,7 +189,7 @@ struct AgendaEventDetail: View {
                     .padding(.top, 4)
                 }
             }
-            .padding(.horizontal, 4)
+            .padding(.horizontal, 2)
         }
         .navigationTitle(kindTitle)
         .watchBackground()

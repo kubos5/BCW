@@ -23,7 +23,7 @@ struct WatchLoginView: View {
                         .font(.m3(12))
                         .foregroundStyle(Theme.onErrorContainer)
                         .multilineTextAlignment(.center)
-                        .watchCard(Theme.errorContainer, padding: 10)
+                        .watchCard(Theme.errorContainer, vertical: 10)
                     phoneButton
                 case .idle:
                     phoneButton
@@ -130,7 +130,8 @@ struct ClassevivaLoginForm: View {
     private var title: String {
         switch mode {
         case .signIn: "Classeviva"
-        case .add: "Aggiungi account"
+        // Più lungo ("Aggiungi account") verrebbe tagliato accanto alla freccia indietro.
+        case .add: "Aggiungi"
         case .linkFirst: "Abbina un account"
         }
     }
@@ -139,10 +140,11 @@ struct ClassevivaLoginForm: View {
         ScrollView {
             VStack(spacing: 8) {
                 if mode == .linkFirst {
-                    Text("Abbina il primo account Classeviva al tuo account BCW\(model.cloud.map { " \($0.user)" } ?? "").")
+                    Text("Abbina il primo account Classeviva al tuo account BCW\(model.cloud.map { " \($0.user.username)" } ?? "").")
                         .font(.m3(12))
                         .foregroundStyle(Theme.secondaryInk)
                         .multilineTextAlignment(.center)
+                        .padding(.horizontal, WatchMetrics.inset)
                 }
                 if choices.isEmpty {
                     fields
@@ -154,7 +156,7 @@ struct ClassevivaLoginForm: View {
                         .font(.m3(12))
                         .foregroundStyle(Theme.onErrorContainer)
                         .multilineTextAlignment(.center)
-                        .watchCard(Theme.errorContainer, padding: 10)
+                        .watchCard(Theme.errorContainer, vertical: 10)
                 }
                 if mode == .linkFirst {
                     Button("Esci da BCW", role: .destructive) {
@@ -259,6 +261,7 @@ struct CloudLoginForm: View {
                     .font(.m3(12))
                     .foregroundStyle(Theme.secondaryInk)
                     .multilineTextAlignment(.center)
+                    .padding(.horizontal, WatchMetrics.inset)
                 TextField("Nome utente", text: $username)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -278,7 +281,7 @@ struct CloudLoginForm: View {
                         .font(.m3(12))
                         .foregroundStyle(Theme.onErrorContainer)
                         .multilineTextAlignment(.center)
-                        .watchCard(Theme.errorContainer, padding: 10)
+                        .watchCard(Theme.errorContainer, vertical: 10)
                 }
                 Button(registering ? "Ho già un account" : "Crea un account BCW") {
                     withAnimation(Motion.spatial) {

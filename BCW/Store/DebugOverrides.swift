@@ -8,42 +8,11 @@ import UIKit
 /// Cambiano come l'app si mostra, non i dati: niente arriva a Classeviva o al server BCW. Restano
 /// salvate (prefisso `debug.` in UserDefaults) solo quelle che servono anche ai widget o dopo un
 /// riavvio (BCW+, lezione in corso nei widget e demo come account genitore); le altre valgono finché l'app resta aperta, così una
-/// rete "spenta" o un'ora finta non restano per sbaglio.
+/// rete "spenta" o un'ora finta non restano per sbaglio. Le scelte in comune con BCW Companion (BCW+ e rete)
+/// sono in `CompanionDebug.swift`.
 @Observable
 final class DebugOverrides {
     static let shared = DebugOverrides()
-
-    /// BCW+ come nella build dell'App Store (senza StoreKit: acquisto, ripristino e codici riescono subito).
-    enum PlusState: String, CaseIterable, Identifiable {
-        /// Quello vero della build: GitHub, tutto sbloccato.
-        case automatic
-        case appStoreLocked
-        case appStoreUnlocked
-
-        var id: String { rawValue }
-
-        var title: String {
-            switch self {
-            case .automatic: "Build GitHub"
-            case .appStoreLocked: "App Store, senza BCW+"
-            case .appStoreUnlocked: "App Store, con BCW+"
-            }
-        }
-    }
-
-    /// Rete simulata per le richieste a Classeviva (anche nella demo).
-    enum Network: String, CaseIterable, Identifiable {
-        case normal, slow, offline
-        var id: String { rawValue }
-
-        var title: String {
-            switch self {
-            case .normal: "Normale"
-            case .slow: "Lenta (3 s)"
-            case .offline: "Senza rete"
-            }
-        }
-    }
 
     /// Classe della finestra sull'iPad (`WindowLayout.resolve`).
     enum WindowOverride: String, CaseIterable, Identifiable {
@@ -119,15 +88,6 @@ final class DebugOverrides {
         network = .normal
         windowClass = .automatic
         slowAnimations = false
-    }
-
-    /// Prima di ogni richiesta a Classeviva (trasporto vero e demo): attesa o errore di rete.
-    func simulateNetwork() async throws {
-        switch network {
-        case .normal: return
-        case .slow: try await Task.sleep(for: .seconds(3))
-        case .offline: throw URLError(.notConnectedToInternet)
-        }
     }
 
     /// Rallenta (o riporta normali) le animazioni di tutte le finestre dell'app, anche di quelle che si

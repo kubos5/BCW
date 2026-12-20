@@ -14,12 +14,21 @@ import WidgetKit
 enum BuildVariant {
     case github, appStore
 
-    static var current: BuildVariant {
+    /// Quella con cui BCW Companion è stata compilata.
+    static var compiled: BuildVariant {
         #if APPSTORE
         return .appStore
         #else
         return .github
         #endif
+    }
+
+    /// Nella build GitHub il menu di debug può far fare a BCW Companion da build dell'App Store.
+    static var current: BuildVariant {
+        #if !APPSTORE
+        if DebugOverrides.shared.simulatesAppStore { return .appStore }
+        #endif
+        return compiled
     }
 
     static var isAppStore: Bool { current == .appStore }
@@ -39,8 +48,17 @@ final class PlusStore {
     private static let purchasedKey = "plusPurchased"
     private static let log = Logger(subsystem: "com.bcw-classeviva.app", category: "BCWPlus")
 
+    private var storedPurchase: Bool {
+        didSet { UserDefaults.standard.set(storedPurchase, forKey: Self.purchasedKey) }
+    }
     private(set) var isPurchased: Bool {
-        didSet { UserDefaults.standard.set(isPurchased, forKey: Self.purchasedKey) }
+        get {
+            #if !APPSTORE
+            if DebugOverrides.shared.simulatesAppStore { return DebugOverrides.shared.plus == .appStoreUnlocked }
+            #endif
+            return storedPurchase
+        }
+        set { storedPurchase = newValue }
     }
     private(set) var product: Product?
     private(set) var isWorking = false
@@ -49,12 +67,17 @@ final class PlusStore {
     @ObservationIgnored private var updates: Task<Void, Never>?
 
     private init() {
-        isPurchased = UserDefaults.standard.bool(forKey: Self.purchasedKey)
+        storedPurchase = UserDefaults.standard.bool(forKey: Self.purchasedKey)
     }
 
     /// BCW Companion si può usare: build GitHub, BCW+ acquistata qui o sull'iPhone.
     var isUnlocked: Bool {
-        !BuildVariant.isAppStore || isPurchased || CompanionLink.shared.phonePlusUnlocked
+        if !BuildVariant.isAppStore || isPurchased { return true }
+        #if !APPSTORE
+        // BCW+ simulata dal menu di debug: l'iPhone, con la build GitHub, la dà sempre per sbloccata.
+        if DebugOverrides.shared.simulatesAppStore { return false }
+        #endif
+        return CompanionLink.shared.phonePlusUnlocked
     }
 
     var price: String { product?.displayPrice ?? Self.fallbackPrice }
@@ -63,7 +86,7 @@ final class PlusStore {
     func presentPaywall() {}
 
     func start() {
-        guard BuildVariant.isAppStore, updates == nil else { return }
+        guard BuildVariant.compiled == .appStore, updates == nil else { return }
         updates = Task { [weak self] in
             for await result in Transaction.updates {
                 if case let .verified(transaction) = result {
@@ -91,6 +114,9 @@ final class PlusStore {
 
     func purchase() async {
         guard !isWorking else { return }
+        #if !APPSTORE
+        if simulatePurchase() { return }
+        #endif
         isWorking = true
         defer { isWorking = false }
         do {
@@ -118,29 +144,26 @@ final class PlusStore {
         }
     }
 
+    #if !APPSTORE
+    /// Menu di debug: acquisto e ripristino riescono subito, senza StoreKit.
+    private func simulatePurchase() -> Bool {
+        guard DebugOverrides.shared.simulatesAppStore else { return false }
+        DebugOverrides.shared.plus = .appStoreUnlocked
+        return true
+    }
+    #endif
+
     func restore() async {
         guard !isWorking else { return }
+        #if !APPSTORE
+        if simulatePurchase() { return }
+        #endif
         isWorking = true
         defer { isWorking = false }
         try? await AppStore.sync()
         await refreshEntitlements()
         if !isPurchased { message = "Nessun acquisto di BCW+ da ripristinare." }
     }
-}
-
-// MARK: - Menu di debug
-
-/// Il menu di debug è solo nell'app per iPhone: qui le prove sono sempre spente.
-@Observable
-final class DebugOverrides {
-    static let shared = DebugOverrides()
-
-    let nowMinute: Int? = nil
-    let demoParent = false
-    let widgetNowLesson = false
-    let simulatesAppStore = false
-
-    func simulateNetwork() async throws {}
 }
 
 // MARK: - Dati protetti

@@ -143,6 +143,7 @@ targets:
           - Store/ArchiveModel.swift
           - Store/Attendance.swift
           - Store/CloudSync.swift
+          - Store/CompanionDebug.swift
           - Store/CompanionLink.swift
           - Store/DemoServer.swift
           - Store/GradeBook.swift

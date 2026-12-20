@@ -1,5 +1,18 @@
 import SwiftUI
 
+extension AppModel {
+    /// L'account BCW con cui si è entrati (in DEBUG anche quello finto di `-BCWFakeCloudUser nome`).
+    var shownCloudUser: BCWUser? { Self.fakeCloudUser ?? cloud?.user }
+
+    static var fakeCloudUser: BCWUser? {
+        #if DEBUG
+        return UserDefaults.standard.string(forKey: "BCWFakeCloudUser").map { BCWUser(id: "prova", username: $0) }
+        #else
+        return nil
+        #endif
+    }
+}
+
 /// Account sull'orologio: cambio, aggiunta (anche dall'iPhone), demo, account BCW e uscita.
 struct WatchAccountsView: View {
     @Environment(AppModel.self) private var model
@@ -10,8 +23,13 @@ struct WatchAccountsView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 8) {
-                if let cloud = model.cloud {
-                    WatchEyebrow("Account BCW · \(cloud.user)")
+                if let user = model.shownCloudUser {
+                    WatchEyebrow("Account BCW")
+                    cloudCard(user)
+                    if !model.accounts.isEmpty {
+                        WatchEyebrow("Account abbinati")
+                            .padding(.top, 4)
+                    }
                 } else if !model.accounts.isEmpty {
                     WatchEyebrow("Account")
                 }
@@ -139,6 +157,23 @@ struct WatchAccountsView: View {
         } message: {
             Text("Gli account abbinati restano sul tuo account BCW. Su questo Apple Watch tornano gli account salvati qui.")
         }
+    }
+
+    /// L'account BCW con cui si è entrati (il nome utente, com'è stato scelto).
+    private func cloudCard(_ user: BCWUser) -> some View {
+        WatchListGroup {
+            WatchRow {
+                HStack(spacing: 8) {
+                    ShapeIcon(icon: "cloud", shape: .cookie9Sided, fill: Theme.primaryContainer,
+                              ink: Theme.onPrimaryContainer, size: 30)
+                    WordText(user.username, size: 14, weight: 650)
+                        .foregroundStyle(Theme.ink)
+                        .lineLimit(2)
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 
     private var phoneButton: some View {

@@ -7,7 +7,8 @@ import WidgetKit
 /// come nell'App Store, ora simulata, rete lenta o assente, classe della finestra, animazioni lente),
 /// schermate da aprire (introduzione da un passaggio, BCW+, note di rilascio, avvisi), widget (galleria
 /// nell'app, lezione in corso, ricarica), attività in diretta (prova con un orario finto, chiusura),
-/// notifiche (di prova, novità di nuovo nuove, aggiornamento in background) e diagnostica da copiare.
+/// notifiche (di prova, novità di nuovo nuove, aggiornamento in background), BCW Companion
+/// (`CompanionDebugSection`) e diagnostica da copiare.
 /// Le prove sono in `DebugOverrides`; nella build dell'App Store questo file non viene compilato.
 struct DebugMenuContent: View {
     @Environment(AppModel.self) private var model
@@ -53,6 +54,7 @@ struct DebugMenuContent: View {
         widgetsSection
         liveActivitySection
         notificationsSection
+        if SettingsPane.showsCompanion { CompanionDebugSection() }
         diagnosticsSection
             .task { await refreshStatus() }
             .fullScreenCover(item: $gallery) { kind in

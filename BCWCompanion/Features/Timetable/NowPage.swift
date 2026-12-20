@@ -32,154 +32,214 @@ enum WatchTimetable {
         return TimetableActivityPlan(day: start, items: items)
     }
 
+    /// L'evento in corso a un certo istante: una lezione (ore uguali di seguito unite) o un intervallo
+    /// dell'orario. `nil` prima e dopo le lezioni e nelle ore libere.
+    static func currentEvent(at now: Date, model: AppModel) -> TimetableActivityPhase? {
+        guard let plan = plan(for: now, model: model) else { return nil }
+        return plan.phases.first { phase in
+            guard phase.kind == .lesson || (phase.kind == .pause && phase.breakID != nil) else { return false }
+            return phase.start <= now && now < phase.end
+        }
+    }
+
     static func color(_ tint: WidgetSnapshot.Tint) -> Color { Color(hex: tint.dark) }
 
     static let breakColor = Color(hex: TimetableTint.breakTint.dark)
 }
 
-/// Prima pagina: la lezione in corso con l'anello di avanzamento (come la card "Adesso" e l'attività in
-/// diretta), la pausa o la prossima lezione; a lezioni finite la prossima giornata.
+/// Prima pagina: solo l'evento in corso, con il tempo che manca dentro l'anello di avanzamento, tutto in
+/// una schermata senza scorrere (richiesta dell'utente, dicembre 2026). Senza eventi in corso lo dice e
+/// basta: il resto della giornata sta nella pagina Orario.
 struct NowPage: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        // Le fasi cominciano sempre all'inizio di un minuto: basta ricalcolarle ogni minuto. Anello e
-        // tempo che manca si aggiornano da soli.
-        TimelineView(.everyMinute) { context in
-            let now = context.date
-            let today = BCWShared.calendar.startOfDay(for: now)
-            let plan = WatchTimetable.plan(for: today, model: model)
+        // Gli eventi cominciano e finiscono all'inizio di un minuto: basta ricalcolare ogni minuto.
+        // Anello e tempo che manca si aggiornano da soli.
+        TimelineView(schedule) { context in
+            let offset = clockOffset
             Group {
-                if let plan, now < plan.end {
-                    let phase = plan.phases[plan.phaseIndex(at: now)]
-                    PhaseView(phase: phase, lessonCount: plan.lessons.count, day: today)
+                if let event = currentEvent(at: context.date.addingTimeInterval(offset)) {
+                    // Senza il titolo, che sta su una riga sotto l'ora: l'anello comincia da lì.
+                    CurrentEventView(event: event, clockOffset: offset)
+                        .navigationTitle("")
                 } else {
-                    NextDayView(now: now)
+                    WatchEmptyState(icon: "timetable", title: "Nessun evento al momento", shape: .sunny)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .watchPageBackground()
+                        .navigationTitle("Adesso")
                 }
             }
         }
-        .navigationTitle("Adesso")
+    }
+
+    private func currentEvent(at now: Date) -> TimetableActivityPhase? {
+        #if !APPSTORE
+        // Menu di debug: un evento finto al posto di quello vero.
+        if DebugOverrides.shared.scene != .automatic {
+            return DebugOverrides.shared.sceneEvent(at: now)
+        }
+        #endif
+        return WatchTimetable.currentEvent(at: now, model: model)
+    }
+
+    /// Menu di debug: differenza tra l'ora simulata e quella vera (0 con l'ora vera).
+    private var clockOffset: TimeInterval {
+        #if !APPSTORE
+        return DebugOverrides.shared.clockOffset ?? 0
+        #else
+        return 0
+        #endif
+    }
+
+    /// Ogni minuto; con l'ora simulata o un evento finto, che non cominciano a un minuto intero, ogni secondo.
+    private var schedule: NowSchedule {
+        #if !APPSTORE
+        if clockOffset != 0 || DebugOverrides.shared.scene != .automatic { return NowSchedule(step: 1) }
+        #endif
+        return NowSchedule(step: 60)
     }
 }
 
-/// Lezione, pausa o attesa della prima lezione.
-private struct PhaseView: View {
-    let phase: TimetableActivityPhase
-    let lessonCount: Int
-    let day: Date
-    @Environment(AppModel.self) private var model
+/// Aggiornamenti all'inizio di ogni passo (minuto o secondo).
+private struct NowSchedule: TimelineSchedule {
+    let step: TimeInterval
 
-    private var tint: Color {
-        switch phase.kind {
-        case .pause: WatchTimetable.breakColor
-        default: phase.lesson.map { WatchTimetable.color($0.tint) } ?? Theme.primary
+    func entries(from startDate: Date, mode: TimelineScheduleMode) -> AnyIterator<Date> {
+        let first = (startDate.timeIntervalSinceReferenceDate / step).rounded(.down) * step
+        var index = 0.0
+        return AnyIterator {
+            defer { index += 1 }
+            return Date(timeIntervalSinceReferenceDate: first + index * step)
         }
     }
+}
 
-    private var label: String {
-        switch phase.kind {
-        case .before: "Inizia tra"
-        // Sui 40 mm l'anello è più stretto: l'etichetta corta sta su una riga.
-        case .lesson: WatchScreen.isSmall ? "Fine tra" : "Finisce tra"
-        case .pause: WatchScreen.isSmall ? "Fine tra" : "Riprende tra"
-        case .finished: ""
-        }
+/// L'evento in corso: anello con il tempo che manca, nome, orario, aula e docente.
+private struct CurrentEventView: View {
+    let event: TimetableActivityPhase
+    /// Ora simulata meno ora vera (menu di debug): i testi del tempo del sistema seguono l'ora vera.
+    let clockOffset: TimeInterval
+    @Environment(AppModel.self) private var model
+
+    private var isBreak: Bool { event.kind == .pause }
+    private var tint: Color {
+        isBreak ? WatchTimetable.breakColor : event.lesson.map { WatchTimetable.color($0.tint) } ?? Theme.primary
     }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 8) {
-                ring
-                header
-                // Nelle pause la lezione in evidenza è quella che viene dopo.
-                if let next = phase.kind == .pause ? phase.lesson : phase.next {
-                    NextLessonCard(lesson: next, label: phase.kind == .pause ? "Dopo" : "Poi")
-                }
-            }
-            .padding(.horizontal, 2)
+        // L'anello più grande con cui ci sta tutto: la pagina non scorre, neanche sui 40 mm. Se non basta si
+        // rinuncia al docente, poi alla forma con l'iniziale (nome più piccolo, fino a tre righe); per ultimo il
+        // nome si stringe su due righe. Prima sui 40 mm "Lingua e cultura straniera (inglese)" veniva troncato.
+        ViewThatFits(in: .vertical) {
+            ForEach([128, 120, 112, 104, 96, 88], id: \.self) { layout(.full, ring: $0) }
+            ForEach([104, 96, 88, 80], id: \.self) { layout(.noTeacher, ring: $0) }
+            ForEach([104, 96, 88, 84, 80, 76], id: \.self) { layout(.compact, ring: $0) }
+            ForEach([88, 84, 80, 76], id: \.self) { layout(.tight, ring: $0) }
         }
+        .padding(.top, WatchScreen.isSmall ? 29 : 36)
+        .padding(.bottom, 8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // Il contenuto è al centro, lontano dagli angoli: si può usare anche la zona in basso e, in alto,
+        // quella del titolo (che qui non c'è) fin sotto l'ora.
+        .ignoresSafeArea(edges: .vertical)
         .watchPageBackground(tint.opacity(0.9))
     }
 
-    private var ring: some View {
-        let start = phase.start
-        let end = phase.countdownEnd
-        return TimelineView(.periodic(from: .now, by: 1)) { context in
-            let total = max(end.timeIntervalSince(start), 1)
-            let progress = context.date.timeIntervalSince(start) / total
-            ZStack {
-                WatchRing(progress: progress, color: tint, track: tint.opacity(0.25), lineWidth: 8)
-                VStack(spacing: 0) {
-                    Text(label.uppercased())
-                        .font(.m3(10, weight: 650))
-                        .tracking(0.5)
-                        .foregroundStyle(Theme.secondaryInk)
-                        .lineLimit(1)
-                    Text(timerInterval: Date.now...max(end, .now), countsDown: true)
-                        .font(.numeral(22))
-                        .foregroundStyle(Theme.ink)
-                        .multilineTextAlignment(.center)
-                        .minimumScaleFactor(0.6)
-                        .lineLimit(1)
-                }
-                .padding(.horizontal, WatchScreen.isSmall ? 11 : 14)
-            }
-            // Sui 40 mm, con l'anello intero, l'orario della lezione finiva sotto il bordo.
-            .frame(width: WatchScreen.isSmall ? 88 : 108, height: WatchScreen.isSmall ? 88 : 108)
-        }
-        .accessibilityElement(children: .combine)
+    private enum Detail {
+        case full, noTeacher, compact, tight
+
+        var hasShape: Bool { self == .full || self == .noTeacher }
     }
 
-    @ViewBuilder
-    private var header: some View {
-        switch phase.kind {
-        case .pause:
-            VStack(spacing: 3) {
+    private func layout(_ detail: Detail, ring size: CGFloat) -> some View {
+        eventLink {
+            VStack(spacing: detail.hasShape ? 6 : 4) {
+                RemainingTimeRing(start: event.start.addingTimeInterval(-clockOffset),
+                                  end: event.end.addingTimeInterval(-clockOffset), tint: tint, size: size)
+                details(detail)
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(.rect)
+        }
+    }
+
+    private func details(_ detail: Detail) -> some View {
+        VStack(spacing: detail.hasShape ? 3 : 2) {
+            if !detail.hasShape {
+                WordText(title, size: 15, rounded: true)
+                    .foregroundStyle(Theme.ink)
+                    .lineLimit(detail == .compact ? 3 : 2)
+                    .minimumScaleFactor(detail == .compact ? 1 : 0.75)
+                    .multilineTextAlignment(.center)
+            } else {
                 HStack(spacing: 6) {
-                    ShapeIcon(icon: "coffee", shape: .cookie6Sided, fill: tint, ink: .black, size: 24)
-                    WordText(phase.title ?? "Pausa", size: 17, rounded: true)
+                    if isBreak {
+                        ShapeIcon(icon: "coffee", shape: .cookie6Sided, fill: tint, ink: .black, size: 24)
+                    } else {
+                        ShapeBadge(text: title.initialLetter, shape: .cookie9Sided, fill: tint, size: 24)
+                    }
+                    WordText(title, size: 17, rounded: true)
                         .foregroundStyle(Theme.ink)
-                        .lineLimit(2)
+                        .lineLimit(3)
+                        .multilineTextAlignment(.leading)
                 }
-                Text("Fino alle \(WatchDates.time(phase.end))")
+            }
+            timeAndRoom(marksTest: isTest && !detail.hasShape)
+                .font(.m3(12))
+                .foregroundStyle(Theme.secondaryInk)
+            if detail == .full, !isBreak, let teacher = event.lesson?.teacher, !teacher.isEmpty {
+                Text(teacher)
                     .font(.m3(12))
                     .foregroundStyle(Theme.secondaryInk)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
-        default:
-            if let lesson = phase.lesson {
-                lessonLink(lesson) {
-                    VStack(spacing: 4) {
-                        HStack(spacing: 6) {
-                            ShapeBadge(text: lesson.title.initialLetter, shape: .cookie9Sided, fill: tint, size: 24)
-                            WordText(lesson.title, size: 17, rounded: true)
-                                .foregroundStyle(Theme.ink)
-                                .lineLimit(3)
-                                .multilineTextAlignment(.leading)
-                        }
-                        PairText(first: "\(WatchDates.time(lesson.start))–\(WatchDates.time(lesson.end))",
-                                 second: [lesson.room, lesson.teacher].filter { !$0.isEmpty }.joined(separator: " · "),
-                                 alignment: .center)
-                            .font(.m3(12))
-                            .foregroundStyle(Theme.secondaryInk)
-                            .multilineTextAlignment(.center)
-                            .lineLimit(2)
-                        HStack(spacing: 4) {
-                            if lesson.isTest {
-                                WatchChip(text: "Verifica", icon: "test", fill: Theme.tertiaryContainer, ink: Theme.onTertiaryContainer)
-                            }
-                            WatchChip(text: phase.kind == .before ? "Prima lezione" : "\(phase.position) di \(lessonCount)")
-                        }
-                    }
+            if isTest, detail.hasShape {
+                WatchChip(text: "Verifica", icon: "test", fill: Theme.tertiaryContainer, ink: Theme.onTertiaryContainer)
+                    .padding(.top, 1)
+            }
+        }
+        // I testi in basso stanno vicino agli angoli dello schermo.
+        .padding(.horizontal, WatchMetrics.inset)
+    }
+
+    /// Orario e aula su una riga o, se non ci stanno, su due. Senza posto per la pillola "Verifica" c'è la sua
+    /// icona prima dell'orario.
+    private func timeAndRoom(marksTest: Bool) -> some View {
+        let time = "\(WatchDates.time(event.start))–\(WatchDates.time(event.end))"
+        let room = isBreak ? "" : event.lesson?.room ?? ""
+        func line(_ text: String) -> some View {
+            HStack(spacing: 4) {
+                if marksTest {
+                    Icon("test", size: 12)
+                        .foregroundStyle(Theme.tertiary)
+                        .accessibilityLabel("Verifica")
                 }
+                Text(text).lineLimit(1)
+            }
+        }
+        return ViewThatFits(in: .horizontal) {
+            line(room.isEmpty ? time : "\(time) · \(room)")
+            VStack(spacing: 0) {
+                line(time)
+                if !room.isEmpty { Text(room).lineLimit(1) }
             }
         }
     }
 
+    private var isTest: Bool { !isBreak && event.lesson?.isTest == true }
+
+    private var title: String {
+        isBreak ? event.title ?? "Intervallo" : event.lesson?.title ?? "Lezione"
+    }
+
+    /// Tutta la pagina apre il dettaglio della lezione.
     @ViewBuilder
-    private func lessonLink(_ lesson: TimetableActivityLesson, @ViewBuilder label: () -> some View) -> some View {
-        if let id = lesson.eventID.flatMap(UUID.init(uuidString:)), let entry = model.timetable.entry(id: id) {
+    private func eventLink(@ViewBuilder label: () -> some View) -> some View {
+        if !isBreak, let id = event.lesson?.eventID.flatMap(UUID.init(uuidString:)), let entry = model.timetable.entry(id: id) {
             NavigationLink {
-                WatchEntryDetail(entry: entry, day: day)
+                WatchEntryDetail(entry: entry, day: BCWShared.calendar.startOfDay(for: event.start))
             } label: {
                 label()
             }
@@ -190,89 +250,46 @@ private struct PhaseView: View {
     }
 }
 
-/// La lezione dopo quella in evidenza, in una pillola.
-private struct NextLessonCard: View {
-    let lesson: TimetableActivityLesson
-    let label: String
+/// Anello di avanzamento con "Ancora" e il tempo che manca. Le misure dei testi dipendono da quella
+/// dell'anello: nel cerchio interno una riga fuori dal centro ha meno posto, quindi l'etichetta, più in
+/// alto, è corta e piccola (prima "Finisce tra" arrivava quasi a toccare l'anello).
+private struct RemainingTimeRing: View {
+    let start: Date
+    let end: Date
+    let tint: Color
+    let size: CGFloat
+
+    private var lineWidth: CGFloat { (size * 0.075).rounded() }
+    /// Raggio dello spazio dentro l'anello (`RingShape`: margine di 3 punti e onda).
+    private var innerRadius: CGFloat { size / 2 - lineWidth - 3 - min(3, size / 40) }
 
     var body: some View {
-        HStack(spacing: 8) {
-            Capsule()
-                .fill(WatchTimetable.color(lesson.tint))
-                .frame(width: 4)
-            VStack(alignment: .leading, spacing: 1) {
-                Text("\(label) · \(WatchDates.time(lesson.start))")
-                    .font(.m3(11, weight: 600))
-                    .foregroundStyle(Theme.secondaryInk)
-                Text(lesson.title)
-                    .font(.m3(14, weight: 600))
-                    .foregroundStyle(Theme.ink)
-                    .lineLimit(1)
-                if !lesson.room.isEmpty {
-                    Text(lesson.room)
-                        .font(.m3(11))
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let total = max(end.timeIntervalSince(start), 1)
+            ZStack {
+                WatchRing(progress: context.date.timeIntervalSince(start) / total, color: tint,
+                          track: tint.opacity(0.25), lineWidth: lineWidth)
+                VStack(spacing: -1) {
+                    Text("ANCORA")
+                        .font(.m3(max(8.5, size * 0.09), weight: 650))
+                        .tracking(0.5)
                         .foregroundStyle(Theme.secondaryInk)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .frame(maxWidth: innerRadius * 1.5)
+                    Text(timerInterval: min(Date.now, end)...max(end, .now), countsDown: true)
+                        .font(.numeral(size * 0.22))
+                        .foregroundStyle(Theme.ink)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                        .frame(maxWidth: innerRadius * 1.66)
                 }
+                // L'etichetta pesa meno delle cifre: così il tempo resta al centro del cerchio.
+                .offset(y: -size * 0.025)
             }
-            Spacer(minLength: 0)
-            if lesson.isTest {
-                Icon("test", size: 16).foregroundStyle(Theme.tertiary)
-            }
+            .frame(width: size, height: size)
         }
-        .fixedSize(horizontal: false, vertical: true)
-        .watchCard(padding: 10)
-    }
-}
-
-/// Nessuna lezione in corso oggi: la prossima giornata con lezioni.
-private struct NextDayView: View {
-    let now: Date
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        let store = model.timetable
-        let day = WatchTimetable.defaultDay(store, now: now)
-        let entries = store.entries(on: day).filter { !$0.isBreak }.sorted(by: TimetableStore.order)
-        let blocks = TimetableLayout(entries: entries, splitAtBreaks: true).clusters.flatMap(\.blocks).map(\.block)
-        ScrollView {
-            VStack(spacing: 8) {
-                if store.timetable.entries.isEmpty {
-                    WatchEmptyState(icon: "timetable", title: "Nessun orario",
-                                    message: "Crea l'orario in BCW sull'iPhone o sul web: qui compare da solo.")
-                } else if entries.isEmpty || BCWShared.calendar.isDate(day, inSameDayAs: now) {
-                    WatchEmptyState(icon: "beach", title: "Lezioni finite",
-                                    message: "Nei prossimi 7 giorni non ci sono altre lezioni.", shape: .sunny)
-                } else {
-                    VStack(spacing: 2) {
-                        Text(WatchDates.dayTitle(day, now: now))
-                            .font(.watchTitle(22))
-                            .foregroundStyle(Theme.ink)
-                        Text(summary(entries, count: blocks.count))
-                            .font(.m3(12))
-                            .foregroundStyle(Theme.secondaryInk)
-                    }
-                    .frame(maxWidth: .infinity)
-                    WatchListGroup {
-                        ForEach(Array(blocks.prefix(6))) { block in
-                            let entry = block.entries[0]
-                            NavigationLink {
-                                WatchEntryDetail(entry: entry, day: day)
-                            } label: {
-                                WatchLessonRow(entry: entry, end: block.end, day: day)
-                            }
-                            .buttonStyle(.watchRow)
-                        }
-                    }
-                }
-            }
-            .padding(.horizontal, 2)
-        }
-        .watchPageBackground()
-    }
-
-    private func summary(_ entries: [TimetableEntry], count: Int) -> String {
-        guard let first = entries.first, let last = entries.max(by: { $0.end < $1.end }) else { return "" }
-        return "\(count) \(count == 1 ? "lezione" : "lezioni") · \(TimeOfDay.string(first.start))–\(TimeOfDay.string(last.end))"
+        .accessibilityElement(children: .combine)
     }
 }

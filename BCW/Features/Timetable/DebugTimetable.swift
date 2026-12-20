@@ -1,10 +1,11 @@
 import Foundation
 
-#if DEBUG
+#if DEBUG || !APPSTORE
 /// Per gli screenshot di sviluppo: `-BCWTimetableDemo YES` crea l'orario della demo dalle
 /// lezioni (se è vuoto), con un intervallo, note, una verifica e una palette;
 /// `-BCWTimetableDraft YES` mostra invece la bozza generata in anteprima; `-BCWTimetableNow YES`
-/// sposta gli eventi di oggi perché la prima lezione sia in corso.
+/// sposta gli eventi di oggi perché la prima lezione sia in corso. Nella build GitHub l'orario della demo si
+/// crea anche dal menu di debug di BCW Companion (`createDemoTable`).
 enum DebugTimetable {
     static func prepareIfRequested(model: AppModel) async {
         await prepareTable(model: model)
@@ -30,10 +31,20 @@ enum DebugTimetable {
         }
     }
 
+    /// Crea l'orario della demo, se è vuoto. `false` se c'era già (o non si è nella demo).
+    static func createDemoTable(model: AppModel) async -> Bool {
+        guard model.isDemo, model.timetable.timetable.isEmpty else { return false }
+        await prepareTable(model: model, wantsTable: true, wantsDraft: false)
+        return !model.timetable.timetable.isEmpty
+    }
+
     private static func prepareTable(model: AppModel) async {
         let defaults = UserDefaults.standard
-        let wantsTable = defaults.bool(forKey: "BCWTimetableDemo")
-        let wantsDraft = defaults.bool(forKey: "BCWTimetableDraft")
+        await prepareTable(model: model, wantsTable: defaults.bool(forKey: "BCWTimetableDemo"),
+                           wantsDraft: defaults.bool(forKey: "BCWTimetableDraft"))
+    }
+
+    private static func prepareTable(model: AppModel, wantsTable: Bool, wantsDraft: Bool) async {
         guard model.isDemo, wantsTable || wantsDraft else { return }
         let store = model.timetable
         guard store.timetable.isEmpty, store.draft == nil else { return }

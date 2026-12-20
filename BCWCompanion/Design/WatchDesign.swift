@@ -43,6 +43,14 @@ enum WatchScreen {
 
 // MARK: - Testo
 
+/// Margini comuni.
+enum WatchMetrics {
+    /// Distanza del testo dal bordo delle card e delle righe. La usano anche le etichette, le note e i testi
+    /// fuori dalle card, così in una pagina i testi cominciano tutti dalla stessa linea e stanno dentro la
+    /// curva degli angoli.
+    static let inset: CGFloat = 12
+}
+
 /// Testo che non spezza le parole: se la parola più lunga non sta nella larghezza, il carattere si
 /// rimpicciolisce (fino a 4 punti). Con un `Text` "Matematica" diventava "Matematic/a" sui 40 mm.
 struct WordText: View {
@@ -145,8 +153,23 @@ struct WatchEyebrow: View {
             .tracking(0.6)
             .foregroundStyle(color)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 6)
+            .padding(.horizontal, WatchMetrics.inset)
             .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// Nota sotto un gruppo o una card.
+struct WatchFootnote: View {
+    let text: String
+
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(text)
+            .font(.m3(11))
+            .foregroundStyle(Theme.secondaryInk)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, WatchMetrics.inset)
     }
 }
 
@@ -154,8 +177,9 @@ struct WatchEyebrow: View {
 
 extension View {
     /// Card di Material sopra lo sfondo sfumato.
-    func watchCard(_ color: Color = Theme.card, padding: CGFloat = 12) -> some View {
-        self.padding(padding)
+    func watchCard(_ color: Color = Theme.card, vertical: CGFloat = 11) -> some View {
+        self.padding(.horizontal, WatchMetrics.inset)
+            .padding(.vertical, vertical)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(color, in: .rect(cornerRadius: Theme.radii.li, style: .continuous))
     }
@@ -164,6 +188,9 @@ extension View {
 /// Lista segmentata di Material 3 Expressive: voci staccate di 2 punti, la prima e l'ultima con gli
 /// angoli ampi, quelle in mezzo con gli angoli stretti (come `ListGroup` dell'app per iPhone).
 struct WatchListGroup<Content: View>: View {
+    /// Angoli sopra la prima voce e sotto l'ultima (`nil`: ampi).
+    var top: CGFloat? = nil
+    var bottom: CGFloat? = nil
     @ViewBuilder var content: Content
 
     var body: some View {
@@ -172,14 +199,13 @@ struct WatchListGroup<Content: View>: View {
                 ForEach(subviews.indices, id: \.self) { index in
                     let first = index == 0
                     let last = index == subviews.count - 1
-                    let large = Theme.radii.li
-                    let small = Theme.radii.xs
+                    let above = first ? top ?? Theme.radii.li : Theme.radii.xs
+                    let below = last ? bottom ?? Theme.radii.li : Theme.radii.xs
                     subviews[index]
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(Theme.card, in: UnevenRoundedRectangle(
-                            topLeadingRadius: first ? large : small, bottomLeadingRadius: last ? large : small,
-                            bottomTrailingRadius: last ? large : small, topTrailingRadius: first ? large : small,
-                            style: .continuous))
+                            topLeadingRadius: above, bottomLeadingRadius: below,
+                            bottomTrailingRadius: below, topTrailingRadius: above, style: .continuous))
                 }
             }
         }
@@ -192,7 +218,7 @@ struct WatchRow<Content: View>: View {
 
     var body: some View {
         content
-            .padding(.horizontal, 12)
+            .padding(.horizontal, WatchMetrics.inset)
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(.rect)
@@ -213,7 +239,8 @@ extension ButtonStyle where Self == WatchRowButtonStyle {
     static var watchRow: WatchRowButtonStyle { WatchRowButtonStyle() }
 }
 
-/// Pulsante pieno di Material (pillola nel primario o in un contenitore).
+/// Pulsante pieno di Material (pillola nel primario o in un contenitore). Gli angoli restano quelli di una
+/// riga anche con il testo su due: in una pillola alta il doppio la prima parola finiva sulla curva.
 struct WatchFilledButtonStyle: ButtonStyle {
     var fill: Color = Theme.primary
     var ink: Color = Theme.onPrimary
@@ -222,13 +249,14 @@ struct WatchFilledButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.m3(WatchScreen.isSmall ? 14 : 15, weight: 600))
-            .foregroundStyle(ink)
+            .foregroundStyle(isEnabled ? ink : Theme.ink.opacity(0.5))
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 14)
             .padding(.vertical, 11)
-            .background(fill, in: .capsule)
-            .opacity(!isEnabled ? 0.45 : configuration.isPressed ? 0.75 : 1)
+            // Spento come in Material 3: contenitore e testo nel colore del testo, così si legge.
+            .background(isEnabled ? fill : Theme.ink.opacity(0.14), in: .rect(cornerRadius: 20, style: .circular))
+            .opacity(configuration.isPressed ? 0.75 : 1)
             .scaleEffect(configuration.isPressed ? 0.96 : 1)
             .animation(Motion.spatialFast, value: configuration.isPressed)
     }
@@ -319,7 +347,7 @@ struct WatchChip: View {
         }
         .font(.m3(11, weight: 650))
         .foregroundStyle(ink)
-        .padding(.horizontal, 7)
+        .padding(.horizontal, 8)
         .padding(.vertical, 3)
         .background(fill, in: .capsule)
     }
@@ -386,11 +414,13 @@ struct WatchEmptyState: View {
             }
         }
         .frame(maxWidth: .infinity)
+        .padding(.horizontal, WatchMetrics.inset)
         .padding(.vertical, 12)
     }
 }
 
-/// Media o voto in un cerchio colorato con il tono (bene, quasi, insufficiente).
+/// Un voto nella forma di Material con il suo tono (bene, quasi, insufficiente). Solo per i voti: le medie
+/// sono numeri grandi con una barra (`WatchAverage`).
 struct GradeBadge: View {
     let text: String
     let tone: Theme.Tone
@@ -402,9 +432,26 @@ struct GradeBadge: View {
             .foregroundStyle(tone.onContainer)
             .minimumScaleFactor(0.5)
             .lineLimit(1)
-            .padding(3)
+            // Dentro le punte del biscotto.
+            .padding(size * 0.17)
             .frame(width: size, height: size)
             .background(tone.container, in: MaterialShape(.cookie9Sided))
+    }
+}
+
+/// Una media: numero grande nel suo tono. Sull'iPhone le medie stanno dentro un anello di avanzamento e i voti
+/// in una forma; qui un anello con il numero dentro sarebbe illeggibile, quindi l'avanzamento è la barra sotto
+/// la riga (`WatchProgressBar`) e il numero resta libero, senza forma: così non sembra un voto.
+struct WatchAverage: View {
+    let average: Double?
+    var size: CGFloat = WatchScreen.isSmall ? 19 : 22
+
+    var body: some View {
+        Text(GradeFormat.average(average))
+            .font(.numeral(size))
+            .foregroundStyle(Theme.tone(value: average).color)
+            .lineLimit(1)
+            .fixedSize()
     }
 }
 

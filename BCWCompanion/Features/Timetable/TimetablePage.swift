@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// L'orario di un giorno, in sola lettura: lezioni (ore uguali di seguito in una riga sola), intervalli
-/// e ore libere. Si cambia giorno con le frecce in basso.
+/// L'orario di un giorno, in sola lettura: solo le lezioni (ore uguali di seguito in una riga sola), con un
+/// piccolo stacco dove c'è un intervallo. Si cambia giorno con le frecce in basso.
 struct TimetablePage: View {
     @Environment(AppModel.self) private var model
     /// `nil`: il giorno predefinito dell'orario.
@@ -80,6 +80,9 @@ private struct DayTimetable: View {
         let content = TimetableDayContent(day: day, model: model)
         let showsTests = model.preferences.timetableShowsTests
         let status = model.calendarStatus(on: day)
+        // Gli intervalli separano anche le ore uguali di seguito, come nella vista Lista dell'iPhone.
+        let layout = TimetableLayout(entries: content.entries, splitAtBreaks: true)
+        let groups = Self.groups(layout)
         VStack(spacing: 8) {
             VStack(spacing: 2) {
                 if !WatchScreen.isSmall {
@@ -87,44 +90,33 @@ private struct DayTimetable: View {
                         .font(.watchTitle(22))
                         .foregroundStyle(Theme.ink)
                 }
-                Text(subtitle(content, holiday: status?.isHoliday == true))
+                Text(subtitle(layout, count: content.lessonCount, holiday: status?.isHoliday == true))
                     .font(.m3(12))
                     .foregroundStyle(Theme.secondaryInk)
             }
             .frame(maxWidth: .infinity)
 
-            if content.entries.isEmpty {
+            if groups.isEmpty {
                 WatchEmptyState(icon: status?.isHoliday == true ? "beach" : "timetable",
                                 title: model.timetable.timetable.entries.isEmpty ? "Nessun orario" : "Nessuna lezione",
                                 message: model.timetable.timetable.entries.isEmpty
                                     ? "Crea l'orario in BCW sull'iPhone o sul web: qui compare da solo." : nil,
                                 shape: .sunny)
             } else {
-                VStack(spacing: 6) {
-                    ForEach(content.layout.listItems) { item in
-                        switch item {
-                        case let .cluster(cluster):
-                            WatchListGroup {
-                                ForEach(cluster.blocks) { placed in
-                                    let entry = placed.block.entries[0]
-                                    NavigationLink {
-                                        WatchEntryDetail(entry: entry, day: day)
-                                    } label: {
-                                        WatchLessonRow(entry: entry, end: placed.block.end, day: day,
-                                                       showsTest: showsTest(placed.block, content: content, showsTests: showsTests))
-                                    }
-                                    .buttonStyle(.watchRow)
+                VStack(spacing: Self.breakGap) {
+                    ForEach(Array(groups.enumerated()), id: \.element.first?.id) { index, group in
+                        WatchListGroup(top: index == 0 ? nil : Theme.radii.m,
+                                       bottom: index == groups.count - 1 ? nil : Theme.radii.m) {
+                            ForEach(group) { block in
+                                let entry = block.entries[0]
+                                NavigationLink {
+                                    WatchEntryDetail(entry: entry, day: day)
+                                } label: {
+                                    WatchLessonRow(entry: entry, end: block.end, day: day,
+                                                   showsTest: showsTest(block, content: content, showsTests: showsTests))
                                 }
+                                .buttonStyle(.watchRow)
                             }
-                        case let .pause(entry):
-                            NavigationLink {
-                                WatchEntryDetail(entry: entry, day: day)
-                            } label: {
-                                WatchBreakRow(title: entry.displayTitle, start: entry.start, end: entry.end)
-                            }
-                            .buttonStyle(.watchRow)
-                        case let .gap(start, end):
-                            WatchBreakRow(title: "Libero", start: start, end: end, isFree: true)
                         }
                     }
                 }
@@ -143,11 +135,31 @@ private struct DayTimetable: View {
         .padding(.horizontal, 2)
     }
 
-    private func subtitle(_ content: TimetableDayContent, holiday: Bool) -> String {
+    /// Stacco tra le lezioni dove c'è un intervallo (2 punti tra le altre), come nel widget Orario dell'iPhone.
+    private static let breakGap: CGFloat = 7
+
+    /// Le lezioni in gruppi, come nel widget Orario dell'iPhone: un intervallo, o più di 5 minuti liberi, chiude
+    /// il gruppo. Gli intervalli non hanno una riga (richiesta dell'utente, dicembre 2026).
+    private static func groups(_ layout: TimetableLayout) -> [[TimetableLayout.Block]] {
+        var groups: [[TimetableLayout.Block]] = []
+        var end: Int?
+        for cluster in layout.clusters {
+            let blocks = cluster.blocks.map(\.block)
+            let separated = end.map { end in
+                cluster.start > end + 5 || layout.breaks.contains { $0.start <= cluster.start && $0.end >= end - 5 }
+            } ?? true
+            if separated { groups.append(blocks) } else { groups[groups.count - 1] += blocks }
+            end = max(end ?? cluster.end, cluster.end)
+        }
+        return groups
+    }
+
+    private func subtitle(_ layout: TimetableLayout, count: Int, holiday: Bool) -> String {
         if holiday { return "Vacanza" }
-        guard let span = content.layout.span, content.lessonCount > 0 else { return WatchDates.dayMonth(day) }
-        let count = content.lessonCount
-        return "\(count) \(count == 1 ? "lezione" : "lezioni") · \(TimeOfDay.string(span.start))–\(TimeOfDay.string(span.end))"
+        guard count > 0, let start = layout.clusters.map(\.start).min(), let end = layout.clusters.map(\.end).max() else {
+            return WatchDates.dayMonth(day)
+        }
+        return "\(count) \(count == 1 ? "lezione" : "lezioni") · \(TimeOfDay.string(start))–\(TimeOfDay.string(end))"
     }
 
     /// Le verifiche segnate a mano si vedono sempre, quelle di Classeviva con "Mostra le verifiche".
@@ -195,7 +207,7 @@ struct WatchLessonRow: View {
                     }
                     WordText(entry.displayTitle, size: 15)
                         .foregroundStyle(Theme.ink)
-                        .lineLimit(3)
+                        .lineLimit(4)
                     let details = [entry.room, entry.teacher].filter { !$0.isEmpty }.joined(separator: " · ")
                     if !details.isEmpty {
                         Text(details)
@@ -213,30 +225,6 @@ struct WatchLessonRow: View {
             }
             .fixedSize(horizontal: false, vertical: true)
         }
-    }
-}
-
-/// Intervallo dell'orario o ora libera: una pillola sottile, come nella vista Lista.
-struct WatchBreakRow: View {
-    let title: String
-    let start: Int
-    let end: Int
-    var isFree = false
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Icon(isFree ? "schedule" : "coffee", size: 14)
-            Text(isFree ? "\(title) · \(TimeOfDay.duration(end - start))" : title)
-                .lineLimit(1)
-            Spacer(minLength: 4)
-            Text("\(TimeOfDay.string(start))–\(TimeOfDay.string(end))")
-                .monospacedDigit()
-        }
-        .font(.m3(12, weight: 550))
-        .foregroundStyle(Theme.secondaryInk)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 7)
-        .background(Theme.surfaceContainer.opacity(0.6), in: .capsule)
     }
 }
 
@@ -279,7 +267,7 @@ struct WatchEntryDetail: View {
         // L'evento aggiornato (le verifiche settimanali cambiano l'evento).
         let current = store.entry(id: entry.id) ?? entry
         let content = TimetableDayContent(day: day, model: model)
-        let tint = current.isBreak ? WatchTimetable.breakColor : Theme.timetableColor(current, store: store)
+        let tint = Theme.timetableColor(current, store: store)
         let info = store.occurrence(current.id, on: day)
         ScrollView {
             VStack(spacing: 8) {
@@ -299,40 +287,35 @@ struct WatchEntryDetail: View {
                     }
                 }
 
-                if !current.isBreak {
-                    let registerTests = content.registerTests[current.id] ?? []
-                    WatchEyebrow("Verifiche")
-                        .padding(.top, 2)
-                    WatchListGroup {
-                        ForEach(registerTests) { test in
-                            WatchRow { RegisterTestLabel(test: test) }
-                        }
-                        WatchRow {
-                            Toggle(isOn: Binding(get: { store.isManualTest(current, on: day) },
-                                                 set: { store.setTest($0, for: current, scope: .day(day)); Haptics.selection() })) {
-                                Text("Verifica \(dayPhrase)")
-                                    .font(.m3(13, weight: 550))
-                                    .foregroundStyle(Theme.ink)
-                            }
-                            .tint(Theme.primary)
-                        }
-                        WatchRow {
-                            Toggle(isOn: Binding(get: { current.isWeeklyTest },
-                                                 set: { store.setTest($0, for: current, scope: .everyWeek); Haptics.selection() })) {
-                                Text("Verifica ogni \(Weekday.name(current.weekday).lowercased())")
-                                    .font(.m3(13, weight: 550))
-                                    .foregroundStyle(Theme.ink)
-                            }
-                            .tint(Theme.primary)
-                        }
+                let registerTests = content.registerTests[current.id] ?? []
+                WatchEyebrow("Verifiche")
+                    .padding(.top, 2)
+                WatchListGroup {
+                    ForEach(registerTests) { test in
+                        WatchRow { RegisterTestLabel(test: test) }
                     }
-                    Text(registerTests.isEmpty
-                         ? "Le verifiche segnate dai docenti su Classeviva compaiono da sole; qui puoi segnarne altre."
-                         : "Le verifiche dei docenti arrivano da Classeviva.")
-                        .font(.m3(11))
-                        .foregroundStyle(Theme.secondaryInk)
-                        .padding(.horizontal, 6)
+                    WatchRow {
+                        Toggle(isOn: Binding(get: { store.isManualTest(current, on: day) },
+                                             set: { store.setTest($0, for: current, scope: .day(day)); Haptics.selection() })) {
+                            Text("Verifica \(dayPhrase)")
+                                .font(.m3(13, weight: 550))
+                                .foregroundStyle(Theme.ink)
+                        }
+                        .tint(Theme.primary)
+                    }
+                    WatchRow {
+                        Toggle(isOn: Binding(get: { current.isWeeklyTest },
+                                             set: { store.setTest($0, for: current, scope: .everyWeek); Haptics.selection() })) {
+                            Text("Verifica ogni \(Weekday.name(current.weekday).lowercased())")
+                                .font(.m3(13, weight: 550))
+                                .foregroundStyle(Theme.ink)
+                        }
+                        .tint(Theme.primary)
+                    }
                 }
+                WatchFootnote(registerTests.isEmpty
+                              ? "Le verifiche segnate dai docenti su Classeviva compaiono da sole; qui puoi segnarne altre."
+                              : "Le verifiche dei docenti arrivano da Classeviva.")
 
                 let files = current.attachments.count + info.attachments.count
                 if files > 0 {
@@ -340,12 +323,12 @@ struct WatchEntryDetail: View {
                         .font(.m3(12))
                         .foregroundStyle(Theme.secondaryInk)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 6)
+                        .padding(.horizontal, WatchMetrics.inset)
                 }
             }
             .padding(.horizontal, 2)
         }
-        .navigationTitle(current.isBreak ? "Intervallo" : "Lezione")
+        .navigationTitle("Lezione")
         .watchBackground(tint.opacity(0.9))
     }
 
@@ -358,11 +341,7 @@ struct WatchEntryDetail: View {
     private func header(_ entry: TimetableEntry, tint: Color) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
-                if entry.isBreak {
-                    ShapeIcon(icon: "coffee", shape: .cookie6Sided, fill: tint, ink: .black, size: 30)
-                } else {
-                    ShapeBadge(text: entry.displayTitle.initialLetter, fill: tint, size: 30)
-                }
+                ShapeBadge(text: entry.displayTitle.initialLetter, fill: tint, size: 30)
                 WordText(entry.displayTitle, size: 17, rounded: true)
                     .foregroundStyle(Theme.ink)
                     .lineLimit(3)

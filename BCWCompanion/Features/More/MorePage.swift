@@ -80,7 +80,7 @@ private struct AccountCard: View {
                 WordText(model.displayName.nameCased, size: 14, weight: 650)
                     .foregroundStyle(Theme.ink)
                     .lineLimit(2)
-                Text(subtitle)
+                subtitle
                     .font(.m3(11))
                     .foregroundStyle(Theme.secondaryInk)
                     .lineLimit(2)
@@ -91,7 +91,7 @@ private struct AccountCard: View {
                     .foregroundStyle(Theme.secondaryInk)
             }
         }
-        .watchCard(padding: 10)
+        .watchCard(vertical: 10)
     }
 
     private var initials: String {
@@ -100,9 +100,14 @@ private struct AccountCard: View {
         return letters.isEmpty ? "?" : letters
     }
 
-    private var subtitle: String {
+    /// Account BCW e nome utente (su due righe se non ci stanno su una), altrimenti scuola o classe.
+    private var subtitle: some View {
+        let cloud = model.isDemo && AppModel.fakeCloudUser == nil ? nil : model.shownCloudUser
+        return PairText(first: cloud == nil ? accountDescription : "Account BCW", second: cloud?.username ?? "")
+    }
+
+    private var accountDescription: String {
         if model.isDemo { return "Demo" }
-        if let cloud = model.cloud { return "Account BCW · \(cloud.user)" }
         let count = model.accounts.count
         return count > 1 ? "\(count) account" : (model.classDescription ?? model.activeAccount?.school ?? "Classeviva")
     }
@@ -147,7 +152,7 @@ private struct RefreshFooter: View {
                     .font(.m3(11))
                     .foregroundStyle(Theme.onErrorContainer)
                     .multilineTextAlignment(.center)
-                    .watchCard(Theme.errorContainer, padding: 8)
+                    .watchCard(Theme.errorContainer, vertical: 9)
             }
             Button {
                 Task { await model.refreshAll() }
@@ -172,7 +177,7 @@ private struct RefreshFooter: View {
 
 // MARK: - Note e annotazioni
 
-private struct NotesView: View {
+struct NotesView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
@@ -200,7 +205,6 @@ private struct NotesView: View {
                                                 Text(note.category.singular)
                                                     .font(.m3(12, weight: 650))
                                                     .foregroundStyle(Theme.secondaryInk)
-                                                    .lineLimit(1)
                                                 if !note.isRead {
                                                     Circle().fill(Theme.primary).frame(width: 6, height: 6)
                                                         .accessibilityLabel("Da leggere")
@@ -229,7 +233,7 @@ private struct NotesView: View {
     }
 }
 
-private struct NoteDetail: View {
+struct NoteDetail: View {
     let note: DisciplinaryNote
     @Environment(AppModel.self) private var model
 
@@ -246,6 +250,7 @@ private struct NoteDetail: View {
                         .font(.m3(12))
                         .foregroundStyle(Theme.secondaryInk)
                 }
+                .padding(.horizontal, WatchMetrics.inset)
                 Text(current.text.isEmpty ? "Caricamento…" : current.text)
                     .font(.m3(14))
                     .foregroundStyle(Theme.ink)
@@ -254,9 +259,10 @@ private struct NoteDetail: View {
                     WatchLabel(current.authorName.nameCased, icon: "person", size: 13)
                         .font(.m3(12))
                         .foregroundStyle(Theme.secondaryInk)
+                        .padding(.horizontal, WatchMetrics.inset)
                 }
             }
-            .padding(.horizontal, 4)
+            .padding(.horizontal, 2)
         }
         .navigationTitle(current.category.title)
         .watchBackground()
@@ -266,7 +272,7 @@ private struct NoteDetail: View {
 
 // MARK: - Assenze e ritardi
 
-private struct AbsencesView: View {
+struct AbsencesView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
@@ -297,10 +303,12 @@ private struct AbsencesView: View {
                                         Text(event.kind.title)
                                             .font(.m3(13, weight: 600))
                                             .foregroundStyle(Theme.ink)
-                                        PairText(first: WatchDates.short(event.date), second: event.detail)
-                                            .font(.m3(11))
-                                            .foregroundStyle(Theme.secondaryInk)
-                                            .lineLimit(2)
+                                        Group {
+                                            Text(WatchDates.short(event.date))
+                                            if !event.detail.isEmpty { Text(event.detail) }
+                                        }
+                                        .font(.m3(11))
+                                        .foregroundStyle(Theme.secondaryInk)
                                         Text(event.isJustified ? "Giustificata" : "Da giustificare")
                                             .font(.m3(11, weight: 600))
                                             .foregroundStyle(event.isJustified ? Theme.secondaryInk : Theme.error)
@@ -405,7 +413,7 @@ struct SchoolYearProgress: Equatable {
     }
 }
 
-private struct SchoolYearView: View {
+struct SchoolYearView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
