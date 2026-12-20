@@ -1,4 +1,6 @@
+import CoreText
 import SwiftUI
+import WatchKit
 
 // Componenti di BCW Companion: lo stile delle attività in diretta dell'app per iPhone (Google Sans Flex,
 // forme di Material 3 Expressive, accenti del tema di BCW) adattato all'orologio.
@@ -32,7 +34,95 @@ struct WatchGradient: View {
     }
 }
 
+// MARK: - Schermo
+
+enum WatchScreen {
+    /// Schermi bassi (40 mm, 197 punti): qualche pagina si stringe perché ciò che conta si veda senza scorrere.
+    static let isSmall = WKInterfaceDevice.current().screenBounds.height < 210
+}
+
 // MARK: - Testo
+
+/// Testo che non spezza le parole: se la parola più lunga non sta nella larghezza, il carattere si
+/// rimpicciolisce (fino a 4 punti). Con un `Text` "Matematica" diventava "Matematic/a" sui 40 mm.
+struct WordText: View {
+    let text: String
+    let size: CGFloat
+    var weight: CGFloat = 600
+    var rounded = false
+
+    init(_ text: String, size: CGFloat, weight: CGFloat = 600, rounded: Bool = false) {
+        self.text = text
+        self.size = size
+        self.weight = weight
+        self.rounded = rounded
+    }
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            candidate(size)
+            candidate(size - 1)
+            candidate(size - 2)
+            candidate(size - 3)
+            candidate(size - 4)
+        }
+    }
+
+    private func candidate(_ size: CGFloat) -> some View {
+        LongestWordLayout(width: longestWord(size)) {
+            Text(text).font(.m3(size, weight: weight, rounded: rounded))
+        }
+    }
+
+    private func longestWord(_ size: CGFloat) -> CGFloat {
+        let store = ThemeStore.shared
+        let font = Typography.ctFont(size: size, weight: weight, rond: rounded ? store.rond : store.rondBody)
+        let key = NSAttributedString.Key(kCTFontAttributeName as String)
+        let widths = text.split(whereSeparator: \.isWhitespace).map { word in
+            let line = CTLineCreateWithAttributedString(NSAttributedString(string: String(word), attributes: [key: font]))
+            return CTLineGetTypographicBounds(line, nil, nil, nil)
+        }
+        return (widths.max() ?? 0).rounded(.up)
+    }
+}
+
+/// Dichiara come larghezza ideale quella della parola più lunga: `ViewThatFits` sceglie così il primo
+/// carattere con cui nessuna parola si spezza. Per il resto è il testo com'è.
+private struct LongestWordLayout: Layout {
+    let width: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let text = subviews.first else { return .zero }
+        guard proposal.width == nil else { return text.sizeThatFits(proposal) }
+        return CGSize(width: width, height: text.sizeThatFits(ProposedViewSize(width: width, height: proposal.height)).height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+    }
+}
+
+/// Due informazioni su una riga, separate da un punto; se non ci stanno, una sotto l'altra (senza il
+/// punto rimasto in fondo alla prima riga).
+struct PairText: View {
+    let first: String
+    let second: String
+    var alignment: HorizontalAlignment = .leading
+
+    var body: some View {
+        if second.isEmpty {
+            Text(first)
+        } else {
+            ViewThatFits(in: .horizontal) {
+                Text("\(first) · \(second)").lineLimit(1)
+                VStack(alignment: alignment, spacing: 0) {
+                    Text(first).lineLimit(1).minimumScaleFactor(0.85)
+                    Text(second)
+                }
+            }
+        }
+    }
+}
 
 extension Font {
     /// Titoli delle pagine e numeri grandi.
@@ -127,15 +217,18 @@ extension ButtonStyle where Self == WatchRowButtonStyle {
 struct WatchFilledButtonStyle: ButtonStyle {
     var fill: Color = Theme.primary
     var ink: Color = Theme.onPrimary
+    @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.m3(15, weight: 600))
+            .font(.m3(WatchScreen.isSmall ? 14 : 15, weight: 600))
             .foregroundStyle(ink)
+            .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)
+            .padding(.horizontal, 10)
             .padding(.vertical, 11)
             .background(fill, in: .capsule)
-            .opacity(configuration.isPressed ? 0.75 : 1)
+            .opacity(!isEnabled ? 0.45 : configuration.isPressed ? 0.75 : 1)
             .scaleEffect(configuration.isPressed ? 0.96 : 1)
             .animation(Motion.spatialFast, value: configuration.isPressed)
     }
@@ -207,7 +300,7 @@ struct WatchLabel: View {
     var body: some View {
         HStack(spacing: 5) {
             Icon(icon, size: size)
-            Text(text)
+            Text(text).multilineTextAlignment(.leading)
         }
     }
 }

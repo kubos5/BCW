@@ -79,8 +79,9 @@ private struct PhaseView: View {
     private var label: String {
         switch phase.kind {
         case .before: "Inizia tra"
-        case .lesson: "Finisce tra"
-        case .pause: "Riprende tra"
+        // Sui 40 mm l'anello è più stretto: l'etichetta corta sta su una riga.
+        case .lesson: WatchScreen.isSmall ? "Fine tra" : "Finisce tra"
+        case .pause: WatchScreen.isSmall ? "Fine tra" : "Riprende tra"
         case .finished: ""
         }
     }
@@ -113,6 +114,7 @@ private struct PhaseView: View {
                         .font(.m3(10, weight: 650))
                         .tracking(0.5)
                         .foregroundStyle(Theme.secondaryInk)
+                        .lineLimit(1)
                     Text(timerInterval: Date.now...max(end, .now), countsDown: true)
                         .font(.numeral(22))
                         .foregroundStyle(Theme.ink)
@@ -120,9 +122,10 @@ private struct PhaseView: View {
                         .minimumScaleFactor(0.6)
                         .lineLimit(1)
                 }
-                .padding(.horizontal, 14)
+                .padding(.horizontal, WatchScreen.isSmall ? 11 : 14)
             }
-            .frame(width: 108, height: 108)
+            // Sui 40 mm, con l'anello intero, l'orario della lezione finiva sotto il bordo.
+            .frame(width: WatchScreen.isSmall ? 88 : 108, height: WatchScreen.isSmall ? 88 : 108)
         }
         .accessibilityElement(children: .combine)
     }
@@ -134,8 +137,7 @@ private struct PhaseView: View {
             VStack(spacing: 3) {
                 HStack(spacing: 6) {
                     ShapeIcon(icon: "coffee", shape: .cookie6Sided, fill: tint, ink: .black, size: 24)
-                    Text(phase.title ?? "Pausa")
-                        .font(.watchTitle(17))
+                    WordText(phase.title ?? "Pausa", size: 17, rounded: true)
                         .foregroundStyle(Theme.ink)
                         .lineLimit(2)
                 }
@@ -149,13 +151,14 @@ private struct PhaseView: View {
                     VStack(spacing: 4) {
                         HStack(spacing: 6) {
                             ShapeBadge(text: lesson.title.initialLetter, shape: .cookie9Sided, fill: tint, size: 24)
-                            Text(lesson.title)
-                                .font(.watchTitle(17))
+                            WordText(lesson.title, size: 17, rounded: true)
                                 .foregroundStyle(Theme.ink)
-                                .lineLimit(2)
+                                .lineLimit(3)
                                 .multilineTextAlignment(.leading)
                         }
-                        Text(details(lesson))
+                        PairText(first: "\(WatchDates.time(lesson.start))–\(WatchDates.time(lesson.end))",
+                                 second: [lesson.room, lesson.teacher].filter { !$0.isEmpty }.joined(separator: " · "),
+                                 alignment: .center)
                             .font(.m3(12))
                             .foregroundStyle(Theme.secondaryInk)
                             .multilineTextAlignment(.center)
@@ -170,13 +173,6 @@ private struct PhaseView: View {
                 }
             }
         }
-    }
-
-    private func details(_ lesson: TimetableActivityLesson) -> String {
-        var parts = ["\(WatchDates.time(lesson.start))–\(WatchDates.time(lesson.end))"]
-        if !lesson.room.isEmpty { parts.append(lesson.room) }
-        if !lesson.teacher.isEmpty { parts.append(lesson.teacher) }
-        return parts.joined(separator: " · ")
     }
 
     @ViewBuilder

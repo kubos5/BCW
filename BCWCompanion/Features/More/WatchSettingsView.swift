@@ -23,7 +23,7 @@ struct WatchSettingsView: View {
                     .padding(.top, 4)
                 AccentGrid(theme: theme)
                 WatchListGroup {
-                    WatchChoiceRow(title: "Stile dei colori", selection: $theme.colorStyle,
+                    WatchChoiceRow(title: "Stile dei colori", shortTitle: "Stile", selection: $theme.colorStyle,
                                    options: ColorStyle.allCases.map { ($0, $0.title) })
                     WatchChoiceRow(title: "Contrasto", selection: $theme.contrast,
                                    options: ContrastLevel.allCases.map { ($0, $0.title) })
@@ -32,7 +32,7 @@ struct WatchSettingsView: View {
                 WatchEyebrow("Voti")
                     .padding(.top, 4)
                 WatchListGroup {
-                    WatchChoiceRow(title: "Calcolo della media", selection: $preferences.averageMode,
+                    WatchChoiceRow(title: "Calcolo della media", shortTitle: "Media", selection: $preferences.averageMode,
                                    options: AverageMode.allCases.map { ($0, $0.title) })
                     toggle("Media ponderata", isOn: $preferences.weightedAverage)
                 }
@@ -117,8 +117,7 @@ struct WatchSettingsView: View {
     private func toggle(_ title: String, isOn: Binding<Bool>) -> some View {
         WatchRow {
             Toggle(isOn: isOn) {
-                Text(title)
-                    .font(.m3(13, weight: 550))
+                WordText(title, size: 13, weight: 550)
                     .foregroundStyle(Theme.ink)
             }
             .tint(Theme.primary)
@@ -184,12 +183,14 @@ private struct AccentGrid: View {
 /// Riga che apre l'elenco delle scelte (come `SelectRow` dell'app per iPhone).
 struct WatchChoiceRow<Value: Hashable>: View {
     let title: String
+    /// Titolo della barra nella pagina delle scelte: quello intero lì non ci sta.
+    var shortTitle: String? = nil
     @Binding var selection: Value
     let options: [(Value, String)]
 
     var body: some View {
         NavigationLink {
-            WatchChoiceList(title: title, selection: $selection, options: options)
+            WatchChoiceList(title: shortTitle ?? title, selection: $selection, options: options)
         } label: {
             WatchRow {
                 HStack(spacing: 6) {
@@ -200,7 +201,7 @@ struct WatchChoiceRow<Value: Hashable>: View {
                         Text(options.first { $0.0 == selection }?.1 ?? "")
                             .font(.m3(12))
                             .foregroundStyle(Theme.primary)
-                            .lineLimit(2)
+                            .lineLimit(3)
                     }
                     Spacer(minLength: 0)
                     Icon("chevronRight", size: 14)

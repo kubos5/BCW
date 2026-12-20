@@ -34,13 +34,13 @@ struct WatchLoginView: View {
                 NavigationLink {
                     ClassevivaLoginForm(mode: .signIn)
                 } label: {
-                    Label("Classeviva", icon: "school")
+                    WatchLabel("Classeviva", icon: "school", size: 16)
                 }
                 .buttonStyle(.watchTonal)
                 NavigationLink {
                     CloudLoginForm()
                 } label: {
-                    Label("Account BCW", icon: "cloud")
+                    WatchLabel("Account BCW", icon: "cloud", size: 16)
                 }
                 .buttonStyle(.watchTonal)
                 Button("Prova la demo") {
@@ -63,7 +63,7 @@ struct WatchLoginView: View {
         Button {
             link.requestAccounts()
         } label: {
-            Label("Accedi con l'iPhone", icon: "iphone")
+            WatchLabel("Accedi con l'iPhone", icon: "iphone", size: 16)
         }
         .buttonStyle(.watchFilled)
     }
@@ -174,7 +174,8 @@ struct ClassevivaLoginForm: View {
 
     private var fields: some View {
         VStack(spacing: 8) {
-            TextField("Nome utente o email", text: $username)
+            // "Nome utente o email" non stava nel campo sui 40 mm.
+            TextField("Utente o email", text: $username)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
             SecureField("Password", text: $password)
@@ -254,7 +255,7 @@ struct CloudLoginForm: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 8) {
-                Text("Con l'account BCW entri in tutti gli account Classeviva abbinati, con le impostazioni e l'orario sincronizzati.")
+                Text("Entri in tutti gli account abbinati, con impostazioni e orario sincronizzati.")
                     .font(.m3(12))
                     .foregroundStyle(Theme.secondaryInk)
                     .multilineTextAlignment(.center)

@@ -17,7 +17,8 @@ struct TimetablePage: View {
                 .id(CVDate.dayKey(day))
                 .transition(.sharedAxisX(forward: forward, distance: 24))
         }
-        .navigationTitle("Orario")
+        // Sui 40 mm il giorno sta nella barra: in grande spingeva la prima lezione sotto le frecce.
+        .navigationTitle(WatchScreen.isSmall ? WatchDates.dayTitle(day) : "Orario")
         .watchPageBackground()
         .toolbar {
             ToolbarItemGroup(placement: .bottomBar) {
@@ -81,9 +82,11 @@ private struct DayTimetable: View {
         let status = model.calendarStatus(on: day)
         VStack(spacing: 8) {
             VStack(spacing: 2) {
-                Text(WatchDates.dayTitle(day))
-                    .font(.watchTitle(22))
-                    .foregroundStyle(Theme.ink)
+                if !WatchScreen.isSmall {
+                    Text(WatchDates.dayTitle(day))
+                        .font(.watchTitle(22))
+                        .foregroundStyle(Theme.ink)
+                }
                 Text(subtitle(content, holiday: status?.isHoliday == true))
                     .font(.m3(12))
                     .foregroundStyle(Theme.secondaryInk)
@@ -190,10 +193,9 @@ struct WatchLessonRow: View {
                     } else {
                         time
                     }
-                    Text(entry.displayTitle)
-                        .font(.m3(15, weight: 600))
+                    WordText(entry.displayTitle, size: 15)
                         .foregroundStyle(Theme.ink)
-                        .lineLimit(2)
+                        .lineLimit(3)
                     let details = [entry.room, entry.teacher].filter { !$0.isEmpty }.joined(separator: " · ")
                     if !details.isEmpty {
                         Text(details)
@@ -361,12 +363,11 @@ struct WatchEntryDetail: View {
                 } else {
                     ShapeBadge(text: entry.displayTitle.initialLetter, fill: tint, size: 30)
                 }
-                Text(entry.displayTitle)
-                    .font(.watchTitle(17))
+                WordText(entry.displayTitle, size: 17, rounded: true)
                     .foregroundStyle(Theme.ink)
                     .lineLimit(3)
             }
-            Text("\(day.longDay) · \(entry.timeRange)")
+            PairText(first: day.longDay, second: entry.timeRange)
                 .font(.m3(12, weight: 550))
                 .foregroundStyle(Theme.ink)
             if !entry.room.isEmpty {

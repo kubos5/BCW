@@ -1559,6 +1559,22 @@ simulatore (vedi "Verificato" e "Da verificare" sotto). In futuro l'utente vuole
 - Prove: `simctl launch <udid> com.bcw-classeviva.app.watchkitapp -demoMode YES -BCWTimetableDemo YES` (solo DEBUG,
   `BCW/Features/Timetable/DebugTimetable.swift`, comune all'app per iPhone) crea l'orario della demo, che altrimenti
   sull'orologio è vuoto. `-BCWTimetableNow YES` (demo) sposta gli eventi di oggi perché la prima lezione sia cominciata da
-  20 minuti (lo spostamento resta salvato nell'orario della demo).
-- Da verificare: lo schermo da 40 mm, l'aggiornamento in background (`.appRefresh` senza identificatore è deprecato in
+  20 minuti (lo spostamento resta salvato nell'orario della demo). Nel fine settimana serve anche `-BCWTimetableToday YES`.
+  Per tornare a una giornata senza lezioni disinstallare l'app dal simulatore. `simctl openurl` su watchOS non funziona
+  (errore 115): i collegamenti si provano toccando le complicazioni.
+- Schermo da 40 mm (Apple Watch SE 3, watchOS 27.0, con la demo): guardate tutte le pagine e corretto ciò che non ci stava.
+  Le differenze dipendono da `WatchScreen.isSmall` (schermo più basso di 210 punti): in Adesso anello da 88 ed etichetta
+  "Fine tra" (con le misure del 46 mm orario e docente uscivano dallo schermo e "Finisce tra" andava su due righe),
+  nell'Orario il giorno nella barra (le frecce coprivano la prima lezione), pulsanti con il testo a 14, niente freccia
+  nella card dell'account. Su tutti gli schermi: `WordText` sceglie la misura più grande che non spezza una parola
+  ("Matematic/a", "Impostazio/ni"), `PairText` mette due dati su una riga con " · " o su due righe, senza un " ·" appeso in
+  fondo; nomi lunghi delle materie fino a 3 righe; `WatchFilledButtonStyle` ha un margine ai lati e sbiadisce se
+  disabilitato ("Accedi" sembrava attivo); titoli brevi nella barra delle scelte (`WatchChoiceRow.shortTitle`).
+  Complicazioni viste sul 40 mm: rettangolo e cerchi su Modular, i quattro angoli su Infograph, in linea su Utility.
+  Sull'arco di un angolo entrano circa 12 caratteri: "Nessuna verifica" veniva tagliata, ora "0 verifiche" (e "0 lezioni",
+  non vista). Un testo lungo (materia della prossima verifica) lì può ancora essere tagliato da watchOS.
+  Sul 46 mm le stesse pagine, ricontrollate dopo le correzioni, non sono peggiorate.
+- Le materie sull'orologio si scrivono come arrivano dai modelli (già `sentenceCased`), come sull'iPhone; `nameCased` solo
+  per le persone (prima "Lingua E Cultura Inglese").
+- Da verificare: l'aggiornamento in background (`.appRefresh` senza identificatore è deprecato in
   watchOS 27), l'acquisto di BCW+ sull'orologio, l'accesso con l'iPhone e la sincronizzazione su dispositivi veri.

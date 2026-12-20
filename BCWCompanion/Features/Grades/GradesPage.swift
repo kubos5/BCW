@@ -81,7 +81,7 @@ private struct GradesSections: View {
                 NavigationLink {
                     SubjectGradesView(subject: subject, period: period)
                 } label: {
-                    AverageRow(title: subject.name.nameCased, average: subject.average,
+                    AverageRow(title: subject.name, average: subject.average,
                                detail: subject.lastGrade.map { "Ultimo: \($0.displayValue)" })
                 }
                 .buttonStyle(.watchRow)
@@ -146,10 +146,9 @@ private struct AverageRow: View {
         WatchRow {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(title)
-                        .font(.m3(14, weight: 600))
+                    WordText(title, size: 14)
                         .foregroundStyle(Theme.ink)
-                        .lineLimit(2)
+                        .lineLimit(3)
                     if let detail {
                         Text(detail)
                             .font(.m3(11))
@@ -174,15 +173,13 @@ struct GradeRow: View {
             HStack(spacing: 8) {
                 GradeBadge(text: grade.displayValue, tone: Theme.tone(grade), size: 34)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(showsSubject ? grade.subjectName.nameCased : grade.kind)
-                        .font(.m3(13, weight: 600))
+                    WordText(showsSubject ? grade.subjectName : grade.kind, size: 13)
                         .foregroundStyle(Theme.ink)
                         .strikethrough(grade.canceled)
-                        .lineLimit(2)
-                    Text(showsSubject ? "\(WatchDates.short(grade.date)) · \(grade.kind)" : WatchDates.short(grade.date))
+                        .lineLimit(3)
+                    PairText(first: WatchDates.short(grade.date), second: showsSubject ? grade.kind : "")
                         .font(.m3(11))
                         .foregroundStyle(Theme.secondaryInk)
-                        .lineLimit(1)
                 }
                 Spacer(minLength: 0)
             }
@@ -199,7 +196,7 @@ private struct SubjectGradesView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 8) {
-                AverageHeader(average: subject.average, title: subject.name.nameCased,
+                AverageHeader(average: subject.average, title: subject.name,
                               subtitle: "\(subject.grades.count) \(subject.grades.count == 1 ? "voto" : "voti")")
                 WatchListGroup {
                     ForEach(subject.grades.sorted { $0.date > $1.date }) { grade in
@@ -231,8 +228,7 @@ private struct GradeDetail: View {
                 HStack(spacing: 10) {
                     GradeBadge(text: grade.displayValue, tone: tone, size: 52)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(grade.subjectName.nameCased)
-                            .font(.m3(14, weight: 600))
+                        WordText(grade.subjectName, size: 14)
                             .foregroundStyle(Theme.ink)
                             .lineLimit(3)
                         Text(grade.kind)

@@ -109,10 +109,10 @@ private struct AgendaRow: View {
                                   size: 26)
                     }
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(event.title.nameCased)
+                        Text(event.subjectName ?? event.title.nameCased)
                             .font(.m3(12, weight: 650))
                             .foregroundStyle(event.kind == .test ? Theme.tertiary : Theme.secondaryInk)
-                            .lineLimit(1)
+                            .lineLimit(2)
                         if !event.notes.isEmpty {
                             Text(event.notes)
                                 .font(.m3(13))
@@ -152,10 +152,9 @@ struct AgendaEventDetail: View {
                     Text(kindTitle)
                         .font(.m3(11, weight: 650))
                         .foregroundStyle(event.kind == .test ? Theme.tertiary : Theme.primary)
-                    Text(event.title.nameCased)
-                        .font(.watchTitle(17))
+                    WordText(event.subjectName ?? event.title.nameCased, size: 17, rounded: true)
                         .foregroundStyle(Theme.ink)
-                    Text("\(event.day.longDay) · \(event.timeDescription)")
+                    PairText(first: event.day.longDay, second: event.timeDescription)
                         .font(.m3(12))
                         .foregroundStyle(Theme.secondaryInk)
                 }

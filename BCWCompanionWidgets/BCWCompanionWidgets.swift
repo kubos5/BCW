@@ -335,7 +335,8 @@ private struct NowComplication: View {
         case .accessoryCorner:
             WidgetIcon("timetable", size: 20)
                 .widgetAccentable()
-                .widgetLabel(lessons.first.map { "\(TimeOfDay.string($0.start)) \($0.title)" } ?? "Nessuna lezione")
+                // Testi brevi: sull'arco del 40 mm entrano circa 12 caratteri
+                .widgetLabel(lessons.first.map { "\(TimeOfDay.string($0.start)) \($0.title)" } ?? "0 lezioni")
         default:
             ZStack {
                 AccessoryWidgetBackground()
@@ -430,7 +431,8 @@ private struct NextTestComplication: View {
                     AccessoryWidgetBackground()
                     WidgetIcon("checkCircle", size: 20).widgetAccentable()
                 }
-                .widgetLabel("Nessuna verifica")
+                // Sull'arco degli angoli del 40 mm "Nessuna verifica" veniva tagliata
+                .widgetLabel(family == .accessoryCorner ? "0 verifiche" : "Nessuna verifica")
             }
         }
     }

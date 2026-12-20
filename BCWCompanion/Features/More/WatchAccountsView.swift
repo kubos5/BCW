@@ -30,8 +30,7 @@ struct WatchAccountsView: View {
                                                    fill: active ? Theme.primary : Theme.secondaryContainer,
                                                    ink: active ? Theme.onPrimary : Theme.onSecondaryContainer, size: 30)
                                         VStack(alignment: .leading, spacing: 1) {
-                                            Text(account.name.nameCased)
-                                                .font(.m3(13, weight: 600))
+                                            WordText(account.name.nameCased, size: 13)
                                                 .foregroundStyle(Theme.ink)
                                                 .lineLimit(2)
                                             if let school = account.school, !school.isEmpty {

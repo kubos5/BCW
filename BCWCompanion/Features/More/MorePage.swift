@@ -77,8 +77,7 @@ private struct AccountCard: View {
             ShapeBadge(text: initials, shape: .cookie9Sided, fill: Theme.primaryContainer,
                        ink: Theme.onPrimaryContainer, size: 38)
             VStack(alignment: .leading, spacing: 1) {
-                Text(model.displayName.nameCased)
-                    .font(.m3(14, weight: 650))
+                WordText(model.displayName.nameCased, size: 14, weight: 650)
                     .foregroundStyle(Theme.ink)
                     .lineLimit(2)
                 Text(subtitle)
@@ -87,8 +86,10 @@ private struct AccountCard: View {
                     .lineLimit(2)
             }
             Spacer(minLength: 0)
-            Icon("chevronRight", size: 16)
-                .foregroundStyle(Theme.secondaryInk)
+            if !WatchScreen.isSmall {
+                Icon("chevronRight", size: 16)
+                    .foregroundStyle(Theme.secondaryInk)
+            }
         }
         .watchCard(padding: 10)
     }
@@ -119,15 +120,14 @@ private struct MoreRow: View {
             HStack(spacing: 10) {
                 ShapeIcon(icon: icon, shape: shape, fill: Theme.secondaryContainer, ink: Theme.onSecondaryContainer, size: 30)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(title)
-                        .font(.m3(14, weight: 600))
+                    WordText(title, size: 14)
                         .foregroundStyle(Theme.ink)
                         .lineLimit(2)
                     if let detail {
                         Text(detail)
                             .font(.m3(11))
                             .foregroundStyle(Theme.secondaryInk)
-                            .lineLimit(1)
+                            .lineLimit(2)
                     }
                 }
                 Spacer(minLength: 0)
@@ -297,7 +297,7 @@ private struct AbsencesView: View {
                                         Text(event.kind.title)
                                             .font(.m3(13, weight: 600))
                                             .foregroundStyle(Theme.ink)
-                                        Text("\(WatchDates.short(event.date)) · \(event.detail)")
+                                        PairText(first: WatchDates.short(event.date), second: event.detail)
                                             .font(.m3(11))
                                             .foregroundStyle(Theme.secondaryInk)
                                             .lineLimit(2)
