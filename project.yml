@@ -66,8 +66,8 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.bcw.app
         # App Group condiviso con i widget ($(BCW_APP_GROUP)).
         CODE_SIGN_ENTITLEMENTS: Config/BCW.entitlements
-        MARKETING_VERSION: "4.1.2"
-        CURRENT_PROJECT_VERSION: 4
+        MARKETING_VERSION: "4.2"
+        CURRENT_PROJECT_VERSION: 5
         SWIFT_VERSION: "5.0"
         SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
         SWIFT_APPROACHABLE_CONCURRENCY: YES
@@ -96,8 +96,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.bcw.app.widgets
-        MARKETING_VERSION: "4.1.2"
-        CURRENT_PROJECT_VERSION: 4
+        MARKETING_VERSION: "4.2"
+        CURRENT_PROJECT_VERSION: 5
         SWIFT_VERSION: "5.0"
         SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
         SWIFT_APPROACHABLE_CONCURRENCY: YES
@@ -163,8 +163,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.bcw.app.watchkitapp
         CODE_SIGN_ENTITLEMENTS: Config/BCWCompanion.entitlements
-        MARKETING_VERSION: "4.1.2"
-        CURRENT_PROJECT_VERSION: 4
+        MARKETING_VERSION: "4.2"
+        CURRENT_PROJECT_VERSION: 5
         SWIFT_VERSION: "5.0"
         SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
         SWIFT_APPROACHABLE_CONCURRENCY: YES
@@ -197,8 +197,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.bcw.app.watchkitapp.widgets
         CODE_SIGN_ENTITLEMENTS: Config/BCWCompanionWidgets.entitlements
-        MARKETING_VERSION: "4.1.2"
-        CURRENT_PROJECT_VERSION: 4
+        MARKETING_VERSION: "4.2"
+        CURRENT_PROJECT_VERSION: 5
         SWIFT_VERSION: "5.0"
         SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
         SWIFT_APPROACHABLE_CONCURRENCY: YES

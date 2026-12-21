@@ -1136,7 +1136,7 @@ Nome: **BCW** = Better ClasseViVa (W al posto di VV). Ispirata a https://github.
 
 ## Convenzioni
 - Versioni: ogni volta che cambia il numero di versione (`MARKETING_VERSION`, es. 4.0.1 → 4.1) va incrementato anche
-  il numero di build (`CURRENT_PROJECT_VERSION`, in tutte le configurazioni di app ed estensione). Con la 4.1.2 è 4.
+  il numero di build (`CURRENT_PROJECT_VERSION`, in tutte le configurazioni di app ed estensione). Con la 4.2 è 5.
 - Testi UI e commenti in italiano. Stile: liste segmentate, `StatusChip`, `FilterChip`, `StatTile` (anche in griglie
   collegate con `corners`), `GradeBadge`, `AverageRing`,
   `Pill` (stati su una riga, con versione abbreviata).
@@ -1471,8 +1471,9 @@ portate su richiesta dell'utente con le stesse chiavi. Solo scritto: non compila
   Build del Play Store e widget (4.1.1): solo Android.
 
 ## BCW Companion (Apple Watch, 4.2)
-Richiesta dell'utente (dicembre 2026). Ramo `claude/project-thread-ldmsph`, partito dalla 4.1.2 (non c'era ancora un ramo
-della 4.2): finirà nella 4.2. Scritto senza Xcode; **compila** (Xcode 27.0, dicembre 2026), provato con la demo sul
+Richiesta dell'utente (dicembre 2026). Ramo `v4.2-companion` (prima `claude/project-thread-ldmsph`), partito dalla 4.1.2:
+è la 4.2 (versione 4.2, build 5, scelta dell'utente). Sul Mac dell'utente sta nella cartella del progetto, non in un
+worktree (richiesta dell'utente, 21 dicembre 2026). Scritto senza Xcode; **compila** (Xcode 27.0, dicembre 2026), provato con la demo sul
 simulatore (vedi "Verificato" e "Da verificare" sotto). In futuro l'utente vuole rifarla anche per Wear OS.
 - Nome: "BCW Companion" quando si parla dell'app per l'orologio. Funzioni scelte dall'utente: orario completo in sola
   lettura con "Adesso" e l'anello di avanzamento, più segnare una verifica su un evento (come dal telefono: per quel giorno
