@@ -52,8 +52,7 @@ schemes:
 # Il motore di Gemma 4 sull'iPhone (4.2, `Smart/Engine/GemmaModel.swift`); il modello si scarica dall'app.
 packages:
   LiteRTLM:
-    url: https://github.com/google-ai-edge/LiteRT-LM
-    exactVersion: 0.21.0
+    path: Packages/LiteRTLM
 targets:
   BCW:
     type: application
