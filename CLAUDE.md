@@ -250,11 +250,11 @@ Nome: **BCW** = Better ClasseViVa (W al posto di VV). Ispirata a https://github.
   (`{items: [{evtId, homeworkDesc, teacherName, subjectId, subjectDesc, assignmentDate, expiryDate, expiryTime,
   homeworkDone, homeworkMarkedDone, teacherFiles, teacherLinks…}]}`, https://github.com/open-viva/endpoints#compiti).
   È documentato per l'API del sito (`rest/w1`, stessi percorsi di `rest/v1` ma con il cookie PHPSESSID), non per
-  quella dell'app. `ClassevivaClient.homework()` prova in ordine `rest/v1` con il token, `rest/w1` con il token e
-  `rest/w1` con la sessione del sito (`ClassevivaWebSession`: accesso a `auth-p7/app/default/AuthApi4.php?a=aLoginPwd`
+  quella dell'app. `ClassevivaClient.homework()` prova in ordine `rest/v1` con il token (`homeworks/index`, poi `homeworks`,
+  4.2), `rest/w1` con il token e `rest/w1` con la sessione del sito (`ClassevivaWebSession`: accesso a `auth-p7/app/default/AuthApi4.php?a=aLoginPwd`
   con le credenziali salvate, `aLoginSam` con l'ident per più profili; cookie solo in memoria, una sessione per
   client) e ricorda la prima che risponde (`BCW-HOMEWORK route=…` nella console in DEBUG; `-BCWHomeworkRoute
-  app|siteToken|siteSession` ne prova una sola). Ogni compito diventa un `AgendaEvent(homework:)` di tipo compito
+  app|appList|siteToken|siteSession` ne prova una sola). Ogni compito diventa un `AgendaEvent(homework:)` di tipo compito
   nel giorno di consegna, con id negativo (`homeworkEventID`: gli id dei compiti e degli eventi sono numerati a parte
   e i compiti fatti sincronizzati sono un elenco di id); `AppModel.updateAgenda` unisce le due fonti (`agenda` ha
   `private(set)`) senza ripetere un compito che l'agenda ha già con il suo `homeworkId`. Gli errori non vanno nel
@@ -1470,8 +1470,59 @@ portate su richiesta dell'utente con le stesse chiavi. Solo scritto: non compila
   di "Obiettivo" a destra: iOS l'aveva già. Foto per il cerchio del tema: `ThemeReveal` cambia già subito se la foto manca.
   Build del Play Store e widget (4.1.1): solo Android.
 
+## Accesso con SPID e CIE e avviso delle sezioni (4.2)
+Richiesta dell'utente (dicembre 2026), portati da BCW per Android (rami `v4.2-spid-cie` di BCW-android e di BCW; l'accesso
+provato da lui su Android). Ramo `v4.2-spid-cie`, partito da `v4.2`. Solo Classeviva: didUP, Nuvola e Axios sono fuori dalla
+4.2. In beta (etichetta sul pulsante).
+- Protocollo (come l'app ufficiale; non documentato): la pagina `web.spaggiari.eu/home/app/default/login_spid.php?mob=on`
+  manda da SPID o CIE e finisce su `…/mspidauth.php`, dove si sceglie il profilo e compare il token (elemento con id o nome
+  `spid-patoken`), oppure apre `eu.spaggiari.classevivastudente://spid-callback?spidToken=…` ("+" è un più). Dura circa un
+  minuto: `POST /auth/spidlogin` `{"pa":…,"rf":null}` senza `Z-Auth-Token` dà il token dell'API e, nell'header
+  `Z-Spid-Rauth`, la credenziale di rinnovo. Rinnovo: `POST /auth/spidrf` `{"pa":…,"rf":…}`; la credenziale può cambiare
+  ogni volta e la vecchia non vale più. `PATokenNotYetExpired` = troppo presto (vale il token di prima);
+  `RFTokenNotValid`/`InvalidPAToken` = da rifare (circa 30 giorni).
+- `Credentials.identity` (`DigitalIdentity` nel Portachiavi, mai nei messaggi: `description` e specchio vuoti; password
+  vuota). `ClassevivaClient`: `login(identityToken:)`, `renewIdentity` dentro `loginTask` (un solo rinnovo per più richieste,
+  finito anche se chi l'ha chiesto se ne va o l'app va in secondo piano), `onIdentityRenewed` salva subito
+  (`AppModel.identityRenewed`). Un guasto o una pagina HTML d'errore non è un accesso scaduto (`isRefusal`: 400/401/403/422
+  con un oggetto JSON). Le richieste usano `ensureToken()`, che rinnova 2 minuti prima della scadenza.
+- `IdentityLogin.swift`: regole della navigazione (`IdentityLogin.step`, uguali ad Android) e `IdentityLoginFlow`, che tiene
+  la `WKWebView` (dati solo in memoria). Non `ASWebAuthenticationSession`: il token può comparire solo dentro la pagina e lo
+  schema di ritorno è quello dell'app ufficiale. BCW esegue JavaScript solo sulla pagina finale di Classeviva, in un mondo
+  separato, controllando `location.origin`. Il sito è sempre scritto in cima al foglio.
+- CIE sull'iPhone: gli indirizzi con `/OpenApp` del server della CIE (`servizicie.interno.gov.it`) aprono CieID con
+  `CIEID://<pagina>&sourceApp=bcw`; CieID torna con `bcw:https://…` (`RootView.onOpenURL` → `IdentityLoginFlow.handle`, solo
+  se l'accesso è aperto e solo https della CIE o di Classeviva). L'indirizzo di ritorno contiene ancora `/OpenApp` ma va
+  aperto nella pagina: rimandarlo a CieID fa scadere la sessione (per 20 s dal ritorno). Sull'iPad la pagina è quella per
+  computer, con il codice QR (l'iPad non ha l'NFC).
+- `IdentityLoginSheet.swift`: `.identityLogin(isPresented:explains:signedIn:)` (accesso, introduzione, avviso), con prima la
+  spiegazione. L'account si salva dentro il foglio (`signInWithIdentity`), ma si apre (`enter`) a foglio chiuso: aprirlo
+  cambia l'interfaccia sotto. Rientrando con SPID in un account che aveva la password resta lo stesso account, con orario e
+  nome utente di prima (`CompanionLink.profileKey`).
+- Limiti: gli account con SPID o CIE stanno solo sul dispositivo. Non si abbinano all'account BCW (il server non può
+  verificarli: con l'account BCW il pulsante non c'è, e tornano uscendo) e non vanno su Apple Watch (due dispositivi si
+  toglierebbero la credenziale a vicenda). Niente anni precedenti né sessione del sito per i compiti (vogliono la password).
+- Avviso in cima a Dashboard e Voti (`RefreshBanner`, su Apple Watch in Altro): `AppModel.refreshMessage`, cioè `lastError`
+  (rete, accesso) o le sezioni non aggiornate con il motivo (`RegisterSection.failureMessage`, `failures`), per esempio
+  "Classeviva non ha aggiornato le assenze: «…». Il resto è aggiornato.". Prima si vedeva solo la risposta del server.
+  Con l'accesso SPID o CIE scaduto (`identityExpired`) c'è "Accedi di nuovo", che apre il foglio da `RootView`
+  (`IdentityLoginPresenter`).
+- Prove (solo DEBUG, `IdentityLoginTests.swift`): `-BCWIdentitySelfTest YES` (scambio, rinnovo, account salvati, navigazione,
+  CieID, testi dell'avviso; `BCW-SELFTEST PASS/FAIL`); `-BCWIdentityFake YES|expired|sections` con
+  `-BCWKeychainService prova`: Classeviva finto e una pagina di prova al posto del sito (con `expired` i rinnovi sono
+  rifiutati, con `sections` assenze e note non si aggiornano).
+- Verificato (dicembre 2026, Xcode 27.0): compilano `BCW`, `BCW App Store` e `BCWCompanion` (gli ultimi due solo compilati);
+  autotest dell'accesso, dell'orario e dei widget PASS. Sull'iPhone 17 simulato (iOS 27.2): pulsante, spiegazione e sito vero
+  di Classeviva fino a `eid.istruzione.it`, che chiede la scuola (nessun accesso fatto); con la pagina di prova domanda del
+  sito, avvisi di CieID e dell'app del gestore mancanti, accesso, riga "SPID o CIE (beta)" in Account, accesso scaduto con
+  "Accedi di nuovo" (l'account resta uno solo), sezioni non aggiornate, introduzione, Liquid Glass con tema scuro. Sull'iPad
+  Pro 13" simulato accesso, spiegazione e pagina di prova.
+- Da verificare: un accesso vero con SPID e con CIE, andata e ritorno da CieID, scelta del gestore e la sua app, il rinnovo
+  vero e l'accesso da rifare dopo circa 30 giorni, iPhone e iPad veri. Sull'iPad simulato, con il Mac molto carico, la pagina
+  è rimasta bianca una volta finché non si è toccato "Ricomincia" (non nelle tre aperture dopo): causa non trovata.
+
 ## BCW Companion (Apple Watch, 4.2)
-Richiesta dell'utente (dicembre 2026). Ramo `v4.2-companion` (prima `claude/project-thread-ldmsph`), partito dalla 4.1.2:
+Richiesta dell'utente (dicembre 2026). Ramo `v4.2` (prima `v4.2-companion` e `claude/project-thread-ldmsph`), partito dalla 4.1.2:
 è la 4.2 (versione 4.2, build 5, scelta dell'utente). Sul Mac dell'utente sta nella cartella del progetto, non in un
 worktree (richiesta dell'utente, 21 dicembre 2026). Scritto senza Xcode; **compila** (Xcode 27.0, dicembre 2026), provato con la demo sul
 simulatore (vedi "Verificato" e "Da verificare" sotto). In futuro l'utente vuole rifarla anche per Wear OS.
