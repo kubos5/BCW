@@ -19,9 +19,13 @@ nonisolated struct TextMatch {
 nonisolated struct TextRule: @unchecked Sendable {
     private let regex: NSRegularExpression
 
-    init(_ pattern: String, ignoringCase: Bool = false) {
+    /// `lineByLine`: `^` e `$` valgono per ogni riga.
+    init(_ pattern: String, ignoringCase: Bool = false, lineByLine: Bool = false) {
+        var options: NSRegularExpression.Options = []
+        if ignoringCase { options.insert(.caseInsensitive) }
+        if lineByLine { options.insert(.anchorsMatchLines) }
         do {
-            regex = try NSRegularExpression(pattern: pattern, options: ignoringCase ? .caseInsensitive : [])
+            regex = try NSRegularExpression(pattern: pattern, options: options)
         } catch {
             fatalError("Regola sbagliata: \(pattern)")
         }

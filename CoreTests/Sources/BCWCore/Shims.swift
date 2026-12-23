@@ -12,4 +12,5 @@ nonisolated enum LiveActivityChoice: String, Codable, Hashable, Sendable, CaseIt
 final class DebugOverrides {
     static let shared = DebugOverrides()
     var nowMinute: Int?
+    var menuVisible = false
 }

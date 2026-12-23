@@ -1,0 +1,48 @@
+import Foundation
+
+/// Chi aiuta le regole di BCW (Impostazioni › Funzioni intelligenti › Motore). Vale solo per questo dispositivo.
+nonisolated enum EngineKind: String, CaseIterable, Identifiable {
+    case rules, device, cloud
+    var id: String { rawValue }
+}
+
+/// I modelli che lavorano sul dispositivo. Dove ci sono tutti e due sceglie l'utente (richiesta sua).
+nonisolated enum DeviceModel: String, CaseIterable, Identifiable {
+    /// Quello di Apple Intelligence.
+    case apple
+    /// Gemma 4, da scaricare: anche per gli iPhone senza Apple Intelligence (richiesta dell'utente).
+    case gemma
+
+    var id: String { rawValue }
+    var title: String { self == .apple ? "Apple Intelligence" : "Gemma 4" }
+}
+
+/// Un modello che scrive: quello di Apple, Gemma o il servizio dell'utente.
+protocol TextGenerator: AnyObject {
+    /// Distingue le risposte salvate di un modello da quelle di un altro.
+    var id: String { get }
+    /// Il testo esce dal dispositivo: serve il consenso, e una ricerca si manda solo toccando il suo pulsante.
+    var isRemote: Bool { get }
+    func generate(_ prompt: String, maximumTokens: Int) async throws -> String
+}
+
+/// Il modello non ha risposto; il messaggio è per l'utente.
+nonisolated struct EngineError: LocalizedError, Equatable {
+    let message: String
+    /// Il modello non vuole rispondere a proposito di questi testi: con altri può riuscirci.
+    var isRefusal = false
+
+    init(_ message: String, isRefusal: Bool = false) {
+        self.message = message
+        self.isRefusal = isRefusal
+    }
+
+    var errorDescription: String? { message }
+}
+
+/// Il nome breve di un testo, per ritrovare ciò che un modello ne ha già detto (FNV-1a, 64 bit).
+nonisolated func fingerprint(_ text: String) -> String {
+    var hash: UInt64 = 0xCBF2_9CE4_8422_2325
+    for byte in text.utf8 { hash = (hash ^ UInt64(byte)) &* 0x100_0000_01B3 }
+    return String(hash, radix: 16)
+}
