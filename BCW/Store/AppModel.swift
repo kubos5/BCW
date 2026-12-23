@@ -57,14 +57,19 @@ final class AppModel {
     // Dati
     var loginName: String?
     var card: Card?
-    var grades: [Grade] = []
+    /// I voti, le materie e le lezioni come sono sul registro: `grades`, `subjects` e `lessonsByDay` hanno i nomi
+    /// delle materie scelti dall'utente (`Preferences.subjectNames`).
+    private var registerGrades: [Grade] = []
+    private var registerSubjects: [Subject] = []
+    private var registerLessons: [String: [Lesson]] = [:]
+    /// Eventi dell'agenda più i compiti del modulo Compiti (`updateAgenda`), come sono sul registro: `agenda` li
+    /// legge con le regole di BCW.
+    private(set) var registerAgenda: [AgendaEvent] = []
+    /// Il parere del modello scelto nelle Impostazioni sugli eventi su cui le regole non sono sicure
+    /// (`SmartAssistant`, per id).
+    var smartGuesses: [Int: AgendaEvent.Kind] = [:]
     var periods: [Period] = []
-    var subjects: [Subject] = []
-    /// Eventi dell'agenda più i compiti del modulo Compiti (`updateAgenda`).
-    private(set) var agenda: [AgendaEvent] = [] {
-        didSet { eventsByDay = Dictionary(grouping: agenda) { CVDate.dayKey($0.begin) } }
-    }
-    /// Le due fonti di `agenda`: `agenda/all` e `homeworks/index` (issue 16), che arrivano a parte.
+    /// Le due fonti di `registerAgenda`: `agenda/all` e `homeworks/index` (issue 16), che arrivano a parte.
     @ObservationIgnored private var agendaSources: (events: [AgendaEvent], homework: [AgendaEvent]) = ([], [])
     var absences: [AbsenceEvent] = [] {
         didSet { absencesByDay = Dictionary(grouping: absences) { CVDate.dayKey($0.date) } }
@@ -77,14 +82,48 @@ final class AppModel {
         didSet { calendarByDay = Dictionary(calendarDays.map { (CVDate.dayKey($0.date), $0) }) { first, _ in first } }
     }
     var schoolbooks: [SchoolbookCourse] = []
-    private(set) var lessonsByDay: [String: [Lesson]] = [:]
     /// Indici per giorno (chiave `CVDate.dayKey`), ricostruiti quando cambiano i dati: la
     /// Dashboard chiede gli eventi di un giorno per ogni cella del calendario a ogni
     /// aggiornamento, e confrontare le date una per una con il calendario è lento.
-    private(set) var eventsByDay: [String: [AgendaEvent]] = [:]
     private(set) var absencesByDay: [String: [AbsenceEvent]] = [:]
     private(set) var calendarByDay: [String: CalendarDay] = [:]
     private var loadedLessonDays: Set<String> = []
+
+    // Dati ricavati da quelli del registro: si ricalcolano da sé quando cambia ciò da cui dipendono (`Derived`).
+    var grades: [Grade] { derivedGrades.value }
+    var subjects: [Subject] { derivedSubjects.value }
+    var lessonsByDay: [String: [Lesson]] { derivedLessons.value }
+    /// L'agenda come la mostra BCW (`SmartAgenda`, 4.2): verifiche segnate come eventi e viceversa, materie
+    /// ricavate, prove spostate, correzioni dell'utente. Con "Riconosci verifiche e compiti" spento è quella del
+    /// registro.
+    var agenda: [AgendaEvent] { derivedAgenda.value }
+    /// Indice per giorno di `agenda` (vedi `absencesByDay`).
+    var eventsByDay: [String: [AgendaEvent]] { derivedEvents.value }
+
+    @ObservationIgnored private lazy var derivedGrades = Derived { [unowned self] in
+        preferences.subjectNames.grades(registerGrades)
+    }
+    @ObservationIgnored private lazy var derivedSubjects = Derived { [unowned self] in
+        preferences.subjectNames.subjects(registerSubjects)
+    }
+    @ObservationIgnored private lazy var derivedLessons = Derived { [unowned self] in
+        let naming = preferences.subjectNames
+        return naming.names.isEmpty ? registerLessons : registerLessons.mapValues(naming.lessons)
+    }
+    @ObservationIgnored private lazy var derivedAgenda = Derived { [unowned self] in readAgenda() }
+    @ObservationIgnored private lazy var derivedEvents = Derived { [unowned self] in
+        Dictionary(grouping: agenda) { CVDate.dayKey($0.begin) }
+    }
+    #if os(iOS)
+    /// Il piano di studio per le prove delle prossime settimane, da oggi in avanti (`StudyPlanner`).
+    var studyPlan: StudyPlan { derivedPlan.value }
+    @ObservationIgnored private lazy var derivedPlan = Derived { [unowned self] in planStudy() }
+    /// Il motore delle funzioni intelligenti: solo regole, un modello sull'iPhone o il servizio dell'utente. BCW
+    /// Companion usa solo le regole.
+    let smart = SmartAssistant()
+    /// Le date trovate nelle circolari e quelle da ricordare.
+    let noticeDates = NoticeDates()
+    #endif
 
     // Stato
     var isRefreshing = false
@@ -117,6 +156,10 @@ final class AppModel {
             self?.cloudSync.timetableChanged(owner: owner)
             self?.onTimetableSaved?(owner)
         }
+        #if os(iOS)
+        smart.start(model: self)
+        noticeDates.start(model: self)
+        #endif
     }
 
     /// Un'impostazione sincronizzata è cambiata qui (preferenze o aspetto).
@@ -286,6 +329,7 @@ final class AppModel {
         UserDefaults.standard.set(account.id, forKey: activeKey)
         loginName = account.name
         timetable.load(owner: account.id)
+        loadNoticeReminders(owner: account.id)
         if cloud != nil { cloudSync.pullTimetable(account.id) }
         client = ClassevivaClient(transport: URLSessionTransport(baseURL: ClassevivaClient.officialBaseURL),
                                   cacheNamespace: "live-\(account.id)", credentials: account.credentials)
@@ -298,7 +342,7 @@ final class AppModel {
     /// c'è la cache dell'account, altrimenti (demo, account mai aperto) a fine aggiornamento,
     /// così i contenuti non compaiono a pezzi trasformando la pagina. Al massimo 3 secondi.
     private func waitForSessionContent() async {
-        guard card == nil, agenda.isEmpty, grades.isEmpty else { return }
+        guard card == nil, registerAgenda.isEmpty, registerGrades.isEmpty else { return }
         let deadline = Date().addingTimeInterval(3)
         while Date() < deadline, lastUpdated == nil, lastError == nil {
             try? await Task.sleep(for: .milliseconds(40))
@@ -316,6 +360,7 @@ final class AppModel {
         isDemo = true
         UserDefaults.standard.set(true, forKey: Self.demoKey)
         timetable.load(owner: "demo")
+        loadNoticeReminders(owner: "demo")
         client = ClassevivaClient(transport: DemoTransport(), cacheNamespace: "demo",
                                   credentials: Credentials(username: "demo", password: "demo"))
         withAnimation { phase = .signedIn }
@@ -365,6 +410,10 @@ final class AppModel {
         // L'orario della demo è di prova: uscendo si cancella come il resto.
         timetable.load(owner: nil)
         TimetableStore.removeData(owner: "demo")
+        loadNoticeReminders(owner: nil)
+        #if os(iOS)
+        noticeDates.removeData(owner: "demo")
+        #endif
         UserDefaults.standard.set(false, forKey: Self.demoKey)
         isDemo = false
     }
@@ -418,6 +467,7 @@ final class AppModel {
         resetData()
         activeAccountID = nil
         timetable.load(owner: nil)
+        loadNoticeReminders(owner: nil)
         UserDefaults.standard.removeObject(forKey: activeKey)
         Task { await Reminders.reschedule(events: [], hour: 18, enabled: false, completed: []) }
         withAnimation { phase = .signedOut }
@@ -434,10 +484,21 @@ final class AppModel {
         lastError = nil
         card = nil
         loginName = nil
-        grades = []; periods = []; subjects = []; updateAgenda(events: [], homework: []); absences = []
+        registerGrades = []; periods = []; registerSubjects = []; updateAgenda(events: [], homework: []); absences = []
         notices = []; notes = []; didactics = []; documents = nil; calendarDays = []; schoolbooks = []
-        lessonsByDay = [:]; loadedLessonDays = []
+        registerLessons = [:]; loadedLessonDays = []
         lastUpdated = nil
+        #if os(iOS)
+        smart.reset()
+        noticeDates.reset()
+        #endif
+    }
+
+    /// Le circolari da ricordare di un account (sul dispositivo, `NoticeDates`).
+    private func loadNoticeReminders(owner: String?) {
+        #if os(iOS)
+        noticeDates.load(owner: owner)
+        #endif
     }
 
     /// Aggiorna nome e scuola dell'account salvato con i dati della scheda.
@@ -486,6 +547,9 @@ final class AppModel {
         }
         try? FileManager.default.removeItem(at: FileManager.default.temporaryDirectory
             .appendingPathComponent("BCWFiles", isDirectory: true))
+        #if os(iOS)
+        if owner != "demo" { noticeDates.removeData(owner: owner) }
+        #endif
     }
 
     // MARK: Collegamenti
@@ -765,9 +829,9 @@ final class AppModel {
     private func loadFromCache() {
         guard let client else { return }
         card = client.cached(CardResponse.self, "card")?.card
-        grades = Self.gradePaths.lazy.compactMap { client.cached(GradesResponse.self, $0) }.first?.grades ?? []
+        registerGrades = Self.gradePaths.lazy.compactMap { client.cached(GradesResponse.self, $0) }.first?.grades ?? []
         periods = client.cached(PeriodsResponse.self, "periods")?.periods ?? []
-        subjects = client.cached(SubjectsResponse.self, "subjects")?.subjects ?? []
+        registerSubjects = client.cached(SubjectsResponse.self, "subjects")?.subjects ?? []
         updateAgenda(events: client.cached(AgendaResponse.self, agendaPath)?.events ?? [],
                      homework: client.cached(HomeworksResponse.self, ClassevivaClient.homeworkPath)?.items
                          .map(AgendaEvent.init(homework:)) ?? [])
@@ -775,6 +839,7 @@ final class AppModel {
         notices = client.cached(NoticeboardResponse.self, "noticeboard")?.items ?? []
         notes = client.cached(NotesResponse.self, "notes/all")?.notes ?? []
         calendarDays = client.cached(CalendarResponse.self, "calendar/all")?.days ?? []
+        dataArrived()
     }
 
     func refreshAll() async {
@@ -831,9 +896,17 @@ final class AppModel {
         async let g: Void = loadCalendar()
         _ = await (a, b, c, d, e, f, g)
         guard client === self.client else { return }
-        lessonsByDay = [:]
+        registerLessons = [:]
         loadedLessonDays = []
         lastUpdated = .now
+        dataArrived()
+    }
+
+    /// Dati nuovi, dalla cache o da Classeviva: il modello scelto legge ciò su cui le regole non bastano.
+    private func dataArrived() {
+        #if os(iOS)
+        smart.refresh()
+        #endif
     }
 
     /// Scarica i dati di un tipo di novità e, se l'account è ancora quello, manda le sue notifiche.
@@ -889,7 +962,7 @@ final class AppModel {
 
     func loadGrades() async {
         async let p: String? = run(PeriodsResponse.self, "periods") { self.periods = $0.periods }
-        async let s: String? = run(SubjectsResponse.self, "subjects") { self.subjects = $0.subjects }
+        async let s: String? = run(SubjectsResponse.self, "subjects") { self.registerSubjects = $0.subjects }
         async let g: Void = loadGradeList()
         _ = await (p, s, g)
     }
@@ -899,7 +972,7 @@ final class AppModel {
         do {
             let result = try await client.fetchFirst(GradesResponse.self, Self.gradePaths) { !$0.grades.isEmpty }
             guard client === self.client else { return }
-            grades = result.value.grades.sorted { $0.date > $1.date }
+            registerGrades = result.value.grades.sorted { $0.date > $1.date }
             if result.fromCache { isOffline = true }
         } catch {
             guard client === self.client else { return }
@@ -941,7 +1014,30 @@ final class AppModel {
     private func updateAgenda(events: [AgendaEvent]? = nil, homework: [AgendaEvent]? = nil) {
         if let events { agendaSources.events = events }
         if let homework { agendaSources.homework = homework }
-        agenda = AgendaEvent.merging(agendaSources.events, homework: agendaSources.homework)
+        registerAgenda = AgendaEvent.merging(agendaSources.events, homework: agendaSources.homework)
+    }
+
+    /// Il calcolo di `agenda`.
+    private func readAgenda() -> [AgendaEvent] {
+        // Anche a dati uguali un aggiornamento la rifà: "oggi" può essere cambiato.
+        _ = lastUpdated
+        var events = registerAgenda
+        if preferences.uses(.events) {
+            events = SmartAgenda.read(events, SmartContext(
+                today: .today, subjects: subjects,
+                entries: { [timetable] in timetable.entries(on: $0.date, includingDraft: false) },
+                isHoliday: { [unowned self] in calendarStatus(on: $0.date)?.isHoliday == true },
+                corrections: preferences.eventCorrections, guesses: smartGuesses,
+                lessons: { [unowned self] in lessonsByDay.values.flatMap(\.self) }))
+        }
+        events = preferences.subjectNames.agenda(events)
+        #if os(iOS)
+        // Le scadenze delle circolari che l'utente vuole ricordare, insieme al resto.
+        if preferences.uses(.notices), !noticeDates.reminders.isEmpty {
+            events = (events + noticeDates.reminders.map(AgendaEvent.init(notice:))).sorted { $0.begin < $1.begin }
+        }
+        #endif
+        return events
     }
 
     func loadAbsences() async {
@@ -1000,8 +1096,11 @@ final class AppModel {
         #else
         let enabled = preferences.homeworkReminders
         #endif
-        await Reminders.reschedule(events: agenda, hour: preferences.reminderHour,
-                                   enabled: enabled,
+        // Una circolare da ricordare l'ha scelta l'utente: il suo promemoria arriva anche con quelli dei compiti
+        // spenti.
+        let events = enabled ? agenda : agenda.filter { $0.notice != nil }
+        await Reminders.reschedule(events: events, hour: preferences.reminderHour,
+                                   enabled: enabled || !events.isEmpty,
                                    completed: preferences.completedHomework,
                                    hidingDetails: preferences.notificationsHideDetails)
     }
@@ -1031,14 +1130,14 @@ final class AppModel {
             while day <= end {
                 let key = CVDate.dayKey(day)
                 loadedLessonDays.insert(key)
-                lessonsByDay[key] = []
+                registerLessons[key] = []
                 day = day.adding(days: 1)
             }
             for lesson in result.value.lessons {
-                lessonsByDay[CVDate.dayKey(lesson.date), default: []].append(lesson)
+                registerLessons[CVDate.dayKey(lesson.date), default: []].append(lesson)
             }
-            for key in lessonsByDay.keys {
-                lessonsByDay[key]?.sort { $0.hour < $1.hour }
+            for key in registerLessons.keys {
+                registerLessons[key]?.sort { $0.hour < $1.hour }
             }
         } catch {
             // Le lezioni non sono essenziali: in caso di errore restano vuote.
@@ -1049,7 +1148,7 @@ final class AppModel {
     func fetchLessons(from: Date, to: Date) async throws -> [Lesson] {
         guard let client else { return [] }
         let path = "lessons/\(CVDate.apiString(from))/\(CVDate.apiString(to))"
-        return try await client.fetch(LessonsResponse.self, path).value.lessons
+        return preferences.subjectNames.lessons(try await client.fetch(LessonsResponse.self, path).value.lessons)
     }
 
     // MARK: Bacheca
@@ -1159,8 +1258,8 @@ final class AppModel {
 
     /// Classe dello studente, ricavata da agenda/lezioni (la scheda non la include).
     var classDescription: String? {
-        agenda.lazy.compactMap(\.classDescription).first
-            ?? lessonsByDay.values.lazy.flatMap { $0 }.compactMap(\.classDescription).first
+        registerAgenda.lazy.compactMap(\.classDescription).first
+            ?? registerLessons.values.lazy.flatMap { $0 }.compactMap(\.classDescription).first
     }
 
     func events(on day: Date) -> [AgendaEvent] {

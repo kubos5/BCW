@@ -121,6 +121,18 @@ enum Keychain {
         write(data, for: cloudAccountsKey)
     }
 
+    // MARK: Funzioni intelligenti
+
+    /// La chiave del servizio scelto dall'utente (Impostazioni › Funzioni intelligenti › Motore): sta solo qui, mai
+    /// nelle preferenze, nella sincronizzazione o nella diagnostica.
+    private static let cloudModelKey = "smart.cloudKey"
+
+    static func loadCloudModelKey() -> String? { read(cloudModelKey).map { String(decoding: $0, as: UTF8.self) } }
+
+    static func saveCloudModelKey(_ key: String?) {
+        if let key, !key.isEmpty { write(Data(key.utf8), for: cloudModelKey) } else { remove(cloudModelKey) }
+    }
+
     // MARK: Primitive
 
     private static func query(_ account: String) -> [String: Any] {

@@ -33,7 +33,7 @@ enum TimetableGenerator {
     }
 
     /// Un'ora della settimana: 1 = lunedì, 1 = prima ora.
-    struct Slot: Hashable {
+    nonisolated struct Slot: Hashable {
         let weekday: Int
         let hour: Int
     }

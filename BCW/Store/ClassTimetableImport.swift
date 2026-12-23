@@ -136,10 +136,10 @@ struct ClassTimetableFile {
     }
 }
 
-/// Lettore minimo di archivi ZIP (i file `.timetable`): trova un file dalla directory centrale e lo
-/// estrae, se è salvato così com'è o compresso con DEFLATE (il formato `COMPRESSION_ZLIB` di Compression).
-/// Niente cifratura né ZIP64: non servono.
-enum ZipArchive {
+/// Lettore minimo di archivi ZIP (i file `.timetable`, i documenti di Word e OpenDocument): trova un file dalla
+/// directory centrale e lo estrae, se è salvato così com'è o compresso con DEFLATE (il formato
+/// `COMPRESSION_ZLIB` di Compression). Niente cifratura né ZIP64: non servono.
+nonisolated enum ZipArchive {
     static func file(in bytes: [UInt8], where matches: (String) -> Bool) -> Data? {
         func u16(_ offset: Int) -> Int { Int(bytes[offset]) | Int(bytes[offset + 1]) << 8 }
         func u32(_ offset: Int) -> Int { u16(offset) | u16(offset + 2) << 16 }

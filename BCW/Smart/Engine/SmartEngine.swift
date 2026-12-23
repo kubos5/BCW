@@ -29,12 +29,12 @@ protocol TextGenerator: AnyObject {
 /// Il modello non ha risposto; il messaggio è per l'utente.
 nonisolated struct EngineError: LocalizedError, Equatable {
     let message: String
-    /// Il modello non vuole rispondere a proposito di questi testi: con altri può riuscirci.
-    var isRefusal = false
+    /// Il problema è nei testi della domanda (il modello non vuole parlarne, o sono troppi): con altri può riuscirci.
+    var isAboutText = false
 
-    init(_ message: String, isRefusal: Bool = false) {
+    init(_ message: String, isAboutText: Bool = false) {
         self.message = message
-        self.isRefusal = isRefusal
+        self.isAboutText = isAboutText
     }
 
     var errorDescription: String? { message }

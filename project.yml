@@ -49,6 +49,11 @@ schemes:
       config: Debug
     archive:
       config: Release
+# Il motore di Gemma 4 sull'iPhone (4.2, `Smart/Engine/GemmaModel.swift`); il modello si scarica dall'app.
+packages:
+  LiteRTLM:
+    url: https://github.com/google-ai-edge/LiteRT-LM
+    exactVersion: 0.21.0
 targets:
   BCW:
     type: application
@@ -61,6 +66,7 @@ targets:
       - target: BCWWidgets
       # BCW Companion per Apple Watch (4.2), incorporata nell'app (Watch).
       - target: BCWCompanion
+      - package: LiteRTLM
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.bcw.app
@@ -145,6 +151,7 @@ targets:
           - Smart/NoticeReader.swift
           - Smart/SchoolSubjects.swift
           - Smart/SmartAgenda.swift
+          - Smart/SmartFeature.swift
           - Smart/SmartText.swift
           - Smart/SubjectNames.swift
           - Smart/TestMatching.swift
@@ -165,7 +172,9 @@ targets:
           - Store/TimetableTint.swift
           - Store/WidgetExporter.swift
           - Utilities/Dates.swift
+          - Utilities/Derived.swift
           - Utilities/FlexibleDecoding.swift
+          - Utilities/JSONValue.swift
     dependencies:
       # Le complicazioni, incorporate nell'app dell'orologio (PlugIns).
       - target: BCWCompanionWidgets

@@ -18,20 +18,33 @@ extension AppModel {
     /// ore indicate: se non stanno nell'allineamento automatico, applicandola l'orario passa a quello
     /// libero (`TimetableStore.applyDraft`, richiesta dell'utente). Prima, dalla scheda Orario, le lezioni
     /// venivano spostate all'ora o alla mezz'ora più vicina.
+    ///
+    /// Dalla 4.2 supplenze e attività di tutti diventano la materia del docente di quell'ora (`EffectiveSubjects`), i
+    /// nomi lunghi delle materie si accorciano (`SubjectNames`) e, con un modello che scrive, le ore le decide lui
+    /// (`TimetableEvidence`).
     func makeTimetableDraft(settings: GenerationSettings) async throws -> TimetableDraft {
         let range = TimetableGenerator.range(for: settings)
-        let lessons: [Lesson]
+        let registered: [Lesson]
         do {
-            lessons = try await fetchLessons(from: range.from, to: range.to)
+            registered = try await fetchLessons(from: range.from, to: range.to)
         } catch {
             throw TimetableDraftError.download(error.localizedDescription)
         }
-        let result = TimetableGenerator.generate(from: lessons, settings: settings)
+        let names = preferences.timetableShortNames ? await shortSubjectNames(lessons: registered) : [:]
+        let lessons = EffectiveSubjects.resolve(registered, subjects: subjects).map { lesson in
+            guard let id = lesson.subjectId, let name = names[id] else { return lesson }
+            var lesson = lesson
+            lesson.subjectName = name
+            return lesson
+        }
+        let usesModel = preferences.timetableUsesModel && smart.canWrite && !lessons.isEmpty
+        let choices = usesModel ? await smart.timetable(lessons) : [:]
+        let result = TimetableGenerator.generate(from: lessons, settings: settings, choices: choices)
         guard !result.entries.isEmpty else {
-            throw lessons.isEmpty ? TimetableDraftError.noLessons : TimetableDraftError.irregular
+            throw registered.isEmpty ? TimetableDraftError.noLessons : TimetableDraftError.irregular
         }
         return TimetableDraft(entries: result.entries, settings: settings, analyzedDays: result.analyzedDays,
-                              from: range.from, to: range.to)
+                              from: range.from, to: range.to, byModel: usesModel ? !choices.isEmpty : nil)
     }
 
     /// C'è già un orario per l'account attivo: su questo dispositivo o, con l'account BCW, sul server

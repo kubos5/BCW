@@ -126,7 +126,7 @@ final class DemoTransport: Transport {
             guard route.count >= 4, let from = parseAPIDate(route[2]), let to = parseAPIDate(route[3]) else {
                 return notFound()
             }
-            return json(["agenda": agenda(from: from, to: to)])
+            return json(["agenda": agenda(from: from, to: to) + smartAgenda(from: from, to: to)])
         case "homeworks": return json(["items": homeworks()])
         case "lessons":
             if route.count >= 3, let from = parseAPIDate(route[1]), let to = parseAPIDate(route[2]) {
@@ -152,7 +152,8 @@ final class DemoTransport: Transport {
                 return json(noticeDetail(pubId: pubId, body: body))
             }
             if route.count >= 2, route[1] == "attach" {
-                return file(pdf(title: "Circolare", body: "Allegato dimostrativo della comunicazione."),
+                let isFirst = route.count >= 4 && Int(route[3]) == 5000
+                return file(pdf(title: "Circolare", body: isFirst ? smartAttachment : "Allegato dimostrativo della comunicazione."),
                             name: "circolare.pdf", type: "application/pdf")
             }
             return json(["items": notices()])
@@ -314,6 +315,28 @@ final class DemoTransport: Transport {
         return result
     }
 
+    /// Come scrivono davvero i docenti, per le funzioni intelligenti (`SmartAgenda`, 4.2): eventi segnati male, una
+    /// verifica spostata e una senza materia nei prossimi giorni di scuola. Non negli anni passati.
+    private func smartAgenda(from: Date, to: Date) -> [[String: Any]] {
+        let days = Array(schoolDays(from: referenceDate.adding(days: 1), to: referenceDate.adding(days: 40)).prefix(8))
+        guard yearOffset == 0, days.count == 8, from <= days[0], to >= days[7] else { return [] }
+        func subject(_ id: Int) -> DemoSubject? { subjects.first { $0.id == id } }
+        func id(_ number: Int) -> Int { 910_000_000 + LocalDay(days[0]).epochDay * 10 + number }
+        func number(_ day: Date) -> Int { LocalDay(day).day }
+        // Senza la materia, come capita agli eventi scritti dal registro di classe.
+        var withoutSubject = event(id: id(4), code: "AGNT", day: days[2], hour: 8,
+                                   notes: "Compito in classe di matematica sui logaritmi", subject: nil)
+        withoutSubject["authorName"] = subject(103)?.teacher
+        return [
+            event(id: id(1), code: "AGNT", day: days[0], hour: 8, notes: "Correzione della verifica", subject: subject(105)),
+            event(id: id(2), code: "AGNT", day: days[0], hour: 8,
+                  notes: "La verifica del \(number(days[3])) è spostata al \(number(days[6]))", subject: subject(108)),
+            event(id: id(3), code: "AGNT", day: days[3], hour: 8, notes: "Verifica scritta: il DNA e la sintesi proteica", subject: subject(108)),
+            withoutSubject,
+            event(id: id(5), code: "AGNT", day: days[4], hour: 8, notes: "Orale sulla guerra dei Trent'anni", subject: subject(106)),
+        ]
+    }
+
     /// Compiti del modulo Compiti (`homeworks/index`, issue 16): uno ogni due giorni di scuola dalla
     /// settimana scorsa alle prossime due, alcuni con un file del docente; quelli passati fatti.
     private func homeworks() -> [[String: Any]] {
@@ -462,9 +485,33 @@ final class DemoTransport: Transport {
         }
         return [
             "item": ["title": demoNotices[index].0,
-                     "text": "Si comunica alle famiglie e agli studenti quanto segue.\n\nLe attività si svolgeranno secondo il calendario allegato. Si raccomanda la puntualità.\n\nIl Dirigente Scolastico"],
+                     "text": smartNotice(index) ?? "Si comunica alle famiglie e agli studenti quanto segue.\n\nLe attività si svolgeranno secondo il calendario allegato. Si raccomanda la puntualità.\n\nIl Dirigente Scolastico"],
             "reply": ["replJoin": joined, "replSign": signed, "replText": NSNull()] as [String: Any],
         ]
+    }
+
+    /// Un giorno di scuola tra circa `days` giorni, scritto per esteso.
+    private func schoolDay(in days: Int) -> String {
+        var day = LocalDay.today + days
+        while day.isWeekend { day = day + 1 }
+        return day.longDay.lowercased()
+    }
+
+    /// Circolari con scadenze vere, per provare "Da ricordare" (`NoticeReader`, 4.2).
+    private func smartNotice(_ index: Int) -> String? {
+        switch index {
+        case 0: "Si comunica che \(schoolDay(in: 16)) le classi terze parteciperanno all'uscita didattica al Museo della Scienza e della Tecnologia.\n\n"
+            + "La quota di partecipazione è di 18,00 € e va versata con PagoPA entro \(schoolDay(in: 9)).\n\nIl programma e il modulo di autorizzazione sono in allegato.\n\nIl Dirigente Scolastico"
+        case 2: "Si informa che per l'intera giornata di \(schoolDay(in: 6)) è stato proclamato uno sciopero del personale docente e ATA. Il regolare svolgimento delle lezioni non è garantito.\n\nIl Dirigente Scolastico"
+        case 3: "Sono aperte le iscrizioni ai corsi di recupero pomeridiani di matematica e latino. Gli interessati possono iscriversi in segreteria didattica entro le ore 12:00 di \(schoolDay(in: 4)).\n\nIl Dirigente Scolastico"
+        default: nil
+        }
+    }
+
+    /// L'allegato della prima circolare, con un'altra scadenza.
+    private var smartAttachment: String {
+        "Programma: partenza alle ore 8:15 dal piazzale della scuola, visita guidata ai laboratori, rientro alle ore 14:00.\n\n"
+            + "Il modulo di autorizzazione firmato da un genitore va consegnato al coordinatore di classe entro \(schoolDay(in: 5))."
     }
 
     private func notesList() -> [[String: Any]] {
