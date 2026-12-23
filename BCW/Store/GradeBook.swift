@@ -218,7 +218,7 @@ extension Period {
     }
 }
 
-enum GradeFormat {
+nonisolated enum GradeFormat {
     static func average(_ value: Double?) -> String {
         guard let value else { return "–" }
         return value.formatted(.number.precision(.fractionLength(2)).locale(Locale(identifier: "it_IT")))

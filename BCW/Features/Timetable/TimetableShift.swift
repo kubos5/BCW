@@ -84,7 +84,7 @@ struct TimetableShiftSheet: View {
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
-                    Button("Fine") { hideKeyboard() }
+                    Button("Fine") { Platform.dismissKeyboard() }
                 }
             }
         }
@@ -99,10 +99,6 @@ struct TimetableShiftSheet: View {
         prepared = true
         // Il giorno che si stava modificando è aperto: si vedono subito i nuovi orari.
         if weekdays.contains(startWeekday) { expanded = [startWeekday] }
-    }
-
-    private func hideKeyboard() {
-        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 
     private func apply(_ moves: [UUID: Int], leavesAutomatic: Bool) {

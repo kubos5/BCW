@@ -222,6 +222,11 @@ private struct PageChrome<Actions: View>: ViewModifier {
     @Environment(\.phoneLandscape) private var phoneLandscape
 
     func body(content: Content) -> some View {
+        chrome(content).opensPages()
+    }
+
+    @ViewBuilder
+    private func chrome(_ content: Content) -> some View {
         if ThemeStore.shared.liquidGlass {
             // Le pagine principali delle schede hanno il titolo grande nella riga dei pulsanti
             // (`.inlineLarge`): solo così toccando di nuovo la scheda il sistema torna in cima con il

@@ -411,7 +411,9 @@ struct MainTabView: View {
                             // Nella finestra stretta le sezioni stanno in Tu: con più di 5 schede
                             // la barra in basso di sistema (Liquid Glass) metteva "Altro" al posto
                             // di Cerca, anche con le sezioni solo nella barra laterale (verificato).
-                            .hidden(!isRegular)
+                            // Una sezione spenta mentre è aperta (dall'account BCW) resta finché non se ne
+                            // sceglie un'altra: UIKit non accetta di nascondere la scheda aperta.
+                            .hidden(!isRegular || (!section.isAvailable(model) && selection != .section(section)))
                         }
                     }
                     // Anche il gruppo: altrimenti la barra delle schede in alto lo mostrava (freccia ›).

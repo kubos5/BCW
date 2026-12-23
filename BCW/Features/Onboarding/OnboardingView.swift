@@ -357,7 +357,7 @@ struct OnboardingView: View {
         guard let target else { return }
         Haptics.selection()
         forward = delta > 0
-        hideKeyboard()
+        Platform.dismissKeyboard()
         DispatchQueue.main.async {
             // La pagina che entra ha subito il margine della parte ferma nuova, che però si accorcia con la
             // molla (dall'orbita dell'account BCW all'orario: da 363 a 152 punti). Ferma al suo posto finiva
@@ -384,7 +384,7 @@ struct OnboardingView: View {
     /// l'introduzione è rivista con un accesso già fatto (richiesta dell'utente, 4.1): allora il cerchio
     /// dei colori parte subito dal pulsante toccato (`point`).
     private func skip(from point: CGPoint?) {
-        hideKeyboard()
+        Platform.dismissKeyboard()
         if skipsWithoutConfirmation {
             Onboarding.shared.finish(from: point)
         } else {
@@ -396,10 +396,6 @@ struct OnboardingView: View {
     /// riporta all'app com'era. Rivista dall'accesso, o alla prima apertura, la conferma resta.
     private var skipsWithoutConfirmation: Bool {
         Onboarding.shared.isReplay && (model.phase == .signedIn || model.isCloud)
-    }
-
-    private func hideKeyboard() {
-        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 }
 
@@ -2712,10 +2708,8 @@ private struct OnboardingTimetablePage: View {
         return OnboardingPage(title: "Crea il tuo orario",
                               subtitle: (events > 0 ? "Hai già un orario con \(events == 1 ? "1 evento" : "\(events) eventi"). Puoi ricavarne un altro" : "BCW può ricavarlo")
                                   + " dalle lezioni già registrate su Classeviva, che però dice solo in quale ora si svolge una lezione: indica quando comincia la prima e quanto dura. Prima di applicarlo vedrai un'anteprima.") {
-            VStack(spacing: 20) {
-                TimetableGenerationFields(settings: $settings, hoursFooter: hoursFooter)
-            }
-            .staggered(1)
+            TimetableGenerationFields(settings: $settings)
+                .staggered(1)
             if let errorMessage {
                 OnboardingError(message: errorMessage)
             }
@@ -2747,17 +2741,6 @@ private struct OnboardingTimetablePage: View {
             Button("Lo farò dopo", action: next)
                 .buttonStyle(.m3(.text, size: .s, wide: true))
         }
-    }
-
-    private var isAligned: Bool {
-        settings.firstHourStart % 30 == 0 && (settings.hourLength == 30 || settings.hourLength == 60)
-    }
-
-    private var hoursFooter: String {
-        if store.alignment == .automatic && !isAligned {
-            return "Con ore così BCW tiene gli orari esatti: applicando l'orario passerà da solo all'allineamento libero, che si cambia in Modifica orario."
-        }
-        return "Le trovi sul diario o sul sito della scuola. Se sbagli, potrai cambiarle e rigenerare."
     }
 
     private func generate() async {

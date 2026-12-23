@@ -65,6 +65,8 @@ struct NoticeboardView: View {
         .debugAction("notice") { selected = filtered.first?.id }
         #endif
         .themedBackground()
+        // Le date da ricordare nei titoli: aprire una comunicazione la segnerebbe come letta.
+        .task(id: model.notices) { await model.noticeDates.readTitles() }
         .navigationDestination(item: $collapsedNotice) { notice in
             NoticeDetailView(notice: notice)
                 .pageChrome("", style: .inline)
@@ -228,6 +230,7 @@ struct NoticeboardView: View {
 }
 
 private struct NoticeRow: View {
+    @Environment(AppModel.self) private var model
     let notice: Notice
 
     var body: some View {
@@ -242,6 +245,16 @@ private struct NoticeRow: View {
                     .foregroundStyle(Theme.ink)
                     .multilineTextAlignment(.leading)
                     .lineLimit(3)
+                // La prima data da ricordare, con che cosa chiede.
+                if let date = model.noticeDates.upcoming(notice).first {
+                    HStack(spacing: 5) {
+                        Icon(date.action.isDeadline ? "hourglass" : "calendar", size: 15)
+                        Text("\(date.shortWhen) · \(date.fullTitle)")
+                            .font(.m3(13, weight: 550))
+                            .lineLimit(1)
+                    }
+                    .foregroundStyle(Theme.tertiary)
+                }
                 // Nelle colonne strette (iPhone in orizzontale) graffetta e pillola vanno sotto: prima la
                 // categoria veniva troncata e la data andava a capo.
                 ViewThatFits(in: .horizontal) {
@@ -297,6 +310,7 @@ private struct NoticeRow: View {
 
 struct NoticeDetailView: View {
     @Environment(AppModel.self) private var model
+    @Environment(OverlayHost.self) private var host: OverlayHost?
     let notice: Notice
     /// Margini del contenuto (più ampi nel pannello della Bacheca affiancata sull'iPad).
     var insets = EdgeInsets(top: 4, leading: 16, bottom: 32, trailing: 16)
@@ -309,6 +323,8 @@ struct NoticeDetailView: View {
     @State private var replyText = ""
     @State private var confirmJoin = false
     @State private var confirmSign = false
+    /// Le scadenze negli allegati: si cercano da sole solo se scaricarli non costa.
+    @State private var readingFiles = false
 
     enum Action { case join, sign }
 
@@ -344,6 +360,8 @@ struct NoticeDetailView: View {
                         .lineSpacing(8)
                         .card()
                 }
+
+                dates
 
                 if !notice.attachments.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
@@ -388,7 +406,53 @@ struct NoticeDetailView: View {
         .m3Dialog("Confermi?", isPresented: $confirmSign, message: "Confermerai la presa visione della comunicazione.") {
             [.cancel(), DialogAction(title: "Conferma e firma", style: .strong) { Task { await perform(.sign) } }]
         }
-        .task { await load() }
+        .task {
+            await load()
+            await readDates()
+        }
+        .animation(Motion.spatial, value: readingFiles)
+    }
+
+    // MARK: Da ricordare
+
+    @ViewBuilder
+    private var dates: some View {
+        if model.preferences.uses(.notices) {
+            let dates = model.noticeDates.upcoming(notice)
+            let canRead = detail != nil && !readingFiles && !model.noticeDates.readable(notice).isEmpty
+                && !model.noticeDates.hasReadAttachments(notice)
+            if !dates.isEmpty || readingFiles || canRead {
+                NoticeDatesGroup(notice: notice, dates: dates, isReading: readingFiles,
+                                 readAttachments: canRead ? { Task { await searchAttachments() } } : nil)
+            }
+        }
+    }
+
+    private func readDates() async {
+        await model.noticeDates.readTitles()
+        guard let detail, model.preferences.uses(.notices), !Task.isCancelled else { return }
+        _ = await model.noticeDates.read(notice, detail: detail, attachments: false)
+        guard !model.noticeDates.readable(notice).isEmpty, !model.noticeDates.hasReadAttachments(notice),
+              await NetworkCost.isFree() else { return }
+        readingFiles = true
+        defer { readingFiles = false }
+        _ = await model.noticeDates.read(notice, detail: detail, attachments: true)
+    }
+
+    /// "Cerca le scadenze negli allegati", sulla rete cellulare: dice anche perché non ha trovato nulla.
+    private func searchAttachments() async {
+        guard let detail, !readingFiles else { return }
+        readingFiles = true
+        let before = model.noticeDates.upcoming(notice).count
+        let hadText = await model.noticeDates.read(notice, detail: detail, attachments: true)
+        readingFiles = false
+        if !model.noticeDates.hasReadAttachments(notice) {
+            host?.showToast("Non riesco a scaricare gli allegati: riprova più tardi.", icon: "alertCircle")
+        } else if !hadText {
+            host?.showToast("Gli allegati non hanno testo da leggere: forse sono scansioni.")
+        } else if model.noticeDates.upcoming(notice).count <= before {
+            host?.showToast("Nessun'altra scadenza negli allegati.")
+        }
     }
 
     @ViewBuilder

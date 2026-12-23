@@ -4,23 +4,14 @@ import SwiftUI
 struct DidacticsView: View {
     private static let searchPrompt = "Cerca file o cartelle"
     @Environment(AppModel.self) private var model
-    @Environment(\.openURL) private var openURL
     @Environment(\.windowClass) private var windowClass
     @Environment(\.phoneLandscape) private var phoneLandscape
     @State private var teacherFilter: String?
     @State private var search = ""
     @State private var loading = false
     @State private var expandedFolders: Set<String> = []
-    @State private var openingContent: Int?
-    @State private var previewURL: URL?
-    @State private var textItem: TextItem?
+    @State private var opener = DidacticOpener()
     @State private var error: String?
-
-    struct TextItem: Identifiable {
-        let id = UUID()
-        let title: String
-        let text: String
-    }
 
     private var teachers: [DidacticTeacher] {
         model.didactics
@@ -40,7 +31,7 @@ struct DidacticsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                if let error {
+                if let error = opener.error ?? error {
                     StatusBanner(message: error, icon: "alertTriangle")
                 }
 
@@ -78,23 +69,7 @@ struct DidacticsView: View {
         .themedBackground()
         .pageChrome("Materiale didattico", style: .inline)
         .localSearchable(text: $search, prompt: Self.searchPrompt)
-        .quickLookPreview($previewURL)
-        .sheet(item: $textItem) { item in
-            NavigationStack {
-                ScrollView {
-                    Text(item.text)
-                        .font(.m3(15))
-                        .lineSpacing(4)
-                        .textSelection(.enabled)
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 4)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .sheetChrome(item.title, trailing: [.confirm("Fine") { textItem = nil }])
-            }
-            .m3Sheet()
-            .m3Detents([.medium, .large])
-        }
+        .opensDidactics(with: opener)
         .task {
             if model.didactics.isEmpty {
                 loading = true
@@ -184,7 +159,7 @@ struct DidacticsView: View {
                     ForEach(contents) { content in
                         M3Divider(inset: 56)
                         Button {
-                            Task { await open(content) }
+                            opener.open(content, model: model)
                         } label: {
                             HStack(spacing: 12) {
                                 Icon(content.icon)
@@ -201,7 +176,7 @@ struct DidacticsView: View {
                                     }
                                 }
                                 Spacer()
-                                if openingContent == content.id {
+                                if opener.opening == content.id {
                                     InlineProgress()
                                 } else {
                                     Icon(content.kind == .link ? "externalLink" : "download")
@@ -218,20 +193,75 @@ struct DidacticsView: View {
             }
         }
     }
+}
 
-    private func open(_ content: DidacticContent) async {
-        openingContent = content.id
-        defer { openingContent = nil }
-        do {
-            let item = try await model.openDidacticContent(content)
-            switch item {
-            case .file(let url): previewURL = url
-            case .link(let url): openURL(url)
-            case .text(let text): textItem = TextItem(title: content.name, text: text)
+/// Apre un contenuto condiviso da un docente: un file nell'anteprima, un collegamento nel browser, un testo in un foglio.
+/// Lo usano Materiale didattico, "Cosa studiare" e la ricerca, con `opensDidactics(with:)` sulla pagina.
+@Observable
+final class DidacticOpener {
+    struct TextItem: Identifiable {
+        let id = UUID()
+        let title: String
+        let text: String
+    }
+
+    /// Il contenuto che si sta scaricando.
+    private(set) var opening: Int?
+    private(set) var error: String?
+    fileprivate var preview: URL?
+    fileprivate var link: URL?
+    fileprivate var text: TextItem?
+
+    func open(_ content: DidacticContent, model: AppModel) {
+        guard opening == nil else { return }
+        opening = content.id
+        Task {
+            defer { opening = nil }
+            do {
+                switch try await model.openDidacticContent(content) {
+                case .file(let url): preview = url
+                case .link(let url): link = url
+                case .text(let text): self.text = TextItem(title: content.name, text: text)
+                }
+                error = nil
+            } catch {
+                self.error = error.localizedDescription
             }
-            error = nil
-        } catch {
-            self.error = error.localizedDescription
         }
+    }
+}
+
+extension View {
+    func opensDidactics(with opener: DidacticOpener) -> some View { modifier(DidacticPresentation(opener: opener)) }
+}
+
+private struct DidacticPresentation: ViewModifier {
+    @Bindable var opener: DidacticOpener
+    @Environment(\.openURL) private var openURL
+
+    func body(content: Content) -> some View {
+        content
+            .quickLookPreview($opener.preview)
+            .onChange(of: opener.link) { _, link in
+                guard let link else { return }
+                opener.link = nil
+                openURL(link)
+            }
+            .sheet(item: $opener.text) { item in
+                NavigationStack {
+                    ScrollView {
+                        Text(item.text)
+                            .font(.m3(15))
+                            .lineSpacing(4)
+                            .textSelection(.enabled)
+                            .padding(.horizontal, 20)
+                            .padding(.vertical, 4)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .sheetChrome(item.title, trailing: [.confirm("Fine") { opener.text = nil }])
+                }
+                .m3Sheet()
+                .m3Detents([.medium, .large])
+            }
     }
 }

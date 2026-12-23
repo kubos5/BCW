@@ -138,6 +138,18 @@ struct GradeBookView: View {
         }
     }
 
+    /// Con il filtro su una materia la previsione è la sua, come l'andamento; negli anni passati non c'è.
+    private var trendCard: some View {
+        let forecast: Forecast? = if !allowsRefresh {
+            nil
+        } else if let subjectFilter {
+            model.forecast(subject: subjectFilter, period: period)
+        } else {
+            model.overallForecast(period: period)
+        }
+        return TrendCard(book: book, period: period, subjectId: subjectFilter, forecast: forecast)
+    }
+
     /// Telefono (e iPad stretto o in colonna): tutto in una colonna.
     private var columnContent: some View {
         ScrollView {
@@ -152,12 +164,12 @@ struct GradeBookView: View {
                         HStack(alignment: .center, spacing: 20) {
                             AverageHero(book: book, selectedPeriod: $period, size: 168)
                                 .frame(maxWidth: .infinity)
-                            TrendCard(book: book, period: period, subjectId: subjectFilter)
+                            trendCard
                                 .frame(maxWidth: .infinity)
                         }
                     } else {
                         AverageHero(book: book, selectedPeriod: $period)
-                        TrendCard(book: book, period: period, subjectId: subjectFilter)
+                        trendCard
                     }
                     GradeSimulator(book: book, period: period, suggestedSubject: subjectFilter, collapsible: true)
                     lists
@@ -185,7 +197,7 @@ struct GradeBookView: View {
         SplitPage(sideWidth: 380, mainMaxWidth: 760, refresh: allowsRefresh ? { await model.loadGrades() } : nil) {
             VStack(alignment: .leading, spacing: 24) {
                 AverageHero(book: book, selectedPeriod: $period, size: phoneLandscape ? 136 : 168)
-                TrendCard(book: book, period: period, subjectId: subjectFilter)
+                trendCard
                 GradeSimulator(book: book, period: period, suggestedSubject: subjectFilter, collapsible: true)
             }
         } main: {
@@ -384,20 +396,29 @@ struct StatusLine: View {
 /// `.animation` sul `Chart`: ogni punto nuovo ricostruiva tutti i segni e faceva partire una molla
 /// su tutto il grafico, e le molle sovrapposte si accumulavano finché non si fermavano
 /// (scatti sempre più forti trascinando, segnalati dall'utente, 4.1).
+///
+/// Dopo l'ultimo voto il grafico continua con la previsione (4.2): toccandola la si legge, e sotto si apre la
+/// pagina con i dettagli.
 private struct TrendCard: View {
+    @Environment(\.pageRouter) private var router
     let book: GradeBook
     let period: Int?
     let subjectId: Int?
+    let forecast: Forecast?
     @State private var selection = TrendSelection()
 
     var body: some View {
         let points = book.runningAverage(for: subjectId, period: period).map { TrendPoint(date: $0.date, value: $0.value) }
         if points.count >= 2, let last = points.last, let first = points.first {
+            let span = ForecastSpan(forecast, first: first.date, last: last.date, now: last.value)
             VStack(alignment: .leading, spacing: 14) {
-                TrendHeader(points: points, delta: last.value - first.value, selection: selection)
-                TrendChart(points: points, selection: selection)
+                TrendHeader(points: points, delta: last.value - first.value, forecast: span?.forecast, selection: selection)
+                TrendChart(points: points, span: span, selection: selection)
                     .equatable()
                     .frame(height: 160)
+                if let span {
+                    ForecastLink(forecast: span.forecast) { router?.open(.forecast(subject: subjectId, period: period)) }
+                }
             }
             .card(padding: 20, color: Theme.surfaceContainerLow, radius: Theme.radii.xl)
             // Altri voti (periodo, materia): la scelta vecchia non vale più.
@@ -459,9 +480,12 @@ private final class TrendSelection {
 private struct TrendHeader: View {
     let points: [TrendPoint]
     let delta: Double
+    let forecast: Forecast?
     let selection: TrendSelection
 
     var body: some View {
+        // L'indice dopo l'ultimo voto è la previsione.
+        let future = selection.index == points.count ? forecast : nil
         let index = selection.index.flatMap { $0 < points.count ? $0 : nil }
         let shown = points[index ?? points.count - 1]
         HStack(alignment: .top) {
@@ -470,11 +494,21 @@ private struct TrendHeader: View {
                     .font(.m3(14, weight: 600))
                     .foregroundStyle(Theme.onSurfaceVariant)
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(GradeFormat.average(shown.value))
+                    Text(future?.range ?? GradeFormat.average(shown.value))
                         .font(.numeral(34, weight: 650))
                         .foregroundStyle(Theme.ink)
                         .fixedSize()
-                    TrendDayLabel(date: index == nil ? nil : shown.date)
+                    Group {
+                        if let future {
+                            ViewThatFits(in: .horizontal) {
+                                Text(future.gradesText)
+                                Text("previsione")
+                                Color.clear.frame(width: 0, height: 0)
+                            }
+                        } else {
+                            TrendDayLabel(date: index == nil ? nil : shown.date)
+                        }
+                    }
                         .font(.m3(13))
                         .foregroundStyle(Theme.onSurfaceVariant)
                         .lineLimit(1)
@@ -513,11 +547,14 @@ private struct TrendDayLabel: View {
 /// Il grafico senza la scelta: si ricostruisce solo se cambiano i punti.
 private struct TrendChart: View, Equatable {
     let points: [TrendPoint]
+    let span: ForecastSpan?
     let selection: TrendSelection
 
-    nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.points == rhs.points }
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.points == rhs.points && lhs.span == rhs.span }
 
     var body: some View {
+        // Per ultima la previsione: si sceglie come un voto.
+        let targets = points + (span.map { [TrendPoint(date: $0.end, value: $0.forecast.expected)] } ?? [])
         Chart {
             // Fascia dell'insufficienza.
             RectangleMark(yStart: .value("Base", 3), yEnd: .value("Sufficienza", 6))
@@ -535,21 +572,17 @@ private struct TrendChart: View, Equatable {
         }
         .chartYScale(domain: 3...10)
         .chartXSelection(value: Binding(get: { selection.rawDate },
-                                        set: { selection.select($0, in: points) }))
+                                        set: { selection.select($0, in: targets) }))
         .chartYAxis {
             AxisMarks(position: .trailing, values: [4, 6, 8, 10]) { _ in
                 AxisGridLine(stroke: StrokeStyle(lineWidth: 1, dash: [2, 4])).foregroundStyle(Theme.outlineVariant)
                 AxisValueLabel().font(.m3(11, weight: 500)).foregroundStyle(Theme.onSurfaceVariant)
             }
         }
-        .chartXAxis {
-            AxisMarks(values: .stride(by: .month)) { _ in
-                AxisValueLabel(format: .dateTime.month(.abbreviated)).font(.m3(11, weight: 500))
-                    .foregroundStyle(Theme.onSurfaceVariant)
-            }
-        }
+        .forecastAxis(span)
         .chartOverlay { proxy in
-            TrendMarker(proxy: proxy, points: points, selection: selection)
+            if let span { ForecastFan(proxy: proxy, span: span, color: Theme.primary) }
+            TrendMarker(proxy: proxy, targets: targets, rest: points.count - 1, selection: selection)
         }
     }
 }
@@ -558,19 +591,22 @@ private struct TrendChart: View, Equatable {
 /// vista cambia trascinando: la molla sposta due forme piccole, non ridisegna il grafico.
 private struct TrendMarker: View {
     let proxy: ChartProxy
-    let points: [TrendPoint]
+    let targets: [TrendPoint]
+    /// Il punto senza nessuna scelta: l'ultimo voto, non la previsione.
+    let rest: Int
     let selection: TrendSelection
 
     var body: some View {
-        let index = selection.index.flatMap { $0 < points.count ? $0 : nil }
-        let point = points[index ?? points.count - 1]
+        let index = selection.index.flatMap { $0 < targets.count ? $0 : nil }
+        let point = targets[index ?? rest]
         GeometryReader { geometry in
             if let plotFrame = proxy.plotFrame,
                let x = proxy.position(forX: point.date),
                let y = proxy.position(forY: point.value) {
                 let plot = geometry[plotFrame]
                 ZStack {
-                    if index != nil {
+                    // Sulla previsione no: attraverserebbe i suoi numeri.
+                    if let index, index <= rest {
                         VerticalRule()
                             .stroke(Theme.outline, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [2, 4]))
                             .frame(width: 2, height: plot.height)

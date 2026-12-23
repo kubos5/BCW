@@ -10,6 +10,7 @@ struct SubjectDetailView: View {
 
     @State private var period: Int?
     @State private var expanded: Set<Int> = []
+    @State private var isRenaming = false
     /// iPad largo con la pagina larga almeno 792 punti: media, periodi e obiettivo a sinistra,
     /// grafico e voti a destra.
     @State private var isSplit = false
@@ -28,9 +29,19 @@ struct SubjectDetailView: View {
         return Array(Set(grades.compactMap(\.teacherName))).sorted()
     }
 
+    /// La materia da rinominare: solo nell'anno in corso.
+    private var subject: Subject? { model.subjects.first { $0.id == subjectId && !subjects.isEmpty } }
+
     var body: some View {
         content
-            .pageChrome(name, style: .inline)
+            .pageChrome(name, style: .inline) {
+                if subject != nil {
+                    BarButton("Rinomina la materia", icon: "edit") { isRenaming = true }
+                }
+            }
+            .sheet(isPresented: $isRenaming) {
+                if let subject { SubjectNamesSheet(subjects: [subject]) }
+            }
     }
 
     @ViewBuilder
@@ -138,6 +149,8 @@ struct SubjectDetailView: View {
     private func chart(height: CGFloat) -> some View {
         let sorted = grades.filter(\.countsTowardAverage).sorted { $0.date < $1.date }
         let running = book.runningAverage(for: subjectId, period: period)
+        let forecast = subject == nil ? nil : model.forecast(subject: subjectId, period: period)
+        let span = ForecastSpan(forecast, first: running.first?.date, last: running.last?.date, now: running.last?.value)
         if sorted.count >= 2 {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Voti e media")
@@ -169,10 +182,27 @@ struct SubjectDetailView: View {
                         AxisValueLabel().font(.m3(11, weight: 500)).foregroundStyle(Theme.onSurfaceVariant)
                     }
                 }
+                .forecastAxis(span)
+                .chartOverlay { proxy in
+                    if let span { ForecastFan(proxy: proxy, span: span, color: Theme.subjectColor(subjectId)) }
+                }
                 .frame(height: height)
+                if let span { SubjectForecastLink(forecast: span.forecast, subject: subjectId, period: period) }
             }
             .card(padding: 18, color: Theme.surfaceContainerLow, radius: Theme.radii.xl)
         }
+    }
+}
+
+/// Il collegamento alla previsione della materia: una vista a sé perché `pageRouter` c'è solo dentro la pagina.
+private struct SubjectForecastLink: View {
+    @Environment(\.pageRouter) private var router
+    let forecast: Forecast
+    let subject: Int
+    let period: Int?
+
+    var body: some View {
+        ForecastLink(forecast: forecast) { router?.open(.forecast(subject: subject, period: period)) }
     }
 }
 

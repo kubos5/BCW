@@ -35,7 +35,7 @@ struct DayDetail: View {
             testsAndEvents: events.filter { $0.kind != .homework }
                 .sorted { ($0.kind == .test ? 0 : 1, $0.begin) < ($1.kind == .test ? 0 : 1, $1.begin) },
             completedHomework: homework.filter { preferences.isCompleted($0) }.count,
-            testCount: events.filter { $0.kind == .test }.count,
+            testCount: events.count(where: \.isActiveTest),
             absences: model.absences(on: day),
             lessons: model.lessons(on: day),
             lessonsLoaded: model.hasLoadedLessons(on: day)
@@ -48,6 +48,7 @@ struct DayDetail: View {
         let content = makeContent()
         VStack(alignment: .leading, spacing: 20) {
             hero(content)
+            DaySummaryCard(sentences: model.daySummary(LocalDay(day)))
 
             if !content.hasAgenda && (content.lessons.isEmpty || !isPastOrToday) {
                 emptyState

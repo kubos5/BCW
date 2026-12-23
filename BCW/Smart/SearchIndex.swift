@@ -77,13 +77,13 @@ final class SearchIndex {
 
     convenience init(_ contents: Contents) {
         let docs = Self.docs(contents)
-        self.init(contents, docs: docs, prepared: Self.prepare(docs.map(Self.source), names: Self.names(contents)))
+        self.init(contents, docs: docs, prepared: Self.prepare(docs.map { Self.source($0) }, names: Self.names(contents)))
     }
 
     /// Come `init`, senza fermare l'interfaccia.
     static func make(_ contents: Contents) async -> SearchIndex {
         let docs = docs(contents)
-        let sources = docs.map(source)
+        let sources = docs.map { source($0) }
         let names = names(contents)
         let prepared = await Task.detached(priority: .userInitiated) { prepare(sources, names: names) }.value
         return SearchIndex(contents, docs: docs, prepared: prepared)

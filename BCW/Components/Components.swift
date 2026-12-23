@@ -373,6 +373,8 @@ struct StatTile: View {
     var corners: UnitPoint?
     /// Icona sopra il numero (riquadri stretti, es. tre per riga).
     var vertical = false
+    /// Righe del titolo nei riquadri con l'icona sopra.
+    var titleLines = 1
 
     var body: some View {
         if vertical {
@@ -389,7 +391,7 @@ struct StatTile: View {
                     Text(title)
                         .font(.m3(13, weight: 550))
                         .foregroundStyle(Theme.secondaryInk)
-                        .lineLimit(1)
+                        .lineLimit(titleLines)
                         .minimumScaleFactor(0.8)
                 }
             }

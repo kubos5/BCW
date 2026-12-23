@@ -56,7 +56,7 @@ final class AppleModel: TextGenerator {
         let before = state
         withObservationTracking { _ = state } onChange: { [weak self] in
             // Qui il valore non è ancora cambiato: si rilegge al giro dopo.
-            Task { @MainActor in
+            Task { @MainActor [weak self] in
                 guard let self else { return }
                 if before != .ready, self.state == .ready { self.onReady() }
                 self.follow()
@@ -86,9 +86,9 @@ final class AppleModel: TextGenerator {
         }
         let tuning = SmartDebug.tuning
         let options = if tuning[.topK] == 1 || tuning[.temperature] == 0 {
-            GenerationOptions(sampling: .greedy, maximumResponseTokens: maximumTokens)
+            GenerationOptions(samplingMode: .greedy, maximumResponseTokens: maximumTokens)
         } else {
-            GenerationOptions(sampling: .random(top: tuning[.topK]), temperature: Double(tuning[.temperature]) / 10, maximumResponseTokens: maximumTokens)
+            GenerationOptions(samplingMode: .random(top: tuning[.topK]), temperature: Double(tuning[.temperature]) / 10, maximumResponseTokens: maximumTokens)
         }
         do {
             // Una sessione per domanda: con una sola le domande di prima riempirebbero il contesto.

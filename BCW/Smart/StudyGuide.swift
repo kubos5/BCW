@@ -157,7 +157,7 @@ struct StudyGuide {
         }.sorted { $0.date > $1.date }
     }
 
-    private static func personKey(_ name: String) -> String { SmartText.words(name).sorted().joined(separator: " ") }
+    private nonisolated static func personKey(_ name: String) -> String { SmartText.words(name).sorted().joined(separator: " ") }
 
     private static func searches(for test: AgendaEvent, topic: String?, lessons: [StudyLesson]) -> [String] {
         let subject = test.subjectName.map(SubjectNames.inSentence) ?? ""

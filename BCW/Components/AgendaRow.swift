@@ -5,30 +5,46 @@ import UniformTypeIdentifiers
 
 struct AgendaEventRow: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.pageRouter) private var router
     let event: AgendaEvent
     var showsDate = false
     /// Testo aperto: un tocco sulla riga mostra tutto il testo tagliato (o lo richiude).
     @State private var expanded = false
     @State private var exportingToCalendar = false
+    /// "Cambia giorno…" di un evento che BCW legge male.
+    @State private var pickingDay = false
 
     private var isDone: Bool { model.preferences.isCompleted(event) }
+    /// Una verifica annullata o spostata altrove resta nel suo giorno, sbarrata.
+    private var isGone: Bool { event.kind == .test && !event.isActiveTest }
 
     var body: some View {
         LeadingColumnLayout(spacing: 12) {
             leading
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 8) {
-                    SubjectTag(name: event.title, id: event.subjectId)
-                        .layoutPriority(1)
+                    if event.notice == nil {
+                        SubjectTag(name: event.title, id: event.subjectId)
+                            .layoutPriority(1)
+                    } else {
+                        Text(event.title)
+                            .font(.m3(15, weight: 600))
+                            .foregroundStyle(Theme.ink)
+                    }
                     if event.kind == .test {
                         Pill(text: "Verifica", bold: true)
+                    }
+                    EventChangePill(event: event)
+                    if event.smart != nil {
+                        Spacer(minLength: 0)
+                        SmartMark(event: event)
                     }
                 }
                 Text(event.notes.isEmpty ? "Nessuna descrizione" : event.notes)
                     .font(.m3(15))
                     .lineSpacing(2)
-                    .foregroundStyle(isDone ? Theme.secondaryInk : Theme.ink)
-                    .strikethrough(isDone, color: Theme.secondaryInk)
+                    .foregroundStyle(isDone || isGone ? Theme.secondaryInk : Theme.ink)
+                    .strikethrough(isDone || isGone, color: Theme.secondaryInk)
                     .lineLimit(expanded ? nil : 3)
                     .fixedSize(horizontal: false, vertical: true)
                 if !metadata.isEmpty {
@@ -37,15 +53,33 @@ struct AgendaEventRow: View {
                         .foregroundStyle(Theme.secondaryInk)
                         .padding(.top, 1)
                 }
+                SmartEventNote(event: event)
+                if !isDone, router != nil, model.canStudy(event) {
+                    StudyLink(action: study)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .contentShape(.rect)
         .onTapGesture {
-            withAnimation(Motion.spatial) { expanded.toggle() }
+            // Un promemoria della Bacheca apre la sua comunicazione.
+            if let notice = event.notice, let router {
+                router.open(.notice(notice.noticeId))
+            } else {
+                withAnimation(Motion.spatial) { expanded.toggle() }
+            }
         }
         // Nelle liste segmentate (Dashboard, Agenda, ricerca) si solleva tutta la cella.
         .cellContextMenu {
+            if let notice = event.notice {
+                if let router {
+                    Button { router.open(.notice(notice.noticeId)) } label: { Label("Apri la comunicazione", icon: "megaphone") }
+                }
+                Button { model.noticeDates.forget(event.id) } label: { Label("Togli il promemoria", icon: "trash") }
+            }
+            if router != nil, model.canStudy(event) {
+                Button(action: study) { Label("Cosa studiare", icon: "book") }
+            }
             if event.kind != .event {
                 Button { toggle() } label: {
                     Label(isDone ? "Segna come da fare" : "Segna come fatto", icon: isDone ? "arrowUturn" : "checkCircle")
@@ -54,11 +88,22 @@ struct AgendaEventRow: View {
             Button { addToCalendar() } label: { Label("Aggiungi al Calendario", icon: "calendarPlus") }
             ShareLink(item: shareText) { Label("Condividi", icon: "share") }
             Button { Platform.copy(event.notes) } label: { Label("Copia testo", icon: "copy") }
+            if event.notice == nil, model.preferences.uses(.events) {
+                CorrectionMenu(event: event) { pickingDay = true }
+            }
         }
         .sheet(isPresented: $exportingToCalendar) {
             EventEditor(event: event).ignoresSafeArea()
         }
+        .sheet(isPresented: $pickingDay) {
+            M3DatePickerSheet(selection: event.day) { picked in
+                let day = LocalDay(picked)
+                if day != event.localDay { model.adjust(event) { $0.day = day } }
+            }
+        }
     }
+
+    private func study() { router?.open(.study(event: event.id)) }
 
     private func addToCalendar() {
         exportingToCalendar = true
@@ -67,8 +112,8 @@ struct AgendaEventRow: View {
     @ViewBuilder
     private var leading: some View {
         if event.kind == .event {
-            Icon("calendar", size: 22)
-                .foregroundStyle(Theme.subjectColor(event.subjectId))
+            Icon(event.notice?.date.action.icon ?? "calendar", size: 22)
+                .foregroundStyle(event.notice == nil ? Theme.subjectColor(event.subjectId) : Theme.tertiary)
                 .frame(width: 32, height: 32)
                 .padding(.horizontal, -2)
                 .padding(.top, -4)
@@ -100,8 +145,17 @@ struct AgendaEventRow: View {
     private var metadata: String {
         var parts: [String] = []
         if showsDate { parts.append(event.begin.relativeDayName) }
-        if event.kind != .homework { parts.append(event.timeDescription) }
-        if !event.authorName.isEmpty, event.subjectName != nil { parts.append(event.authorName) }
+        if let notice = event.notice {
+            if notice.date.action.isDeadline {
+                parts.append(event.isFullDay ? "Ultimo giorno" : "Entro le \(event.timeDescription)")
+            } else if !event.isFullDay {
+                parts.append(event.timeDescription)
+            }
+            parts.append("Dalla Bacheca")
+        } else if event.kind != .homework {
+            parts.append(event.timeDescription)
+        }
+        if !event.authorName.isEmpty, event.title != event.authorName { parts.append(event.authorName) }
         // I file e i link del docente di un compito del modulo Compiti si aprono dal sito di Classeviva.
         if event.attachments > 0 {
             parts.append(event.attachments == 1 ? "1 allegato su Classeviva" : "\(event.attachments) allegati su Classeviva")
@@ -127,8 +181,8 @@ extension AgendaEventRow: Equatable {
     }
 }
 
-/// Casella dei compiti: alla pressione si rimpicciolisce, con il velo circolare.
-private struct CheckButtonStyle: ButtonStyle {
+/// Casella dei compiti e delle sessioni di studio: alla pressione si rimpicciolisce, con il velo circolare.
+struct CheckButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .frame(width: 32, height: 32)

@@ -14,27 +14,33 @@ struct TimetableGeneratorSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 20) {
-                    TimetableGenerationFields(settings: $settings, hoursFooter: hoursFooter)
-
-                    VStack(alignment: .leading, spacing: 8) {
-                        Button {
-                            Task { await generate() }
-                        } label: {
-                            Label {
-                                Text("Crea l'anteprima")
-                            } icon: {
-                                if isGenerating { InlineProgress(tint: Theme.onPrimary) } else { Icon("wand") }
-                            }
-                        }
-                        .buttonStyle(.m3(.filled, size: .m, wide: true))
-                        .disabled(isGenerating)
-                        ListFooter("BCW guarda in quale ora si è svolta ogni materia, settimana per settimana, e tiene quelle che si ripetono, ignorando supplenze isolate. Vedrai l'anteprima prima di applicarla.")
-                    }
+                VStack(alignment: .leading, spacing: 20) {
+                    Text("Classeviva dice solo in quale ora della giornata è una lezione: com'è fatta la tua giornata lo decidi qui.")
+                        .font(.m3(14))
+                        .foregroundStyle(Theme.onSurfaceVariant)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 8)
+                    TimetableGenerationFields(settings: $settings)
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 8)
                 .padding(.bottom, 24)
+            }
+            // Il pulsante resta in fondo anche con una giornata piena di intervalli.
+            .safeAreaBar(edge: .bottom) {
+                Button {
+                    Task { await generate() }
+                } label: {
+                    Label {
+                        Text("Crea l'anteprima")
+                    } icon: {
+                        if isGenerating { InlineProgress(tint: Theme.onPrimary) } else { Icon("wand") }
+                    }
+                }
+                .buttonStyle(.m3(.filled, size: .m, wide: true))
+                .disabled(isGenerating)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
             }
             .sheetChrome("Genera l'orario", leading: .close { dismiss() })
             .m3Dialog("Impossibile creare l'orario", isPresented: Binding(get: { errorMessage != nil },
@@ -56,14 +62,6 @@ struct TimetableGeneratorSheet: View {
         .m3Sheet(size: .page)
     }
 
-    private var hoursFooter: String {
-        let aligned = settings.firstHourStart % 30 == 0 && (settings.hourLength == 30 || settings.hourLength == 60)
-        if store.alignment == .automatic && !aligned {
-            return "Con questi orari BCW tiene gli orari esatti: applicando la bozza l'orario passerà da solo dall'allineamento automatico a quello libero, che si cambia in Modifica orario."
-        }
-        return "Classeviva registra solo in quale ora della giornata si svolge una lezione: l'orario si ricava da qui."
-    }
-
     private func generate() async {
         isGenerating = true
         defer { isGenerating = false }
@@ -77,29 +75,8 @@ struct TimetableGeneratorSheet: View {
     }
 }
 
-/// Le impostazioni della generazione (ore di lezione e intervalli), nel foglio e nell'introduzione.
-struct TimetableGenerationFields: View {
-    @Binding var settings: GenerationSettings
-    let hoursFooter: String
-
-    var body: some View {
-        ListGroup("Ore di lezione", footer: hoursFooter) {
-            ListRow("Inizio della prima ora") {
-                TimeField(minutes: $settings.firstHourStart)
-            }
-            StepperRow(title: "Durata di un'ora", value: $settings.hourLength, range: 30...120, step: 5) { "\($0) min" }
-            SelectRow("Lezioni da esaminare", selection: $settings.weeks,
-                      options: [(2, "Ultime 2 settimane", nil), (4, "Ultime 4 settimane", nil), (6, "Ultime 6 settimane", nil),
-                                (10, "Ultime 10 settimane", nil), (0, "Tutto l'anno", nil)])
-        }
-
-        TimetableBreaksGroup(breaks: $settings.breaks,
-                             suggestedStart: settings.firstHourStart + settings.hourLength * 3 - 10)
-    }
-}
-
-/// Gli intervalli fissi da aggiungere ogni giorno di scuola: nella generazione dalle lezioni e
-/// nell'importazione da Class Timetable (richiesta dell'utente, 4.1).
+/// Gli intervalli fissi da aggiungere ogni giorno di scuola nell'importazione da Class Timetable (richiesta
+/// dell'utente, 4.1). La generazione dalle lezioni ha i suoi sulla giornata disegnata (`SchoolDay`).
 struct TimetableBreaksGroup: View {
     @Binding var breaks: [GenerationSettings.BreakRule]
     /// Inizio proposto per il primo intervallo; i successivi due ore dopo il precedente.

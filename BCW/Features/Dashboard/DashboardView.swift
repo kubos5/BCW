@@ -448,7 +448,7 @@ private struct UpcomingDayCard: View {
     var body: some View {
         LeadingColumnLayout(spacing: 12) {
             Button(action: onSelect) {
-                DateBadge(day: day, highlighted: events.contains { $0.kind == .test })
+                DateBadge(day: day, highlighted: events.contains(where: \.isActiveTest))
             }
             .buttonStyle(.pressable(radius: Theme.radii.l, pressed: Theme.radii.m))
             .accessibilityLabel("Vai a \(day.relativeDayName)")
@@ -534,6 +534,8 @@ private struct DashboardChrome<Actions: View>: ViewModifier {
             content.pageChrome(title, style: .inline, jump: jump, actions: actions)
         } else {
             content
+                // Come `pageChrome`, che qui non c'è.
+                .opensPages()
                 .environment(\.pageScroll, scroll)
                 .toolbar(.hidden, for: .navigationBar)
                 .safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: bottomBarInset) }

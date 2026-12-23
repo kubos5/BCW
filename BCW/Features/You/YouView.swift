@@ -106,7 +106,7 @@ struct YouView: View {
     private var groups: some View {
         ForEach(AppSection.Group.allCases) { group in
             ListGroup(group.title) {
-                ForEach(group.sections) { section in
+                ForEach(group.sections(model)) { section in
                     MenuRow(section: section, subtitle: section.subtitle(model), badge: section.badge(model))
                 }
             }

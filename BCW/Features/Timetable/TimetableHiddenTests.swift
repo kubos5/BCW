@@ -196,7 +196,11 @@ struct TestHidingRulesView: View {
         let teachers = Set(tests.map(\.authorName).filter { !$0.isEmpty }).union(current.teachers).sorted()
         // Materie: nome da mostrare per ogni chiave normalizzata.
         var subjectNames: [String: String] = [:]
-        for name in tests.compactMap(\.subjectName) { subjectNames[TimetableEntry.normalized(name)] = name }
+        // La chiave è il nome del registro: rinominando la materia la regola vale ancora.
+        for test in tests {
+            guard let name = test.subjectName else { continue }
+            subjectNames[TimetableEntry.normalized(test.registerSubject ?? name)] = name
+        }
         for key in current.subjects where subjectNames[key] == nil { subjectNames[key] = key.capitalizedFirst }
         let subjects = subjectNames.sorted { $0.value < $1.value }
         let hiddenCount = TimetableHiddenTestsView.items(model: model).filter {

@@ -151,11 +151,11 @@ private extension TimetableGenerator.Slot {
 }
 
 /// La materia di una lezione per il generatore dell'orario: l'id del registro o, senza, il nome.
-struct TimetableSubject: Hashable {
+nonisolated struct TimetableSubject: Hashable {
     let id: Int?
     let name: String
 
-    init(_ lesson: Lesson) {
+    @MainActor init(_ lesson: Lesson) {
         id = lesson.subjectId
         name = lesson.subjectId == nil ? TimetableEntry.normalized(lesson.subjectName) : ""
     }

@@ -865,9 +865,12 @@ struct RegisterTestRow: View {
                 .foregroundStyle(isHidden ? Theme.secondaryInk : Theme.primary)
                 .padding(.top, 2)
             VStack(alignment: .leading, spacing: 2) {
-                Text(test.title)
-                    .font(.m3(15, weight: 600))
-                    .foregroundStyle(Theme.ink)
+                HStack(spacing: 10) {
+                    Text(test.title)
+                        .font(.m3(15, weight: 600))
+                        .foregroundStyle(Theme.ink)
+                    SmartMark(event: test)
+                }
                 Text(test.notes.isEmpty ? "Verifica" : test.notes)
                     .font(.m3(14))
                     .foregroundStyle(isHidden ? Theme.secondaryInk : Theme.ink)
@@ -883,6 +886,7 @@ struct RegisterTestRow: View {
                         .font(.m3(12))
                         .foregroundStyle(Theme.secondaryInk)
                 }
+                SmartEventNote(event: test)
             }
             Spacer(minLength: 4)
             Button(isHidden ? "Mostra" : "Nascondi") {

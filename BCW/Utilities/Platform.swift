@@ -8,6 +8,11 @@ enum Platform {
         UIPasteboard.general.string = text
     }
 
+    /// Chiude la tastiera, qualunque sia il campo attivo.
+    static func dismissKeyboard() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
+
     /// Apre le impostazioni di sistema di BCW (notifiche, attività in diretta).
     static func openNotificationSettings() {
         if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
