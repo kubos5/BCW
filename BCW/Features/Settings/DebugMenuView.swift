@@ -7,8 +7,8 @@ import WidgetKit
 /// come nell'App Store, ora simulata, rete lenta o assente, classe della finestra, animazioni lente),
 /// schermate da aprire (introduzione da un passaggio, BCW+, note di rilascio, avvisi), widget (galleria
 /// nell'app, lezione in corso, ricarica), attività in diretta (prova con un orario finto, chiusura),
-/// notifiche (di prova, novità di nuovo nuove, aggiornamento in background), BCW Companion
-/// (`CompanionDebugSection`) e diagnostica da copiare.
+/// notifiche (di prova, novità di nuovo nuove, aggiornamento in background), domande al modello
+/// (`ModelDebugSection`), BCW Companion (`CompanionDebugSection`) e diagnostica da copiare.
 /// Le prove sono in `DebugOverrides`; nella build dell'App Store questo file non viene compilato.
 struct DebugMenuContent: View {
     @Environment(AppModel.self) private var model
@@ -54,6 +54,7 @@ struct DebugMenuContent: View {
         widgetsSection
         liveActivitySection
         notificationsSection
+        ModelDebugSection()
         if SettingsPane.showsCompanion { CompanionDebugSection() }
         diagnosticsSection
             .task { await refreshStatus() }
@@ -67,7 +68,7 @@ struct DebugMenuContent: View {
     // MARK: BCW+
 
     private var plusSection: some View {
-        ListGroup("BCW+", footer: "Come la build dell'App Store: senza BCW+ orario, widget e attività in diretta sono bloccati, con BCW+ ci sono l'emblema in Tu e il grazie. L'acquisto è finto e riesce subito. La scelta resta anche riaprendo BCW.") {
+        ListGroup("BCW+", footer: "Come la build dell'App Store: senza BCW+ orario, funzioni intelligenti, widget e attività in diretta sono bloccati, con BCW+ ci sono l'emblema in Tu e il grazie. L'acquisto è finto e riesce subito. La scelta resta anche riaprendo BCW.") {
             SelectRow("Build", icon: "workspacePremium", selection: $overrides.plus,
                       options: DebugOverrides.PlusState.allCases.map { ($0, $0.title, nil) })
             ButtonRow("Schermata di BCW+", icon: "sparkles") {
@@ -86,7 +87,7 @@ struct DebugMenuContent: View {
 
     private static let onboardingSteps: [(Int, String)] = [
         (0, "Benvenuto"), (1, "Colori"), (2, "Interfaccia"), (3, "Dashboard"), (4, "Funzioni"),
-        (5, "Notifiche"), (6, "Classeviva"), (7, "Account BCW"), (8, "Orario"), (9, "Fine"),
+        (5, "Notifiche"), (6, "Funzioni intelligenti"), (7, "Modello"), (8, "Classeviva"), (9, "Account BCW"), (10, "Orario"), (11, "Fine"),
     ]
 
     private var screensSection: some View {

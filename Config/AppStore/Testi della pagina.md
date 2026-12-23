@@ -21,11 +21,14 @@ Copyright
 
     2026 kubos5
 
-## Versione 4.0
+## Versione 4.2
 
-Testo promozionale (170 caratteri, 149; si cambia senza una nuova revisione)
+Le funzioni intelligenti (qui sotto, tra quelle di BCW+ e nelle note per la revisione) valgono dalla
+4.2: finché sull'App Store c'è una versione precedente vanno tolte.
 
-    Nuovo: BCW+ sblocca orario, widget e attività in diretta con un acquisto unico. Voti, compiti, verifiche e bacheca restano gratis e senza pubblicità.
+Testo promozionale (170 caratteri, 139; si cambia senza una nuova revisione)
+
+    Nuovo: BCW riconosce le verifiche, riassume la giornata e ti dice cosa studiare. Voti, compiti e bacheca restano gratis e senza pubblicità.
 
 Parole chiave (100 byte, 97; senza spazi, senza le parole già nel nome e nel sottotitolo)
 
@@ -56,6 +59,15 @@ Descrizione (4000 caratteri)
     • Una bozza creata in automatico dalle lezioni registrate
     • Eventi da spostare e ridimensionare trascinandoli
 
+    FUNZIONI INTELLIGENTI (BCW+)
+    • Riconosce le verifiche e i compiti segnati come semplici eventi
+    • Riassunto della giornata in poche frasi
+    • Previsione della media a fine periodo
+    • Cosa studiare per una verifica e un piano di studio
+    • Ricerca con le frasi, come "voti sotto il 6"
+    • Scadenze trovate nelle comunicazioni che apri
+    • Se vuoi, un modello AI che lavora sull'iPhone o un servizio con la tua chiave
+
     WIDGET E ATTIVITÀ IN DIRETTA (BCW+)
     • Widget per la Home e la schermata di blocco: orario, lezione in corso, compiti e verifiche, prossima verifica, media
     • La lezione in corso nella Dynamic Island e sulla schermata di blocco
@@ -82,7 +94,7 @@ Descrizione (4000 caratteri)
     Sull'iPad BCW usa tutto lo schermo: elenchi e dettagli fianco a fianco, la settimana intera nell'orario, la barra di navigazione laterale.
 
     BCW+
-    Orario, widget e attività in diretta si sbloccano con BCW+, un acquisto unico. Tutto il resto è gratis, senza pubblicità.
+    Orario, funzioni intelligenti, widget e attività in diretta si sbloccano con BCW+, un acquisto unico. Tutto il resto è gratis, senza pubblicità.
 
     BCW è un'app non ufficiale per il registro elettronico Classeviva: non è affiliata con Gruppo Spaggiari Parma né approvata da essa.
 
@@ -96,8 +108,10 @@ URL di marketing (facoltativo)
 
 URL della privacy (obbligatorio): una pagina con l'informativa sulla privacy, da pubblicare (per
 esempio nel sito della versione web). Deve dire che senza account BCW le credenziali restano sul
-dispositivo e vanno solo a Classeviva, e che con l'account BCW impostazioni, orario, file e
-credenziali di Classeviva (cifrate) stanno sul server di BCW.
+dispositivo e vanno solo a Classeviva, che i modelli AI sul dispositivo non mandano testi fuori e
+che con un servizio online scelto dall'utente i testi elencati nel consenso vanno a quel servizio, e
+che con l'account BCW impostazioni, orario, file e credenziali di Classeviva (cifrate) stanno sul
+server di BCW.
 
 ## Acquisto in app
 
@@ -105,9 +119,9 @@ Nome visualizzato (35 caratteri, 4)
 
     BCW+
 
-Descrizione (55 caratteri, 48)
+Descrizione (55 caratteri, 50)
 
-    Orario, widget e attività in diretta, per sempre
+    Orario, funzioni intelligenti e widget, per sempre
 
 Immagine promozionale (1024 × 1024): `BCWPlus-1024.png`.
 
@@ -115,11 +129,11 @@ Screenshot per la revisione: `Revisione/BCWPlus-revisione.png` (la schermata di 
 
 Note per la revisione dell'acquisto
 
-    BCW+ si apre da Impostazioni (banner "Acquista BCW+") o toccando la scheda Orario. Sblocca la scheda Orario, i widget e l'attività in diretta.
+    BCW+ si apre da Impostazioni (banner "Acquista BCW+") o toccando la scheda Orario. Sblocca la scheda Orario, le funzioni intelligenti (Impostazioni › Funzioni intelligenti), i widget e l'attività in diretta.
 
 ## Note per la revisione dell'app
 
-    BCW è un client non ufficiale del registro elettronico Classeviva e serve un account di una scuola. Per provare l'app senza account toccate "Prova la demo" nella schermata di accesso: tutte le funzioni mostrano dati di esempio. BCW+ (acquisto unico) sblocca la scheda Orario, i widget e l'attività in diretta; si acquista dal banner in cima alle Impostazioni o dalla scheda Orario.
+    BCW è un client non ufficiale del registro elettronico Classeviva e serve un account di una scuola. Per provare l'app senza account toccate "Prova la demo" nella schermata di accesso: tutte le funzioni mostrano dati di esempio. BCW+ (acquisto unico) sblocca la scheda Orario, le funzioni intelligenti, i widget e l'attività in diretta; si acquista dal banner in cima alle Impostazioni o dalla scheda Orario. Le funzioni intelligenti seguono regole scritte nell'app; un modello AI si aggiunge solo se l'utente lo sceglie: Apple Intelligence, Gemma 4 (un file di dati da 960 MB scaricato dall'app, che lavora sul dispositivo) o un servizio online di cui l'utente mette indirizzo e chiave, dopo un consenso che elenca cosa viene inviato.
 
 ## Immagini
 

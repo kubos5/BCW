@@ -124,7 +124,7 @@ final class SmartAssistant {
     // MARK: Motore al lavoro
 
     /// Il motore scelto, se è pronto. Finché non lo è può lavorare l'altro modello del dispositivo.
-    private var generator: TextGenerator? {
+    var generator: TextGenerator? {
         switch effective {
         case .rules: nil
         case .device: deviceModel.flatMap(readyModel) ?? deviceModels.lazy.compactMap { self.readyModel($0) }.first

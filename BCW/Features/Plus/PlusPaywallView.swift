@@ -2,8 +2,8 @@ import StoreKit
 import SwiftUI
 import WidgetKit
 
-/// La schermata di BCW+ (build dell'App Store): cosa sblocca (orario, attività in diretta, widget),
-/// con due widget veri in anteprima, e l'acquisto unico. Dopo il pagamento diventa un grazie e tutto
+/// La schermata di BCW+ (build dell'App Store): cosa sblocca (orario, funzioni intelligenti,
+/// attività in diretta, widget), con due widget veri in anteprima, e l'acquisto unico. Dopo il pagamento diventa un grazie e tutto
 /// è già sbloccato sotto (`PlusStore.isUnlocked` è osservabile). Si apre dal banner delle Impostazioni,
 /// dalla scheda Orario, dall'introduzione e dai widget bloccati (`bcw://plus`).
 struct PlusPaywallView: View {
@@ -170,7 +170,7 @@ struct PlusPaywallView: View {
                 .padding(.top, landscape ? 0 : 36)
             VStack(spacing: 8) {
                 PlusWordmark(size: 44)
-                Text("L'orario e i widget, per sempre")
+                Text("Orario, widget e funzioni intelligenti, per sempre")
                     .font(.m3(.titleM))
                     .foregroundStyle(Theme.onPrimaryContainer.opacity(0.85))
                     .multilineTextAlignment(.center)
@@ -220,6 +220,9 @@ struct PlusPaywallView: View {
             PlusFeatureRow(icon: "timetable", shape: .cookie9Sided, tint: Theme.subject(3),
                            title: "Orario",
                            text: "Tieni traccia delle materie della settimana con note, file, e intervalli. Scegli i tuoi colori con le palette personalizzate, e lascia che BCW inserisca i dati in automatico.")
+            PlusFeatureRow(icon: "sparkles", shape: .softBurst, tint: Theme.subject(4),
+                           title: "Funzioni intelligenti",
+                           text: "BCW riconosce le verifiche segnate male, riassume la giornata, prevede la media e ti aiuta a studiare. Puoi aggiungere anche un modello AI, \(WindowClass.isPad ? "sull'iPad" : "sull'iPhone") o con la tua chiave.")
             PlusFeatureRow(icon: "lockClock", shape: .sunny, tint: Theme.subject(5),
                            title: "Attività in diretta",
                            text: WindowClass.isPad
@@ -383,7 +386,7 @@ private struct PlusThanksView: View {
                     Text("Grazie!")
                         .font(.m3(36, weight: 600, rounded: true))
                         .foregroundStyle(Theme.ink)
-                    Text("BCW+ è attiva: l'orario, l'attività in diretta e i widget sono sbloccati.")
+                    Text("BCW+ è attiva: l'orario, le funzioni intelligenti, l'attività in diretta e i widget sono sbloccati.")
                         .font(.m3(.bodyL))
                         .foregroundStyle(Theme.onSurfaceVariant)
                         .multilineTextAlignment(.center)
@@ -396,6 +399,9 @@ private struct PlusThanksView: View {
                     ToggleRow("Mostra attività in diretta",
                               subtitle: WindowClass.isPad ? "Nella schermata di blocco" : "Nella Dynamic Island e nella schermata di blocco",
                               icon: "lockClock", isOn: $preferences.liveActivities)
+                    ListRow("Aggiungi un modello AI", subtitle: "Se vuoi, in Impostazioni › Funzioni intelligenti") {
+                        FormIcon("sparkles")
+                    } trailing: { EmptyView() }
                     ListRow("Aggiungi i widget",
                             subtitle: "Tieni premuto uno spazio vuoto della Home, poi Modifica › Aggiungi widget e cerca BCW.") {
                         FormIcon("widgets")

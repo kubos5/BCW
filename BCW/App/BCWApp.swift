@@ -168,6 +168,7 @@ struct RootView: View {
             #if DEBUG
             // Per le prove: `-BCWPaywall YES` apre la schermata di BCW+ (build dell'App Store).
             if UserDefaults.standard.bool(forKey: "BCWPaywall") { PlusStore.shared.presentPaywall() }
+            Task { await ModelProbe.runIfRequested(model.smart) }
             // `-BCWOpenFile /percorso/Orario.timetable` fa come "Apri con BCW" da un'altra app.
             if let path = UserDefaults.standard.string(forKey: "BCWOpenFile") {
                 try? await Task.sleep(for: .seconds(1))

@@ -224,7 +224,7 @@ final class GemmaModel: TextGenerator {
     }
 
     /// Serve la memoria, o BCW va in secondo piano, dove iOS la ferma: `SmartAssistant` richiede dopo ciò che manca.
-    private func stop() {
+    func stop() {
         for question in questions.values { question.cancel() }
         guard isLoaded || !questions.isEmpty else { return }
         enqueue { [self] in unload() }

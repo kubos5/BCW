@@ -6,7 +6,7 @@ import SwiftUI
 /// - **GitHub** (schema "BCW", configurazioni Debug e Release): tutto sbloccato, con l'avviso delle
 ///   nuove versioni pubblicate su GitHub (`UpdateChecker`).
 /// - **App Store** (schema "BCW App Store", configurazioni Debug-AppStore e Release-AppStore, che
-///   aggiungono la condizione di compilazione `APPSTORE`): orario, widget e attività in diretta con
+///   aggiungono la condizione di compilazione `APPSTORE`): orario, funzioni intelligenti, widget e attività in diretta con
 ///   BCW+ (acquisto unico, `PlusStore`), niente avviso delle nuove versioni (le installa l'App Store).
 enum BuildVariant {
     case github, appStore
