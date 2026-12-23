@@ -250,6 +250,7 @@ struct YouView: View {
         case "materiale": DidacticsView()
         case "lezioni": LessonsView()
         case "agenda": AgendaListView()
+        case "piano": StudyPlanView()
         case "materie": SubjectsView()
         case "libri": SchoolbooksView()
         case "calendario": SchoolCalendarView()

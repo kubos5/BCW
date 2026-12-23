@@ -65,6 +65,7 @@ private struct NoticeRouteView: View {
     var body: some View {
         if let notice = model.notices.first(where: { $0.id == id }) {
             NoticeDetailView(notice: notice)
+                .themedBackground()
                 .pageChrome("", style: .inline)
         } else {
             EmptyState("Comunicazione non trovata", icon: "megaphone", description: "Forse la scuola l'ha tolta dalla Bacheca.")

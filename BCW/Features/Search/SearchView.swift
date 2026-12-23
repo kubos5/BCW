@@ -428,6 +428,7 @@ private struct SearchGroup: View {
         case .notice(let notice):
             NavigationLink {
                 NoticeDetailView(notice: notice)
+                    .themedBackground()
                     .pageChrome("", style: .inline)
             } label: {
                 NavigationRow(notice.title, subtitle: [notice.category, notice.publishedAt?.shortDay].compactMap(\.self).joined(separator: " · "),

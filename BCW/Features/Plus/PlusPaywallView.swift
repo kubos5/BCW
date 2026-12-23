@@ -174,6 +174,8 @@ struct PlusPaywallView: View {
                     .font(.m3(.titleM))
                     .foregroundStyle(Theme.onPrimaryContainer.opacity(0.85))
                     .multilineTextAlignment(.center)
+                    // Su una riga sola arrivava ai bordi della card.
+                    .padding(.horizontal, 32)
             }
             .padding(.bottom, landscape ? 0 : 26)
         }

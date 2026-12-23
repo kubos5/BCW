@@ -396,7 +396,8 @@ struct StatTile: View {
                 }
             }
             .padding(16)
-            .frame(maxWidth: .infinity, maxHeight: fillsHeight ? .infinity : nil, alignment: .leading)
+            // In alto: con un titolo su una riga accanto a uno su due, icone e numeri restano alla stessa altezza.
+            .frame(maxWidth: .infinity, maxHeight: fillsHeight ? .infinity : nil, alignment: .topLeading)
             .background(Theme.card, in: tileShape)
             .contentShape(tileShape)
         } else {

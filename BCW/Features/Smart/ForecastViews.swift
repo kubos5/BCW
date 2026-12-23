@@ -505,7 +505,7 @@ private struct CountedGradeRow: View {
                     }
                     .frame(width: 72, height: 8)
                     .accessibilityElement()
-                    .accessibilityLabel("Conta il \(Int((counted.importance * 100).rounded())) per cento del voto che pesa di più")
+                    .accessibilityLabel("Peso: \(Int((counted.importance * 100).rounded())) per cento del voto che pesa di più")
             }
         }
     }

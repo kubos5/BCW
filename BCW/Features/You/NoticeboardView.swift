@@ -69,6 +69,7 @@ struct NoticeboardView: View {
         .task(id: model.notices) { await model.noticeDates.readTitles() }
         .navigationDestination(item: $collapsedNotice) { notice in
             NoticeDetailView(notice: notice)
+                .themedBackground()
                 .pageChrome("", style: .inline)
                 // Di nuovo affiancata si chiude da sé e la comunicazione (ancora `selected`)
                 // ricompare nel pannello.

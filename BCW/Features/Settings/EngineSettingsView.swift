@@ -295,7 +295,11 @@ private struct CloudEngineSection: View {
                 ButtonRow("Rivedi cosa esce dal dispositivo", icon: "info", subtitle: "È cambiato: fino ad allora lavorano le regole") { setup = .consent }
             }
             Button { setup = .edit } label: {
-                NavigationRow("Indirizzo, modello e chiave", subtitle: "\(host) · \(smart.cloud.model)", icon: "key")
+                // L'icona come nelle altre voci del gruppo, così i testi sono allineati.
+                ListRow("Indirizzo, modello e chiave", subtitle: "\(host) · \(smart.cloud.model)") { FormIcon("key") } trailing: {
+                    Icon("chevronRight", size: 20)
+                        .foregroundStyle(Theme.onSurfaceVariant)
+                }
             }
             .buttonStyle(.listRow)
             ButtonRow(isTesting ? "Provo il servizio…" : "Prova il servizio", icon: "send", subtitle: "Manda una frase d'esempio, non i tuoi dati", action: test)
