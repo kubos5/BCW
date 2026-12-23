@@ -160,11 +160,7 @@ final class TimetableStore {
 
     private func rebuildIndex() {
         byWeekday = Dictionary(grouping: timetable.entries, by: \.weekday)
-            .mapValues { $0.sorted(by: Self.order) }
-    }
-
-    nonisolated static func order(_ a: TimetableEntry, _ b: TimetableEntry) -> Bool {
-        (a.start, a.end, a.displayTitle) < (b.start, b.end, b.displayTitle)
+            .mapValues { $0.sorted(by: TimetableEntry.order) }
     }
 
     // MARK: Lettura
@@ -600,7 +596,7 @@ final class TimetableStore {
     /// accostati (es. due ore di matematica) prendono lo stesso colore.
     func applyPalette(_ paletteID: String?, to ids: [UUID]) {
         let selected = ids.compactMap { id in timetable.entries.first { $0.id == id } }
-            .sorted(by: Self.order)
+            .sorted(by: TimetableEntry.order)
         let positions = Self.seriesPositions(selected)
         mutate { table in
             for (offset, entry) in selected.enumerated() {
@@ -615,7 +611,7 @@ final class TimetableStore {
         }
     }
 
-    /// Posizione di ogni evento nella serie (gli eventi vanno passati in ordine, `order`): gli
+    /// Posizione di ogni evento nella serie (gli eventi vanno passati in ordine, `TimetableEntry.order`): gli
     /// eventi uguali accostati contano una volta sola.
     static func seriesPositions(_ entries: [TimetableEntry]) -> (index: [Int], count: Int) {
         var indexes: [Int] = []
@@ -791,7 +787,7 @@ struct TimetableDraft {
     var to: Date
 
     func entries(weekday: Int) -> [TimetableEntry] {
-        entries.filter { $0.weekday == weekday }.sorted(by: TimetableStore.order)
+        entries.filter { $0.weekday == weekday }.sorted(by: TimetableEntry.order)
     }
 }
 

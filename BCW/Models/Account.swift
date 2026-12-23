@@ -97,14 +97,25 @@ struct CardResponse: Decodable {
 
 struct Subject: Decodable, Identifiable, Hashable {
     let id: Int
-    let name: String
+    /// Il nome scelto dall'utente, se l'ha cambiato (`SubjectNaming`), altrimenti quello del registro.
+    var name: String
+    let registerName: String
     let order: Int
     let teachers: [String]
+
+    init(id: Int, name: String, order: Int = 0, teachers: [String] = []) {
+        self.id = id
+        self.name = name
+        registerName = name
+        self.order = order
+        self.teachers = teachers
+    }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: AnyKey.self)
         id = c.int("id") ?? 0
-        name = (c.string("description") ?? "").sentenceCased
+        registerName = (c.string("description") ?? "").sentenceCased
+        name = registerName
         order = c.int("order") ?? 0
         teachers = c.array("teachers", of: TeacherDTO.self).map(\.name)
     }

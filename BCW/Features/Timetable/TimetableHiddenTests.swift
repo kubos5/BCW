@@ -99,7 +99,7 @@ struct TimetableHiddenTestsView: View {
     static func items(model: AppModel) -> [Item] {
         let store = model.timetable
         return model.agenda.filter { $0.kind == .test }.sorted { $0.begin < $1.begin }.map { test in
-            let unmatched = !TimetableDayContent.match([test], to: store.entries(on: test.begin)).unmatched.isEmpty
+            let unmatched = !TimetableEntry.match([test], to: store.entries(on: test.begin)).unmatched.isEmpty
             return Item(test: test, reason: store.hiddenReason(for: test, unmatched: unmatched), unmatched: unmatched)
         }
     }

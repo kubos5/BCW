@@ -3,17 +3,26 @@ import Foundation
 struct AgendaEvent: Decodable, Identifiable, Hashable {
     let id: Int
     let code: String
-    let begin: Date
-    let end: Date
+    private(set) var begin: Date
+    private(set) var end: Date
     let isFullDay: Bool
     let notes: String
     let authorName: String
     let classDescription: String?
-    let subjectId: Int?
-    let subjectName: String?
+    var subjectId: Int?
+    var subjectName: String?
     let homeworkId: Int?
     /// File e link del docente di un compito del modulo Compiti (sono sul sito di Classeviva).
     let attachments: Int
+    /// Il tipo che dice il registro, o quello letto da BCW (`SmartAgenda`, dalla 4.2).
+    var kind = Kind.event
+    /// Come BCW ha letto l'evento, se è diverso da com'è sul registro (dalla 4.2): tipo, materia ricavata,
+    /// spostamenti e domande. `nil` negli eventi che restano com'erano.
+    var smart: SmartInfo?
+    /// Un promemoria preso da una circolare della Bacheca: non è un evento del registro.
+    var notice: NoticeReminder?
+    /// Il nome della materia sul registro, se l'utente l'ha cambiato (`SubjectNaming`).
+    var registerSubject: String?
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: AnyKey.self)
@@ -29,6 +38,25 @@ struct AgendaEvent: Decodable, Identifiable, Hashable {
         homeworkId = c.int("homeworkId")
         id = c.int("evtId") ?? StableID.make(code, notes, CVDate.dayKey(begin))
         attachments = 0
+        kind = registerKind
+    }
+
+    /// La data di una circolare che l'utente vuole ricordare, come evento dell'agenda (4.2).
+    init(notice: NoticeReminder) {
+        let date = notice.date
+        id = notice.id
+        code = "BCWNT"
+        begin = date.day.date.addingTimeInterval(TimeInterval((date.minute ?? 0) * 60))
+        end = begin
+        isFullDay = date.minute == nil
+        notes = date.quote
+        authorName = date.fullTitle
+        classDescription = nil
+        subjectId = nil
+        subjectName = nil
+        homeworkId = nil
+        attachments = 0
+        self.notice = notice
     }
 
     /// Un compito del modulo Compiti come evento dell'agenda (issue 16), nel giorno di consegna.
@@ -45,6 +73,16 @@ struct AgendaEvent: Decodable, Identifiable, Hashable {
         subjectName = homework.subjectName
         homeworkId = homework.id
         attachments = homework.attachments
+        kind = registerKind
+    }
+
+    /// L'evento in un altro giorno, alla stessa ora.
+    func moved(to day: LocalDay) -> AgendaEvent {
+        var copy = self
+        let days = day - localDay
+        copy.begin = begin.adding(days: days)
+        copy.end = end.adding(days: days)
+        return copy
     }
 
     /// Eventi di `agenda/all` più i compiti del modulo Compiti, in ordine. Un compito che l'agenda ha già
@@ -88,7 +126,7 @@ struct AgendaEvent: Decodable, Identifiable, Hashable {
 
     /// Classeviva distingue i compiti (AGHW, e NEWDC quelli del modulo Compiti) dagli altri eventi
     /// (AGNT/AGCR); le verifiche non hanno un codice dedicato, quindi le riconosciamo dal testo.
-    var kind: Kind {
+    private var registerKind: Kind {
         if code == "AGHW" || code == Self.homeworkModuleCode { return .homework }
         let text = notes.lowercased()
         let testWords = ["verifica", "compito in classe", "interrogazion", "test ", "prova scritta",
@@ -102,9 +140,13 @@ struct AgendaEvent: Decodable, Identifiable, Hashable {
     }
 
     var day: Date { begin.startOfDay }
+    var localDay: LocalDay { LocalDay(begin) }
 
     var title: String {
-        subjectName ?? (authorName.isEmpty ? "Evento" : authorName)
+        if let subjectName { return subjectName }
+        // Il docente insegna più materie e non si capisce quale: si dicono tutte, mai il suo nome.
+        if let options = smart?.subjectOptions, !options.isEmpty { return SubjectNames.either(options) }
+        return authorName.isEmpty ? "Evento" : authorName
     }
 
     var timeDescription: String {
@@ -126,12 +168,12 @@ struct Lesson: Decodable, Identifiable, Hashable {
     let id: Int
     let date: Date
     let code: String
-    let hour: Int
-    let duration: Double
+    var hour: Int
+    var duration: Double
     let classDescription: String?
-    let authorName: String
-    let subjectId: Int?
-    let subjectName: String
+    var authorName: String
+    var subjectId: Int?
+    var subjectName: String
     let type: String
     let topic: String
 

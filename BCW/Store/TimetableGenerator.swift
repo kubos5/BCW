@@ -11,6 +11,9 @@ import Foundation
 ///   settimane osservate, così supplenze e recuperi isolati vengono ignorati;
 /// - se due materie occupano stabilmente la stessa ora (es. compresenze, gruppi divisi)
 ///   entrano entrambe e l'orario le mostra affiancate;
+/// - prima di contare, supplenze e attività di tutti tornano alla materia del docente di quell'ora
+///   (`EffectiveSubjects`, 4.2);
+/// - dove l'utente lo chiede, un modello sceglie tra le materie viste a quell'ora (`choices`, 4.2);
 /// - l'orario delle ore si ricava da inizio della prima ora e durata di un'ora.
 enum TimetableGenerator {
     struct Result {
@@ -24,34 +27,39 @@ enum TimetableGenerator {
     static let parallelThreshold = 0.6
     static let halfLifeWeeks = 4.0
 
-    static func generate(from lessons: [Lesson], settings: GenerationSettings, today: Date = Date()) -> Result {
-        struct SubjectKey: Hashable {
-            let id: Int?
-            let name: String
-        }
+    /// Quanto conta un giorno: la metà ogni 4 settimane.
+    static func weight(of day: LocalDay, today: LocalDay) -> Double {
+        pow(0.5, Double(max(0, today - day)) / 7 / halfLifeWeeks)
+    }
 
+    /// Un'ora della settimana: 1 = lunedì, 1 = prima ora.
+    struct Slot: Hashable {
+        let weekday: Int
+        let hour: Int
+    }
+
+    /// `choices`: le ore decise da un modello (`TimetableEvidence`); vuoto = nessuna lezione. Le altre le decide il conteggio.
+    static func generate(from lessons: [Lesson], settings: GenerationSettings, today: LocalDay = .today,
+                         choices: [Slot: [TimetableSubject]] = [:]) -> Result {
         // Lezioni per giorno; una materia conta una volta per ora e per giorno.
-        let byDay = Dictionary(grouping: lessons.filter { $0.hour > 0 }) { $0.day }
+        let byDay = Dictionary(grouping: lessons.filter { $0.hour > 0 }) { LocalDay($0.date) }
         // weekday → ora → materia → peso
-        var scores: [Int: [Int: [SubjectKey: Double]]] = [:]
+        var scores: [Int: [Int: [TimetableSubject: Double]]] = [:]
         // weekday → somma dei pesi dei giorni osservati
         var observed: [Int: Double] = [:]
-        var names: [SubjectKey: [String: Int]] = [:]
-        var teachers: [SubjectKey: [String: Int]] = [:]
+        var names: [TimetableSubject: [String: Int]] = [:]
+        var teachers: [TimetableSubject: [String: Int]] = [:]
 
         for (day, dayLessons) in byDay {
-            let weekday = day.timetableWeekday
-            let weeksAgo = max(0, today.startOfDay.timeIntervalSince(day)) / (7 * 86_400)
-            let weight = pow(0.5, weeksAgo / halfLifeWeeks)
+            let weekday = day.weekday
+            let weight = weight(of: day, today: today)
             observed[weekday, default: 0] += weight
             var counted = Set<String>()
             for lesson in dayLessons {
-                let key = SubjectKey(id: lesson.subjectId,
-                                     name: lesson.subjectId == nil ? TimetableEntry.normalized(lesson.subjectName) : "")
+                let key = TimetableSubject(lesson)
                 names[key, default: [:]][lesson.subjectName, default: 0] += 1
                 if !lesson.authorName.isEmpty { teachers[key, default: [:]][lesson.authorName, default: 0] += 1 }
-                let length = max(1, Int(lesson.duration.rounded()))
-                for hour in lesson.hour..<(lesson.hour + length) {
+                for hour in lesson.hours {
                     let mark = "\(hour)|\(key.id ?? 0)|\(key.name)"
                     guard counted.insert(mark).inserted else { continue }
                     scores[weekday, default: [:]][hour, default: [:]][key, default: 0] += weight
@@ -70,10 +78,13 @@ enum TimetableGenerator {
                 let ranked = candidates.sorted {
                     $0.value != $1.value ? $0.value > $1.value : mostCommon(names[$0.key]) < mostCommon(names[$1.key])
                 }
-                guard let best = ranked.first, best.value >= threshold * total else { continue }
-                var chosen = [best.key]
-                for other in ranked.dropFirst() where other.value >= parallelThreshold * total {
-                    chosen.append(other.key)
+                let chosen: [TimetableSubject]
+                if let choice = choices[Slot(weekday: weekday, hour: hour)] {
+                    chosen = choice.filter { candidates[$0] != nil }
+                } else if let best = ranked.first, best.value >= threshold * total {
+                    chosen = [best.key] + ranked.dropFirst().filter { $0.value >= parallelThreshold * total }.map(\.key)
+                } else {
+                    chosen = []
                 }
                 let start = settings.firstHourStart + (hour - 1) * settings.hourLength
                 let end = start + settings.hourLength
@@ -114,67 +125,5 @@ enum TimetableGenerator {
         let to = today.startOfDay
         guard settings.weeks > 0 else { return (schoolStart, to) }
         return (max(schoolStart, to.adding(days: -7 * settings.weeks)), to)
-    }
-}
-
-extension AppModel {
-    /// Perché non si può ricavare una bozza dell'orario.
-    enum TimetableDraftError: LocalizedError {
-        case download(String), noLessons, irregular
-
-        var errorDescription: String? {
-            switch self {
-            case let .download(reason): "Non riesco a scaricare le lezioni: \(reason)"
-            case .noLessons: "Non ci sono lezioni registrate nel periodo scelto. Riprova più avanti o esamina un periodo più lungo."
-            case .irregular: "Le lezioni registrate sono troppo poche o troppo irregolari per ricavare un orario. Prova a esaminare un periodo più lungo."
-            }
-        }
-    }
-
-    /// Scarica le lezioni registrate e ne ricava una bozza dell'orario, sempre con gli orari esatti delle
-    /// ore indicate: se non stanno nell'allineamento automatico, applicandola l'orario passa a quello
-    /// libero (`TimetableStore.applyDraft`, richiesta dell'utente). Prima, dalla scheda Orario, le lezioni
-    /// venivano spostate all'ora o alla mezz'ora più vicina.
-    func makeTimetableDraft(settings: GenerationSettings) async throws -> TimetableDraft {
-        let range = TimetableGenerator.range(for: settings)
-        let lessons: [Lesson]
-        do {
-            lessons = try await fetchLessons(from: range.from, to: range.to)
-        } catch {
-            throw TimetableDraftError.download(error.localizedDescription)
-        }
-        let result = TimetableGenerator.generate(from: lessons, settings: settings)
-        guard !result.entries.isEmpty else {
-            throw lessons.isEmpty ? TimetableDraftError.noLessons : TimetableDraftError.irregular
-        }
-        return TimetableDraft(entries: result.entries, settings: settings, analyzedDays: result.analyzedDays,
-                              from: range.from, to: range.to)
-    }
-
-    /// C'è già un orario per l'account attivo: su questo dispositivo o, con l'account BCW, sul server
-    /// (appena entrati la sincronizzazione può non averlo ancora scaricato). L'introduzione salta allora
-    /// il passaggio dell'orario (richiesta dell'utente, 4.0). Al massimo 4 secondi di attesa.
-    func hasTimetableData() async -> Bool {
-        if !timetable.timetable.isEmpty || timetable.draft != nil { return true }
-        guard let cloud, let id = activeAccountID, !isDemo, preferences.syncs(.timetable),
-              accounts.contains(where: { $0.id == id }) else { return false }
-        let token = cloud.token
-        return await withTaskGroup(of: Bool?.self) { group in
-            group.addTask { @MainActor in
-                guard let document = try? await BCWAPI.document(token: token, path: "/sync/timetable/\(id)"),
-                      document.version > 0, let data = document.data,
-                      let remote = try? TimetableBackup.decoder().decode(Timetable.self, from: data) else { return false }
-                return !remote.isEmpty
-            }
-            group.addTask {
-                try? await Task.sleep(for: .seconds(4))
-                return nil
-            }
-            let first = await group.next() ?? nil
-            group.cancelAll()
-            // Senza risposta in tempo si guarda di nuovo il dispositivo (la sincronizzazione può essere
-            // arrivata nel frattempo).
-            return first ?? !self.timetable.timetable.isEmpty
-        }
     }
 }

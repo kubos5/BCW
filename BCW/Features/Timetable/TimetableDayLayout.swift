@@ -41,8 +41,8 @@ struct TimetableLayout {
     ///   separa, così compare tra i due. Nella vista Giorno gli intervalli stanno sopra le lezioni
     ///   e il gruppo resta unito.
     init(entries: [TimetableEntry], splitAtBreaks: Bool = false) {
-        let lessons = entries.filter { !$0.isBreak }.sorted(by: TimetableStore.order)
-        let breaks = entries.filter(\.isBreak).sorted(by: TimetableStore.order)
+        let lessons = entries.filter { !$0.isBreak }.sorted(by: TimetableEntry.order)
+        let breaks = entries.filter(\.isBreak).sorted(by: TimetableEntry.order)
         self.breaks = breaks
         /// Un intervallo cade sul passaggio tra due eventi che si toccano a questo minuto.
         func breakFalls(at junction: Int) -> Bool {
@@ -167,7 +167,7 @@ struct TimetableDayContent: Equatable {
         isDraft = store.draft != nil
 
         let tests = model.events(on: day).filter { $0.kind == .test }
-        let match = Self.match(tests, to: entries)
+        let match = TimetableEntry.match(tests, to: entries)
         var visible: [UUID: [AgendaEvent]] = [:]
         var hidden: [UUID: [AgendaEvent]] = [:]
         for (id, events) in match.matched {
@@ -199,38 +199,6 @@ struct TimetableDayContent: Equatable {
         lhs.day == rhs.day && lhs.entries == rhs.entries && lhs.isDraft == rhs.isDraft
             && lhs.registerTests == rhs.registerTests && lhs.hiddenTests == rhs.hiddenTests
             && lhs.unmatchedTests == rhs.unmatchedTests && lhs.badges == rhs.badges
-    }
-
-    /// Collega le verifiche agli eventi della stessa materia: a quello in corso all'ora della
-    /// verifica, se c'è, altrimenti al primo della giornata.
-    static func match(_ tests: [AgendaEvent], to entries: [TimetableEntry])
-        -> (matched: [UUID: [AgendaEvent]], unmatched: [AgendaEvent]) {
-        var matched: [UUID: [AgendaEvent]] = [:]
-        var unmatched: [AgendaEvent] = []
-        let lessons = entries.filter { !$0.isBreak }.sorted(by: TimetableStore.order)
-        for test in tests {
-            let candidates = lessons.filter { subjectMatches($0, test) }
-            guard let first = candidates.first else {
-                unmatched.append(test)
-                continue
-            }
-            let minute = TimeOfDay.minutes(of: test.begin)
-            let timed = !test.isFullDay && minute > 0
-                ? candidates.first { $0.start <= minute && minute < $0.end } : nil
-            matched[(timed ?? first).id, default: []].append(test)
-        }
-        return (matched, unmatched)
-    }
-
-    static func subjectMatches(_ entry: TimetableEntry, _ event: AgendaEvent) -> Bool {
-        if let a = entry.subjectId, let b = event.subjectId { return a == b }
-        let entryName = entry.matchKey
-        let eventName = TimetableEntry.normalized(event.subjectName ?? "")
-        guard !entryName.isEmpty, !eventName.isEmpty else { return false }
-        if entryName == eventName { return true }
-        // "Inglese" e "Lingua e cultura straniera (inglese)".
-        return (entryName.count >= 4 && eventName.contains(entryName))
-            || (eventName.count >= 4 && entryName.contains(eventName))
     }
 
     /// Lezioni del giorno (i gruppi contano una volta) per l'intestazione.

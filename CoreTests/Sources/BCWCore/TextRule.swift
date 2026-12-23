@@ -1,0 +1,1 @@
+../../../BCW/Smart/TextRule.swift
