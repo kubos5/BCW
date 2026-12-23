@@ -1,9 +1,10 @@
 #if DEBUG
-import Foundation
+import UIKit
 
 /// Le domande di prova a un modello vero (solo sviluppo): `-BCWModelProbe apple|gemma` fa tutte quelle del file
 /// `-BCWModelProbeFile` (di serie `prove-modello.json` nei Documenti di BCW) e scrive nella console, con `BCW-PROBE`,
-/// risposte, risposte attese, tempi e memoria. Gemma prima si scarica, se manca.
+/// risposte, risposte attese, tempi e memoria. Gemma prima si scarica, se manca. Intanto lo schermo resta acceso: a
+/// schermo bloccato iOS sospende BCW.
 enum ModelProbe {
     private struct Question: Decodable {
         let domanda: String
@@ -26,6 +27,8 @@ enum ModelProbe {
         let defaults = UserDefaults.standard
         guard let device = defaults.string(forKey: "BCWModelProbe").flatMap(DeviceModel.init(rawValue:)) else { return }
         let file = defaults.string(forKey: "BCWModelProbeFile").map { URL(filePath: $0) } ?? .documentsDirectory.appending(path: "prove-modello.json")
+        UIApplication.shared.isIdleTimerDisabled = true
+        defer { UIApplication.shared.isIdleTimerDisabled = false }
         do {
             let questions = try JSONDecoder().decode([Question].self, from: Data(contentsOf: file))
             log("\(device.title), \(questions.count) domande, memoria \(footprint())")
