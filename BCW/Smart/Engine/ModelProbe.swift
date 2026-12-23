@@ -18,7 +18,7 @@ enum ModelProbe {
 
         init(from decoder: Decoder) throws {
             let value = try decoder.singleValueContainer()
-            text = (try? value.decode(String.self)) ?? String(try value.decode(Int.self))
+            text = try (try? value.decode(String.self)) ?? String(value.decode(Int.self))
         }
     }
 
