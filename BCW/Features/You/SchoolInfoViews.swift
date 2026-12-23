@@ -176,7 +176,7 @@ private struct BookRow: View {
 
     var body: some View {
         // Il nome scelto dall'utente per la materia, come nel resto dell'app.
-        let subject = book.subject.map(model.preferences.subjectNames.name(of:))
+        let subject = model.preferences.subjectNames.name(of: book.subject)
         VStack(alignment: .leading, spacing: 5) {
             HStack(alignment: .firstTextBaseline) {
                 Text(book.title)
