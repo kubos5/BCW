@@ -1690,7 +1690,13 @@ lavorare su iOS.
   domande una per una.
 - Modello di Apple (simulatore dell'iPhone 17, con Apple Intelligence del Mac): avvisi 42 giusti su 47, date delle
   comunicazioni 10 su 10, orario 16 ore su 21, nomi delle materie 5 su 9; deboli gli argomenti vicini e le parole per la
-  ricerca (per "rivoluzione industriale" anche nomi che non c'entrano). Gemma sull'iPhone e i tempi su un iPhone vero non
-  sono ancora provati.
+  ricerca (per "rivoluzione industriale" anche nomi che non c'entrano). Tempi su un iPhone vero non provati.
+- Gemma sull'iPhone 15 (dicembre 2026, build di prova con `v4.2-spid-cie` unito in locale): avvisi 44 su 47, date 9 su 10,
+  orario 18 ore su 21, nomi delle materie 6 su 9 (TPS diventa "Informatica"); gli argomenti vicini ne hanno uno o due di
+  troppo, le parole per la ricerca sono quasi tutte utili. Risposte identiche rifacendo la prova. Download in Wi-Fi meno di
+  un minuto con il controllo del file, prima domanda 3,3–4,8 s, le altre 1,7–5,2 s, memoria al massimo 202 MB (letta alla
+  fine di ogni risposta; i pesi, letti dal file, non contano).
+- Unendo `v4.2-spid-cie` c'è un solo conflitto, in `AppModel.loadGrades`/`loadGradeList`: vale la forma con `section:` e
+  `failures`, ma si assegnano `registerSubjects` e `registerGrades` (`subjects` e `grades` qui sono ricavati).
 - Prove delle schermate (solo DEBUG): `-BCWAppleModel unsupported|turnedOff|preparing|ready` e `-BCWGemma
   missing|waiting|downloading|checking|ready|failed` fingono lo stato dei modelli.
