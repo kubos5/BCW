@@ -1,7 +1,7 @@
 import Foundation
 
 /// Dove arriverà una media: un intervallo, non un numero solo, perché i voti che mancano non si conoscono.
-struct Forecast: Hashable {
+nonisolated struct Forecast: Hashable {
     let low: Double
     let high: Double
     let expected: Double
