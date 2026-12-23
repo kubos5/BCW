@@ -15,6 +15,13 @@ final class AppModel {
     var phase: Phase = .launching
     private(set) var isDemo = false
     private(set) var client: ClassevivaClient?
+    /// Le richieste a Classeviva (con `-BCWIdentityFake` un server finto).
+    private func makeTransport() -> Transport {
+        #if DEBUG && os(iOS)
+        if let transport = IdentityLoginTests.transport { return transport }
+        #endif
+        return URLSessionTransport(baseURL: ClassevivaClient.officialBaseURL)
+    }
     let preferences = Preferences()
     /// Orario settimanale dell'account attivo (sul dispositivo; con l'account BCW anche sul server).
     let timetable = TimetableStore()
@@ -90,7 +97,14 @@ final class AppModel {
     var isRefreshing = false
     var isOffline = false
     var lastUpdated: Date?
+    /// Un problema di tutto l'aggiornamento (rete, accesso).
     var lastError: String?
+    /// Le sezioni che l'ultima volta non si sono aggiornate, con la risposta di Classeviva.
+    private(set) var failures: [RegisterSection: String] = [:]
+    /// L'accesso con SPID o CIE non si rinnova più: l'avviso propone di rifarlo.
+    private(set) var identityExpired = false
+    /// L'avviso in cima a Dashboard e Voti (su Apple Watch in Altro).
+    var refreshMessage: String? { lastError ?? RegisterSection.failureMessage(failures, finished: !isRefreshing) }
     /// Client per cui è in corso un aggiornamento completo (cambia quando si cambia account).
     @ObservationIgnored private var refreshingClient: ClassevivaClient?
     /// Cambia a ogni cambio di sessione (account, demo, uscita): le viste lo usano per ricaricare.
@@ -109,6 +123,7 @@ final class AppModel {
     /// La sessione dell'account BCW è arrivata dall'iPhone (solo su Apple Watch).
     private static let sharedCloudSessionKey = "companionSharedCloudSession"
     static let gradePaths = ["grades", "grades2324", "grades2"]
+    private static let identityNeedsLocal = "Gli account con SPID o CIE non si possono ancora abbinare a un account BCW."
 
     init() {
         cloudSync.model = self
@@ -204,32 +219,92 @@ final class AppModel {
     func signIn(username: String, password: String, ident: String? = nil) async throws {
         let credentials = Credentials(username: username.trimmingCharacters(in: .whitespaces),
                                       password: password, ident: ident)
-        let probe = ClassevivaClient(transport: URLSessionTransport(baseURL: ClassevivaClient.officialBaseURL),
-                                     cacheNamespace: "login", credentials: credentials)
+        let probe = ClassevivaClient(transport: makeTransport(), cacheNamespace: "login", credentials: credentials)
         let response = try await probe.login()
         var stored = credentials
         stored.ident = ident ?? response.ident
-        let name = [response.firstName, response.lastName].compactMap { $0 }.joined(separator: " ").nameCased
-
-        var account: SavedAccount
+        let account: SavedAccount
         if let cloud {
             // Con l'account BCW l'account viene abbinato sul server, che verifica le credenziali.
             let linked = try await linkOnServer(stored, token: cloud.token)
             account = upsertCloudAccount(linked)
-        } else if let index = accounts.firstIndex(where: { $0.matches(stored) }) {
-            accounts[index].credentials = stored
-            if !name.isEmpty { accounts[index].name = name }
-            account = accounts[index]
         } else {
-            account = SavedAccount(credentials: stored, name: name.isEmpty ? stored.username : name)
-            accounts.append(account)
+            account = upsertLocalAccount(stored, response: response)
         }
         saveAccounts()
+        await enter(account, session: probe)
+    }
+
+    /// Un accesso con SPID o CIE riuscito e già salvato, da aprire (`enter`) quando la pagina di Classeviva
+    /// si è chiusa.
+    struct IdentitySignIn {
+        fileprivate let accountID: String
+        fileprivate let session: ClassevivaClient
+    }
+
+    /// Accede con SPID o CIE: `pa` è il token che la pagina di Classeviva dà alla fine dell'accesso
+    /// (`IdentityLoginFlow`). Entra in un solo profilo, quello scelto sul sito. Senza una password l'account
+    /// resta solo su questo dispositivo: BCW-api non può verificarlo né usarlo altrove.
+    func signInWithIdentity(_ pa: String) async throws -> IdentitySignIn {
+        guard cloud == nil else { throw APIError.unavailable(Self.identityNeedsLocal) }
+        let probe = ClassevivaClient(transport: makeTransport(), cacheNamespace: "login", credentials: nil)
+        let response = try await probe.login(identityToken: pa)
+        guard let stored = probe.credentials else { throw APIError.notAuthenticated }
+        guard cloud == nil else { throw APIError.unavailable(Self.identityNeedsLocal) }
+        let account = upsertLocalAccount(stored, response: response)
+        saveAccounts()
+        return IdentitySignIn(accountID: account.id, session: probe)
+    }
+
+    /// Apre l'account di un accesso con SPID o CIE appena fatto.
+    func enter(_ signIn: IdentitySignIn) async {
+        guard let account = accounts.first(where: { $0.id == signIn.accountID }) else { return }
+        await enter(account, session: signIn.session)
+    }
+
+    /// Aggiunge o aggiorna un account del dispositivo. Passando da password a SPID o CIE (o viceversa) lo
+    /// stesso profilo resta lo stesso account, con il suo orario.
+    private func upsertLocalAccount(_ credentials: Credentials, response: LoginResponse) -> SavedAccount {
+        let name = [response.firstName, response.lastName].compactMap { $0 }.joined(separator: " ").nameCased
+        let index = accounts.firstIndex { $0.matches(credentials) }
+            ?? accounts.firstIndex {
+                ($0.usesIdentity || credentials.identity != nil) && $0.credentials.isSameProfile(as: credentials)
+            }
+        guard let index else {
+            let account = SavedAccount(credentials: credentials, name: name.isEmpty ? credentials.username : name)
+            accounts.append(account)
+            return account
+        }
+        var stored = credentials
+        // Con SPID o CIE non c'è un nome utente: resta quello di prima, da cui BCW Companion riconosce
+        // l'account (`CompanionLink.profileKey`).
+        if credentials.identity != nil { stored.username = accounts[index].credentials.username }
+        accounts[index].credentials = stored
+        if !name.isEmpty { accounts[index].name = name }
+        return accounts[index]
+    }
+
+    /// Classeviva ha rinnovato un accesso con SPID o CIE: quello vecchio può non valere più, quindi si salva
+    /// subito.
+    private func identityRenewed(_ identity: DigitalIdentity, account id: String, from source: ClassevivaClient?) {
+        // Con l'account BCW gli account del dispositivo sono da parte, ma il rinnovo può essere partito prima.
+        var list = cloud == nil ? accounts : Keychain.loadAccounts()
+        // Nel frattempo l'utente può aver rifatto l'accesso: vale quello.
+        guard let index = list.firstIndex(where: { $0.id == id }), list[index].credentials.identity?.pa == identity.pa else { return }
+        list[index].credentials.identity = identity
+        Keychain.saveAccounts(list)
+        guard cloud == nil else { return }
+        accounts = list
+        // Un'altra sessione dello stesso account (es. riaperto mentre il rinnovo era in corso).
+        if client !== source, activeAccountID == id, !isDemo { client?.credentials = list[index].credentials }
+    }
+
+    /// Passa all'account appena aggiunto (o aggiornato) con la sessione usata per verificarlo.
+    private func enter(_ account: SavedAccount, session probe: ClassevivaClient) async {
         if phase == .signedIn {
             // Account aggiunto mentre l'app è aperta: stessa dissolvenza del cambio di account.
-            let added = account
             changeSession {
-                self.activate(added, refresh: false)
+                self.activate(account, refresh: false)
                 self.client?.adoptSession(from: probe)
                 Task { await self.refreshAll() }
             }
@@ -287,8 +362,12 @@ final class AppModel {
         loginName = account.name
         timetable.load(owner: account.id)
         if cloud != nil { cloudSync.pullTimetable(account.id) }
-        client = ClassevivaClient(transport: URLSessionTransport(baseURL: ClassevivaClient.officialBaseURL),
-                                  cacheNamespace: "live-\(account.id)", credentials: account.credentials)
+        let client = ClassevivaClient(transport: makeTransport(), cacheNamespace: "live-\(account.id)",
+                                      credentials: account.credentials)
+        client.onIdentityRenewed = { [weak self, weak client] identity in
+            self?.identityRenewed(identity, account: account.id, from: client)
+        }
+        self.client = client
         loadFromCache()
         withAnimation { phase = .signedIn }
         if refresh { Task { await refreshAll() } }
@@ -300,7 +379,7 @@ final class AppModel {
     private func waitForSessionContent() async {
         guard card == nil, agenda.isEmpty, grades.isEmpty else { return }
         let deadline = Date().addingTimeInterval(3)
-        while Date() < deadline, lastUpdated == nil, lastError == nil {
+        while Date() < deadline, lastUpdated == nil, refreshMessage == nil {
             try? await Task.sleep(for: .milliseconds(40))
         }
     }
@@ -432,6 +511,8 @@ final class AppModel {
         isRefreshing = false
         isOffline = false
         lastError = nil
+        failures = [:]
+        identityExpired = false
         card = nil
         loginName = nil
         grades = []; periods = []; subjects = []; updateAgenda(events: [], homework: []); absences = []
@@ -516,7 +597,11 @@ final class AppModel {
                                               password: password, register: register)
         let remote = try await BCWAPI.accounts(token: session.token).compactMap(\.savedAccount)
         let local = cloud == nil ? Keychain.loadAccounts() : []
-        let candidates = local.filter { account in !remote.contains { $0.isSameProfile(as: account) } }
+        // Senza password (SPID o CIE) un account non si può abbinare: resta su questo dispositivo e torna
+        // uscendo dall'account BCW.
+        let candidates = local.filter { account in
+            !account.usesIdentity && !remote.contains { $0.isSameProfile(as: account) }
+        }
         cloudNotice = nil
         cloudRefreshedAt = .now
         changeSession {
@@ -794,6 +879,7 @@ final class AppModel {
         refreshingClient = client
         isRefreshing = true
         lastError = nil
+        identityExpired = false
         defer {
             if refreshingClient === client {
                 refreshingClient = nil
@@ -803,7 +889,7 @@ final class AppModel {
 
         // Il primo login serve a tutte le richieste successive.
         do {
-            if client.token == nil { try await client.login() }
+            try await client.ensureToken()
         } catch let error as URLError {
             guard client === self.client else { return }
             isOffline = true
@@ -811,11 +897,7 @@ final class AppModel {
             return
         } catch {
             guard client === self.client else { return }
-            if let api = error as? APIError, case .wrongCredentials = api {
-                lastError = "Le credenziali di \(displayName) non sono più valide. Accedi di nuovo da Tu › Account › Aggiungi account."
-            } else {
-                lastError = error.localizedDescription
-            }
+            if !accessLost(error) { lastError = error.localizedDescription }
             return
         }
 
@@ -853,18 +935,44 @@ final class AppModel {
         "Sei offline: stai vedendo gli ultimi dati salvati."
     }
 
-    /// Scarica un endpoint e applica il risultato. Gli errori delle sezioni principali
-    /// finiscono nel banner globale; quelli delle sezioni secondarie (`global: false`)
-    /// vengono solo restituiti, così non compaiono in Dashboard o in Voti.
+    /// Classeviva non fa più entrare con questo accesso: l'avviso dice come rifarlo. `false` per gli altri
+    /// errori.
+    private func accessLost(_ error: Error) -> Bool {
+        switch error as? APIError {
+        case .identityExpired:
+            lastError = "L'accesso con SPID o CIE di \(displayName) è scaduto."
+            identityExpired = true
+        case .wrongCredentials:
+            lastError = "Le credenziali di \(displayName) non sono più valide. Accedi di nuovo da Tu › Account › Aggiungi account."
+        default:
+            return false
+        }
+        return true
+    }
+
+    private func sectionFailed(_ section: RegisterSection, _ error: Error) {
+        if accessLost(error) { return }
+        if error is URLError {
+            // Senza rete non è un problema della sezione.
+            if lastError == nil { lastError = error.localizedDescription }
+        } else {
+            failures[section] = error.localizedDescription
+        }
+    }
+
+    /// Scarica un endpoint e applica il risultato. Gli errori delle sezioni principali (`section`)
+    /// finiscono nell'avviso in cima; quelli delle altre vengono solo restituiti, così non compaiono in
+    /// Dashboard o in Voti.
     @discardableResult
     private func run<T: Decodable>(_ type: T.Type, _ path: String, method: HTTPMethod = .get,
-                                   global: Bool = true, apply: (T) -> Void) async -> String? {
+                                   section: RegisterSection? = nil, apply: (T) -> Void) async -> String? {
         guard let client else { return nil }
         do {
             let result = try await client.fetch(type, path, method: method)
             guard client === self.client else { return nil }
             apply(result.value)
-            if global {
+            if let section {
+                failures[section] = nil
                 if result.fromCache {
                     isOffline = true
                     lastError = "Sei offline: stai vedendo gli ultimi dati salvati."
@@ -875,21 +983,21 @@ final class AppModel {
             return nil
         } catch {
             guard client === self.client else { return nil }
-            if global, lastError == nil { lastError = error.localizedDescription }
+            if let section { sectionFailed(section, error) }
             return error.localizedDescription
         }
     }
 
     func loadCard() async {
-        await run(CardResponse.self, "card") {
+        await run(CardResponse.self, "card", section: .card) {
             self.card = $0.card
             if let card = $0.card { self.updateActiveAccount(from: card) }
         }
     }
 
     func loadGrades() async {
-        async let p: String? = run(PeriodsResponse.self, "periods") { self.periods = $0.periods }
-        async let s: String? = run(SubjectsResponse.self, "subjects") { self.subjects = $0.subjects }
+        async let p: String? = run(PeriodsResponse.self, "periods", section: .periods) { self.periods = $0.periods }
+        async let s: String? = run(SubjectsResponse.self, "subjects", section: .subjects) { self.subjects = $0.subjects }
         async let g: Void = loadGradeList()
         _ = await (p, s, g)
     }
@@ -900,10 +1008,11 @@ final class AppModel {
             let result = try await client.fetchFirst(GradesResponse.self, Self.gradePaths) { !$0.grades.isEmpty }
             guard client === self.client else { return }
             grades = result.value.grades.sorted { $0.date > $1.date }
+            failures[.grades] = nil
             if result.fromCache { isOffline = true }
         } catch {
             guard client === self.client else { return }
-            if lastError == nil { lastError = error.localizedDescription }
+            sectionFailed(.grades, error)
         }
     }
 
@@ -915,7 +1024,7 @@ final class AppModel {
     /// dell'agenda partono appena arriva l'agenda: i compiti del modulo Compiti possono metterci di più
     /// (fino a tre strade, con l'accesso al sito), e le loro notifiche partono dopo (`loadThenNotify`).
     private func loadAgenda(notifyingFor session: UUID?) async {
-        async let events: String? = run(AgendaResponse.self, agendaPath) { self.updateAgenda(events: $0.events) }
+        async let events: String? = run(AgendaResponse.self, agendaPath, section: .agenda) { self.updateAgenda(events: $0.events) }
         async let homework: Void = loadHomework()
         _ = await events
         if let session, session == sessionID {
@@ -945,7 +1054,9 @@ final class AppModel {
     }
 
     func loadAbsences() async {
-        await run(AbsencesResponse.self, "absences/details") { self.absences = $0.events.sorted { $0.date > $1.date } }
+        await run(AbsencesResponse.self, "absences/details", section: .absences) {
+            self.absences = $0.events.sorted { $0.date > $1.date }
+        }
     }
 
     // MARK: Giustificazioni (account genitore)
@@ -964,32 +1075,32 @@ final class AppModel {
     }
 
     func loadNotices() async {
-        await run(NoticeboardResponse.self, "noticeboard") {
+        await run(NoticeboardResponse.self, "noticeboard", section: .notices) {
             self.notices = $0.items.filter { !$0.isDeleted }.sorted { ($0.publishedAt ?? .distantPast) > ($1.publishedAt ?? .distantPast) }
         }
     }
 
     func loadNotes() async {
-        await run(NotesResponse.self, "notes/all") { self.notes = $0.notes }
+        await run(NotesResponse.self, "notes/all", section: .notes) { self.notes = $0.notes }
     }
 
     @discardableResult
     func loadDidactics() async -> String? {
-        await run(DidacticsResponse.self, "didactics", global: false) { self.didactics = $0.teachers }
+        await run(DidacticsResponse.self, "didactics") { self.didactics = $0.teachers }
     }
 
     @discardableResult
     func loadDocuments() async -> String? {
-        await run(DocumentsResponse.self, "documents", method: .post, global: false) { self.documents = $0 }
+        await run(DocumentsResponse.self, "documents", method: .post) { self.documents = $0 }
     }
 
     func loadCalendar() async {
-        await run(CalendarResponse.self, "calendar/all") { self.calendarDays = $0.days }
+        await run(CalendarResponse.self, "calendar/all", section: .calendar) { self.calendarDays = $0.days }
     }
 
     @discardableResult
     func loadSchoolbooks() async -> String? {
-        await run(SchoolbooksResponse.self, "schoolbooks", global: false) { self.schoolbooks = $0.courses }
+        await run(SchoolbooksResponse.self, "schoolbooks") { self.schoolbooks = $0.courses }
     }
 
     func rescheduleReminders() async {

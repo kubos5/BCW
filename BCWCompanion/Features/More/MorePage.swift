@@ -147,7 +147,7 @@ private struct RefreshFooter: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            if let error = model.lastError {
+            if let error = model.refreshMessage {
                 Text(error)
                     .font(.m3(11))
                     .foregroundStyle(Theme.onErrorContainer)

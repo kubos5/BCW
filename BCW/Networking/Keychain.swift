@@ -1,11 +1,37 @@
 import Foundation
 import Security
 
+/// Per entrare in Classeviva: nome utente e password, oppure (`identity`) un accesso fatto con SPID o CIE.
 struct Credentials: Codable, Equatable {
     var username: String
     var password: String
     /// Profilo scelto (per gli account genitore con più figli).
     var ident: String?
+    /// L'accesso con SPID o CIE, che non ha una password (4.2).
+    var identity: DigitalIdentity?
+
+    /// Stesso profilo Classeviva (l'ident è unico), anche con nomi utente diversi.
+    func isSameProfile(as other: Credentials) -> Bool {
+        guard let ident = ident?.uppercased(), !ident.isEmpty else { return false }
+        return ident == other.ident?.uppercased()
+    }
+}
+
+/// Un accesso con SPID o CIE: come l'app ufficiale, BCW tiene ciò che Classeviva dà alla fine dell'accesso
+/// sul suo sito e lo usa per rinnovare il token (`auth/spidrf`). SPID, CIE e i loro codici non passano mai
+/// da BCW. Dopo circa 30 giorni l'accesso va rifatto.
+nonisolated struct DigitalIdentity: Codable, Equatable, Sendable, CustomStringConvertible, CustomReflectable {
+    /// Il token della pagina finale dell'accesso: serve anche a ogni rinnovo.
+    var pa: String
+    /// La credenziale di rinnovo (`Z-Spid-Rauth`), che il server può cambiare a ogni rinnovo.
+    var refresh: String?
+    /// L'ultimo token dell'API: si salva perché subito dopo l'accesso Classeviva non accetta un rinnovo.
+    var token: String?
+    var expires: Date?
+
+    /// Mai i token nei messaggi di errore o nel registro.
+    var description: String { "DigitalIdentity" }
+    var customMirror: Mirror { Mirror(self, children: [:]) }
 }
 
 /// Un account Classeviva salvato sul dispositivo.
@@ -33,8 +59,17 @@ struct SavedAccount: Codable, Identifiable, Equatable {
 
     /// Stesso profilo Classeviva (l'ident è unico), anche con nomi utente diversi.
     func isSameProfile(as other: SavedAccount) -> Bool {
-        guard let ident = credentials.ident?.uppercased(), !ident.isEmpty else { return false }
-        return ident == other.credentials.ident?.uppercased()
+        credentials.isSameProfile(as: other.credentials)
+    }
+
+    /// Si entra con SPID o CIE: senza password l'account resta su questo dispositivo (BCW-api non può
+    /// verificarlo e la credenziale di rinnovo vale per un dispositivo solo).
+    var usesIdentity: Bool { credentials.identity != nil }
+
+    /// Seconda riga negli elenchi degli account: la scuola (o il nome utente) e, se serve, com'è l'accesso.
+    var detail: String {
+        let base = school ?? credentials.username
+        return usesIdentity ? "\(base) · SPID o CIE (beta)" : base
     }
 
     var initials: String {
@@ -132,11 +167,15 @@ enum Keychain {
     }
 
     private static func write(_ data: Data, for account: String) {
+        let values: [String: Any] = [
+            kSecValueData as String: data,
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+        ]
+        // Si aggiorna la voce che c'è già, senza toglierla prima: gli accessi con SPID o CIE si salvano a
+        // ogni rinnovo e perderli vorrebbe dire rifarli.
+        if SecItemUpdate(query(account) as CFDictionary, values as CFDictionary) == errSecSuccess { return }
         remove(account)
-        var item = query(account)
-        item[kSecValueData as String] = data
-        item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        SecItemAdd(item as CFDictionary, nil)
+        SecItemAdd(query(account).merging(values) { $1 } as CFDictionary, nil)
     }
 
     private static func read(_ account: String) -> Data? {

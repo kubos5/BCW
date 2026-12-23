@@ -95,9 +95,7 @@ struct GradeBookView: View {
 
     @ViewBuilder
     private var banner: some View {
-        if allowsRefresh, let error = model.lastError {
-            StatusBanner(message: error, icon: model.isOffline ? "wifiOff" : "alertTriangle")
-        }
+        if allowsRefresh { RefreshBanner() }
     }
 
     private var emptyBook: some View {

@@ -33,6 +33,16 @@ struct LoginResponse: Decodable {
         expire = CVDate.parse(c.string("expire"))
         choices = c.array("choices")
     }
+
+    /// Sessione ancora buona, senza una nuova risposta del server (`ClassevivaClient.renewIdentity`).
+    init(ident: String?, token: String, expire: Date?) {
+        self.ident = ident
+        firstName = nil
+        lastName = nil
+        self.token = token
+        self.expire = expire
+        choices = []
+    }
 }
 
 struct Card: Decodable, Hashable {

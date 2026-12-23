@@ -149,6 +149,7 @@ targets:
           - Store/GradeBook.swift
           - Store/NewsNotifications.swift
           - Store/Preferences.swift
+          - Store/RefreshFailures.swift
           - Store/Reminders.swift
           - Store/TimetableGenerator.swift
           - Store/TimetableStore.swift
