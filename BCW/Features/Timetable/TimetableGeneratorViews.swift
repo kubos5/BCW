@@ -184,8 +184,7 @@ struct TimetableSettingsSection: View {
         // Senza BCW+ il resto si vede ma non si tocca (richiesta dell'utente, 4.0): restano attivi solo
         // l'invito a BCW+ e "Mostra la scheda Orario".
         timetableOptions
-            .disabled(locked)
-            .opacity(locked ? 0.5 : 1)
+            .locked(locked)
     }
 
     /// Tutto ciò che riguarda l'orario vero e proprio (spento senza BCW+).

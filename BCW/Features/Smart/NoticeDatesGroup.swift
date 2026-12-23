@@ -67,12 +67,17 @@ struct NoticeDatesGroup: View {
     }
 }
 
-/// Se scaricare qualcosa da soli non pesa sul piano dati.
+/// Quanto costa scaricare con la rete di adesso.
 enum NetworkCost {
-    static func isFree() async -> Bool {
-        for await path in NWPathMonitor() {
-            return path.status == .satisfied && !path.isExpensive && !path.isConstrained
-        }
-        return false
+    /// Dati cellulare, hotspot o "Risparmio dati".
+    static func isMetered(_ path: NWPath) -> Bool { path.status == .satisfied && (path.isExpensive || path.isConstrained) }
+    static func isMetered() async -> Bool { await current().map(isMetered) ?? false }
+
+    /// Si può scaricare qualcosa da soli senza pesare sul piano dati.
+    static func isFree() async -> Bool { await current().map { $0.status == .satisfied && !isMetered($0) } ?? false }
+
+    private static func current() async -> NWPath? {
+        for await path in NWPathMonitor() { return path }
+        return nil
     }
 }

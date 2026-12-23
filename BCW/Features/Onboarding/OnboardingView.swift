@@ -5,7 +5,7 @@ import UIKit
 /// "Forme e movimento" non c'è più (richiesta dell'utente, 4.1: si sceglie in Impostazioni › Aspetto);
 /// le notifiche hanno un passaggio tutto loro, dopo "Cosa ti serve?".
 enum OnboardingStep: Int, CaseIterable {
-    case welcome, colors, interface, dashboard, features, notifications, classeviva, bcw, timetable, done
+    case welcome, colors, interface, dashboard, features, notifications, smart, model, classeviva, bcw, timetable, done
 
     var shape: MaterialShapeName {
         switch self {
@@ -15,6 +15,8 @@ enum OnboardingStep: Int, CaseIterable {
         case .dashboard: .gem
         case .features: .puffy
         case .notifications: .clover8Leaf
+        case .smart: .softBoom
+        case .model: .cookie6Sided
         case .classeviva: .cookie9Sided
         case .bcw: .sunny
         case .timetable: .cookie7Sided
@@ -30,6 +32,8 @@ enum OnboardingStep: Int, CaseIterable {
         case .dashboard: "dashboard"
         case .features: "tune"
         case .notifications: "bellActive"
+        case .smart: "lightbulb"
+        case .model: "memory"
         case .classeviva: "graduationCap"
         case .bcw: "cloud"
         case .timetable: "wand"
@@ -311,6 +315,8 @@ struct OnboardingView: View {
         case .dashboard: OnboardingDashboardPage(next: { go(by: 1) })
         case .features: OnboardingFeaturesPage(next: { go(by: 1) })
         case .notifications: OnboardingNotificationsPage(next: { go(by: 1) })
+        case .smart: OnboardingSmartPage(next: { go(by: 1) })
+        case .model: OnboardingModelPage(next: { go(by: 1) })
         case .classeviva: OnboardingClassevivaPage(next: { go(by: 1) })
         case .bcw:
             OnboardingBCWPage(next: { go(by: 1) })
@@ -324,11 +330,16 @@ struct OnboardingView: View {
         }
     }
 
-    /// I passaggi che si vedono: l'orario dalle lezioni solo con la scheda Orario (scelta in "Cosa ti
-    /// serve?"), con un account da cui leggere le lezioni e se un orario non c'è già.
+    /// I passaggi che si vedono: il modello solo con BCW+ (arriva subito dopo averla sbloccata), l'orario dalle lezioni
+    /// solo con la scheda Orario (scelta in "Cosa ti serve?"), con un account da cui leggere le lezioni e se un orario
+    /// non c'è già.
     private var steps: [OnboardingStep] {
         OnboardingStep.allCases.filter { candidate in
-            candidate != .timetable || (timetableAllowed && !hasTimetable)
+            switch candidate {
+            case .model: PlusStore.shared.isUnlocked
+            case .timetable: timetableAllowed && !hasTimetable
+            default: true
+            }
         }
     }
 
@@ -416,8 +427,8 @@ private struct OnboardingHero: View {
     /// Le due forme piccole: forma e posizione (in frazioni della misura) per ogni passaggio.
     private var satellites: [(shape: MaterialShapeName, x: CGFloat, y: CGFloat, size: CGFloat, fill: Color)] {
         let index = step.rawValue
-        let a: [MaterialShapeName] = [.pill, .gem, .cookie6Sided, .pentagon, .sunny, .clover4Leaf, .puffyDiamond, .arch, .pill, .flower]
-        let b: [MaterialShapeName] = [.cookie9Sided, .pill, .sunny, .gem, .puffy, .softBoom, .pill, .cookie7Sided, .clover4Leaf, .clover8Leaf]
+        let a: [MaterialShapeName] = [.pill, .gem, .cookie6Sided, .pentagon, .sunny, .clover4Leaf, .pentagon, .flower, .puffyDiamond, .arch, .pill, .flower]
+        let b: [MaterialShapeName] = [.cookie9Sided, .pill, .sunny, .gem, .puffy, .softBoom, .gem, .sunny, .pill, .cookie7Sided, .clover4Leaf, .clover8Leaf]
         let side: CGFloat = index.isMultiple(of: 2) ? 1 : -1
         // Con la forma grande più vicine e più piccole: non devono toccare i bordi dello schermo.
         if heroSize >= 190 {
@@ -547,7 +558,7 @@ private struct Staggered: ViewModifier {
     }
 }
 
-private extension View {
+extension View {
     func staggered(_ index: Int) -> some View { modifier(Staggered(index: index)) }
 }
 
@@ -555,7 +566,7 @@ private extension View {
 
 /// Titolo, spiegazione e contenuto che scorrono, con le azioni ferme in fondo. Sull'iPad largo titolo e
 /// spiegazione vanno nella colonna a sinistra (`onboardingHeadingSink`) e le azioni in fila a destra.
-private struct OnboardingPage<Content: View, Actions: View>: View {
+struct OnboardingPage<Content: View, Actions: View>: View {
     let title: String
     let subtitle: String
     @ViewBuilder let content: () -> Content
@@ -836,7 +847,7 @@ private struct OnboardingSecondaryActions<Content: View>: View {
 }
 
 /// Il pulsante principale: "Continua" con la freccia.
-private struct NextButton: View {
+struct NextButton: View {
     var title = "Continua"
     var isLoading = false
     let action: () -> Void
@@ -2707,9 +2718,12 @@ private struct OnboardingTimetablePage: View {
         let events = store.timetable.entries.count
         return OnboardingPage(title: "Crea il tuo orario",
                               subtitle: (events > 0 ? "Hai già un orario con \(events == 1 ? "1 evento" : "\(events) eventi"). Puoi ricavarne un altro" : "BCW può ricavarlo")
-                                  + " dalle lezioni già registrate su Classeviva, che però dice solo in quale ora si svolge una lezione: indica quando comincia la prima e quanto dura. Prima di applicarlo vedrai un'anteprima.") {
+                                  + " dalle lezioni già registrate su Classeviva: indica quando comincia la prima ora e quanto dura. Prima di applicarlo vedrai un'anteprima.") {
             TimetableGenerationFields(settings: $settings)
                 .staggered(1)
+            if let arriving = model.smart.arrivingModel, !model.smart.canWrite {
+                ListFooter("\(arriving) si sta ancora scaricando: per ora l'orario lo ricava BCW con le regole.")
+            }
             if let errorMessage {
                 OnboardingError(message: errorMessage)
             }
@@ -2764,7 +2778,7 @@ private struct OnboardingTimetablePage: View {
     private func previewPage(_ draft: TimetableDraft) -> some View {
         let lessons = draft.entries.filter { !$0.isBreak }.count
         return OnboardingPage(title: "Ecco la tua settimana",
-                              subtitle: "\(lessons == 1 ? "1 lezione ricavata" : "\(lessons) lezioni ricavate") da \(draft.analyzedDays) giorni di registro. Controlla che torni: potrai cambiarla quando vuoi nella scheda Orario.") {
+                              subtitle: "\(lessons == 1 ? "1 lezione ricavata" : "\(lessons) lezioni ricavate") da \(draft.analyzedDays) giorni di registro. \(draft.modelNote.map { "\($0) " } ?? "")Controlla che torni: potrai cambiarla quando vuoi nella scheda Orario.") {
             DraftWeekGlance(draft: draft)
                 .staggered(1)
         } actions: {
@@ -2895,8 +2909,10 @@ private struct OnboardingDonePage: View {
     }
 
     private var text: String {
-        isSignedIn ? "BCW è fatta su misura per te. Puoi rivedere questa introduzione quando vuoi, in Impostazioni › Generale."
+        let text = isSignedIn ? "BCW è fatta su misura per te. Puoi rivedere questa introduzione quando vuoi, in Impostazioni › Generale."
             : "Manca solo l'accesso a Classeviva: lo trovi nella prossima schermata."
+        guard let arriving = model.smart.arrivingModel else { return text }
+        return "\(text) \(arriving) si sta ancora scaricando: quando è pronto si accende da solo."
     }
 
     var body: some View {

@@ -15,6 +15,13 @@ extension AppModel {
         remindersChanged()
     }
 
+    func setSmart(_ feature: SmartFeature, _ enabled: Bool) {
+        preferences.setSmart(feature, enabled)
+        smart.refresh()
+        // Verifiche e scadenze trovate hanno anche il loro promemoria.
+        if feature == .events || feature == .notices { remindersChanged() }
+    }
+
     /// Cambiato ciò che va ricordato: si rifanno i promemoria (widget e attività in diretta seguono da sé).
     func remindersChanged() {
         Task { await rescheduleReminders() }

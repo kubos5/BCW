@@ -41,6 +41,22 @@ struct AgendaEvent: Decodable, Identifiable, Hashable {
         kind = registerKind
     }
 
+    /// Un avviso d'esempio, per le anteprime.
+    init(sample id: Int, on day: LocalDay, hour: Int, notes: String, authorName: String) {
+        self.id = id
+        code = "AGNT"
+        begin = day.date.addingTimeInterval(TimeInterval(hour * 3600))
+        end = begin.addingTimeInterval(3600)
+        isFullDay = false
+        self.notes = notes
+        self.authorName = authorName
+        classDescription = nil
+        subjectId = nil
+        subjectName = nil
+        homeworkId = nil
+        attachments = 0
+    }
+
     /// La data di una circolare che l'utente vuole ricordare, come evento dell'agenda (4.2).
     init(notice: NoticeReminder) {
         let date = notice.date

@@ -196,6 +196,7 @@ private struct ListRowButtonBody: View {
     let selected: Bool
     @Environment(\.listCellCorners) private var corners
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.isDimmed) private var isDimmed
     @State private var hovering = false
 
     var body: some View {
@@ -213,9 +214,23 @@ private struct ListRowButtonBody: View {
                     .allowsHitTesting(false)
             }
             .contentShape(Rectangle())
-            .opacity(isEnabled ? 1 : 0.5)
+            .opacity(isEnabled || isDimmed ? 1 : 0.5)
             .animation(Motion.spatialFast, value: pressed)
             .onHover { hovering = $0 }
+    }
+}
+
+extension EnvironmentValues {
+    /// Tutto il gruppo è già sbiadito: le voci spente non sbiadiscono una seconda volta.
+    @Entry var isDimmed = false
+}
+
+extension View {
+    /// Opzioni che si vedono ma non si toccano, al 50% di opacità: quelle di BCW+ senza BCW+ (richiesta dell'utente, 4.0).
+    func locked(_ locked: Bool) -> some View {
+        disabled(locked)
+            .opacity(locked ? 0.5 : 1)
+            .environment(\.isDimmed, locked)
     }
 }
 
@@ -236,6 +251,69 @@ struct FormIcon: View {
         Icon(name, size: 22)
             .foregroundStyle(color ?? Theme.onSurfaceVariant)
             .frame(width: 24)
+    }
+}
+
+/// Voce che si sceglie tra le altre del suo gruppo, con il pulsante di opzione di Material 3 a destra.
+struct RadioRow: View {
+    let title: String
+    var subtitle: String?
+    var icon: String?
+    /// Parola in evidenza accanto al titolo ("Consigliato").
+    var badge: String?
+    let isSelected: Bool
+    let action: () -> Void
+
+    init(_ title: String, subtitle: String? = nil, icon: String? = nil, badge: String? = nil, isSelected: Bool, action: @escaping () -> Void) {
+        self.title = title
+        self.subtitle = subtitle
+        self.icon = icon
+        self.badge = badge
+        self.isSelected = isSelected
+        self.action = action
+    }
+
+    var body: some View {
+        Button {
+            if !isSelected { Haptics.selection() }
+            action()
+        } label: {
+            HStack(spacing: 16) {
+                if let icon { FormIcon(icon) }
+                VStack(alignment: .leading, spacing: 0) {
+                    // "Consigliato" va sotto il titolo se accanto non ci sta.
+                    FlowLayout(spacing: 8) {
+                        Text(title)
+                            .font(.m3(16, weight: 500))
+                            .foregroundStyle(Theme.ink)
+                        if let badge { Pill(text: badge, color: Theme.tertiary, bold: true) }
+                    }
+                    if let subtitle {
+                        Text(subtitle)
+                            .font(.m3(14))
+                            .foregroundStyle(Theme.onSurfaceVariant)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Circle()
+                    .strokeBorder(isSelected ? Theme.primary : Theme.onSurfaceVariant, lineWidth: 2)
+                    .overlay {
+                        Circle()
+                            .fill(Theme.primary)
+                            .padding(5)
+                            .scaleEffect(isSelected ? 1 : 0)
+                    }
+                    .frame(width: 20, height: 20)
+                    .animation(Motion.spatialFast, value: isSelected)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .frame(minHeight: 56)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.listRow)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 
