@@ -79,13 +79,17 @@ private struct DeviceEngineSection: View {
         if let choice = smart.deviceModel {
             ListGroup(choice.title, footer: footer(choice)) {
                 ModelInstallRow(model: choice)
-                switch smart.gemma.state {
-                // Scaricato e poi non più scelto occupa comunque il suo spazio.
-                case .ready: DeleteGemmaRow()
-                case .downloading, .waiting:
-                    if choice == .gemma { ButtonRow("Ferma il download", icon: "x") { smart.gemma.cancelDownload() } }
-                default: EmptyView()
+                if choice == .gemma {
+                    switch smart.gemma.state {
+                    case .ready: DeleteGemmaRow()
+                    case .downloading, .waiting: ButtonRow("Ferma il download", icon: "x") { smart.gemma.cancelDownload() }
+                    default: EmptyView()
+                    }
                 }
+            }
+            // Scaricato e poi non più scelto occupa comunque il suo spazio.
+            if choice != .gemma, smart.gemma.state == .ready {
+                ListGroup(DeviceModel.gemma.title) { DeleteGemmaRow() }
             }
         }
     }

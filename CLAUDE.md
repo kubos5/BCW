@@ -1688,5 +1688,9 @@ lavorare su iOS.
   `CoreTests/Resources/prove-modello.json`, copiato nei Documenti dell'app (o con `-BCWModelProbeFile percorso`), e scrive
   `BCW-PROBE` con risposte, attese, tempi e memoria; Gemma prima si scarica. Dal menu di debug (Modello) si provano le
   domande una per una.
+- Modello di Apple (simulatore dell'iPhone 17, con Apple Intelligence del Mac): avvisi 42 giusti su 47, date delle
+  comunicazioni 10 su 10, orario 16 ore su 21, nomi delle materie 5 su 9; deboli gli argomenti vicini e le parole per la
+  ricerca (per "rivoluzione industriale" anche nomi che non c'entrano). Gemma sull'iPhone e i tempi su un iPhone vero non
+  sono ancora provati.
 - Prove delle schermate (solo DEBUG): `-BCWAppleModel unsupported|turnedOff|preparing|ready` e `-BCWGemma
   missing|waiting|downloading|checking|ready|failed` fingono lo stato dei modelli.

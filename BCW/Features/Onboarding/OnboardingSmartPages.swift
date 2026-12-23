@@ -23,7 +23,7 @@ struct OnboardingSmartPage: View {
         let features = model.preferences.smartFeatures
         OnboardingPage(title: "BCW ti dà una mano",
                        subtitle: "Legge quello che scrivono i docenti e lo mette in ordine per te. "
-                           + (unlocked ? "Spegni ciò che non ti serve." : "Queste funzioni fanno parte di BCW+.")) {
+                           + (unlocked ? "Spegni ciò che non ti serve." : "Queste funzioni fanno parte di\u{00A0}BCW+.")) {
             VStack(spacing: 8) {
                 SmartReadingPreview(events: !unlocked || features.contains(.events), summary: !unlocked || features.contains(.summary))
                 Text("Dati di esempio, non veri.")
