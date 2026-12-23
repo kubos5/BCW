@@ -967,8 +967,9 @@ Nome: **BCW** = Better ClasseViVa (W al posto di VV). Ispirata a https://github.
   (`restartWhenAvailableIfNeeded`, da `BCWApp.init`), così all'apertura riparte con i dati veri. Non riproducibile sul
   simulatore (non ha il blocco dei dati): da provare sul telefono riavviandolo.
   `Features/Onboarding/Onboarding.swift` (stato, `isFirstRun`: nessun `onboardingCompleted`, niente account nel
-  Portachiavi né demo, quindi chi aggiorna l'app non la vede) e `OnboardingView.swift` (passaggi `OnboardingStep`: accoglienza,
-  colori, interfaccia, forme e movimento, vista della Dashboard, funzioni, Classeviva, account BCW, orario, fine). Sta in
+  Portachiavi né demo, quindi chi aggiorna l'app non la vede) e `OnboardingView.swift` (passaggi `OnboardingStep`, dalla
+  4.2: 0 accoglienza, 1 colori, 2 interfaccia, 3 vista della Dashboard, 4 funzioni, 5 notifiche, 6 funzioni
+  intelligenti, 7 modello, 8 Classeviva, 9 account BCW, 10 orario, 11 fine). Sta in
   `RootView` sopra tutto ma sotto `overlayHost`, quindi i dialoghi (abbinare gli account) ci vanno sopra.
 - Le scelte a due (Material 3 o Liquid Glass, Lista o Calendario) sono card grandi con un'anteprima stilizzata
   (`PreviewChoice`), con titolo e sottotitolo centrati sotto l'anteprima (richiesta dell'utente). Sottotitoli scelti
@@ -1645,3 +1646,47 @@ simulatore (vedi "Verificato" e "Da verificare" sotto). In futuro l'utente vuole
   riga dice "Ancora N tocchi per il menu di debug") o dall'iPhone. Spegnendo l'interruttore sparisce tutta la sezione.
   L'iPhone resta com'era: lì l'interruttore sta in Impostazioni › Generale della build GitHub. Provato sul 40 mm: sezione nascosta, suggerimento al quarto tocco, sezione al settimo,
   sparita spegnendo l'interruttore.
+
+## Funzioni intelligenti (4.2)
+Richiesta dell'utente (dicembre 2026): portare su iOS tutte le funzioni intelligenti di BCW per Android. Ramo `v4.2-ai`. La
+sezione 3.7 di `AGENTS.md` di BCW-android spiega principi, prove dei modelli e come è fatto Gemma alleggerito: valgono anche
+qui, e regole, domande ai modelli e chiavi sincronizzate vanno tenute uguali. Qui c'è solo ciò che è diverso o serve a
+lavorare su iOS.
+- Principi da non perdere: le regole fanno tutto e sono di serie, un modello aggiunge soltanto e non scrive mai voti o date;
+  il registro non cambia (icona `SmartMark` accanto al titolo, il tocco spiega) e le correzioni dell'utente vincono; un
+  evento è una verifica solo se è scritto chiaramente; niente docente al posto della materia; una comunicazione non si apre
+  mai da sola; niente link inventati; al servizio online mai voti, file interi o credenziali.
+- Tutto è in BCW+ (scelta dell'utente), anche le sole regole: il controllo sta in `Preferences.uses(_:)` e
+  `SmartAssistant.effective`, non nelle schermate. Gratis restano rinominare a mano una materia e la card delle assenze.
+- Modelli (scelte dell'utente): "Sull'iPhone" è Apple Intelligence dove c'è, altrimenti Gemma 4 (960 MB, gli stessi pesi di
+  Android), anche sugli iPhone senza Apple Intelligence; con tutti e due si sceglie. Niente Private Cloud Compute. Terza
+  strada: un servizio compatibile con le API di OpenAI con la propria chiave (solo https, chiave solo nel Portachiavi,
+  consenso con l'elenco di ciò che esce; se si manda altro va aumentata `SmartAssistant.sentVersion`).
+- Codice: `BCW/Smart` = regole senza interfaccia (`nonisolated`): `EventReader`, `SmartAgenda`, `DaySummary`,
+  `NoticeReader`, `SmartQuery`/`SearchIndex`, `StudyPlanner`, `AverageForecast`, `SubjectNames`, `EffectiveSubjects`…;
+  `BCW/Smart/Engine` = motori (`SmartAssistant` li fa lavorare sui dati, `AppleModel`, `GemmaModel`, `CloudModel`),
+  domande (`SmartTask` in `SmartTuning.swift`, `SmartPrompts`) e orario col modello (`TimetableEvidence`);
+  `AppModelSmart.swift` = i collegamenti con `AppModel`; schermate in `Features/Smart`, `SmartSettingsView`,
+  `EngineSettingsView`, `OnboardingSmartPages`, `DebugModelView`.
+- `registerAgenda`, `registerGrades`… sono ciò che dice il registro; `agenda`, `grades`, `subjects`, `lessonsByDay` ciò che
+  si vede, ricavato con `Derived` (si ricalcola solo quando cambia ciò da cui dipende e avvisa solo se il risultato è
+  diverso). Per sapere se i dati ci sono si guarda il registro.
+- `PageRoute`: "Cosa studiare", la previsione e la comunicazione di un promemoria si aprono da righe e menu di più schede;
+  la riga chiede a `pageRouter` (nell'ambiente), la pila le mette sopra la pagina in vista. Dove il router non c'è (anteprime
+  dell'introduzione) il collegamento non compare.
+- Stati di un modello: `ModelInstall` (da scaricare, in arrivo, spento, pronto), uno per Impostazioni e introduzione.
+  Righe spente ma leggibili senza BCW+: `.locked(_:)` (`Lists.swift`: disabilita, opacità 0,5 e `isDimmed`, così pulsanti e
+  interruttori non sbiadiscono due volte).
+- LiteRT-LM (il motore di Gemma) è un pacchetto locale, `Packages/LiteRTLM`: i 17 file Swift della 0.21.0 non modificati e il
+  framework già compilato (100 MB). Il pacchetto originale faceva scaricare a Xcode 2,7 GB e voleva Git LFS; come aggiornarlo
+  è scritto nel suo `Package.swift`. Usa il processore e non la GPU (meno della metà della memoria). Il file del modello lo
+  scarica iOS (`GemmaDownload`, sessione in background) in Application Support, fuori dai backup.
+- Prove delle regole: `CoreTests` (`swift test` in quella cartella, anche su Linux e senza Xcode; non fa parte del progetto).
+  I sorgenti sono collegamenti ai file dell'app: un file nuovo da provare va collegato in `Sources/BCWCore`. Solo nomi
+  inventati.
+- Prove dei modelli veri: `-BCWModelProbe apple|gemma` (solo DEBUG, `ModelProbe`) fa le 19 domande di
+  `CoreTests/Resources/prove-modello.json`, copiato nei Documenti dell'app (o con `-BCWModelProbeFile percorso`), e scrive
+  `BCW-PROBE` con risposte, attese, tempi e memoria; Gemma prima si scarica. Dal menu di debug (Modello) si provano le
+  domande una per una.
+- Prove delle schermate (solo DEBUG): `-BCWAppleModel unsupported|turnedOff|preparing|ready` e `-BCWGemma
+  missing|waiting|downloading|checking|ready|failed` fingono lo stato dei modelli.
