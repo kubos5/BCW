@@ -12,7 +12,7 @@ let settings: [SwiftSetting] = [
     .enableUpcomingFeature("MemberImportVisibility"),
 ]
 
-let package = Package(name: "BCWCore", targets: [
+let package = Package(name: "BCWCore", platforms: [.macOS(.v14)], targets: [
     .target(name: "BCWCore", swiftSettings: settings),
     .testTarget(name: "BCWCoreTests", dependencies: ["BCWCore"], swiftSettings: settings),
 ])

@@ -33,7 +33,7 @@ struct HeavyPeriod: Hashable, Identifiable {
     var isOneDay: Bool { Set(tests.map(\.localDay)).count == 1 }
 }
 
-struct StudyPlan {
+struct StudyPlan: Equatable {
     var sessions: [StudySession] = []
     var heavy: [HeavyPeriod] = []
     var tests: [AgendaEvent] = []

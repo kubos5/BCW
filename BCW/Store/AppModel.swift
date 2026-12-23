@@ -1023,7 +1023,7 @@ final class AppModel {
         _ = lastUpdated
         var events = registerAgenda
         if preferences.uses(.events) {
-            events = SmartAgenda.read(events, SmartContext(
+            events = SmartAgenda.read(events, context: SmartContext(
                 today: .today, subjects: subjects,
                 entries: { [timetable] in timetable.entries(on: $0.date, includingDraft: false) },
                 isHoliday: { [unowned self] in calendarStatus(on: $0.date)?.isHoliday == true },
