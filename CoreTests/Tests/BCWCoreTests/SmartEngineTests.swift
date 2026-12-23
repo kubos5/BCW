@@ -15,6 +15,25 @@ import Testing
         #expect(SmartPrompts.readClasses("Il primo avviso è una verifica, il secondo un compito.", count: 2).isEmpty, "Una spiegazione non è una risposta")
     }
 
+    /// Le domande di `Resources/prove-modello.json`, provate con i modelli veri (`ModelProbe`), sono quelle di BCW.
+    @Test func domandeProvate() throws {
+        struct Question: Decodable {
+            let domanda: String
+            let prompt: String
+        }
+        let file = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Resources/prove-modello.json")
+        let questions = try JSONDecoder().decode([Question].self, from: Data(contentsOf: file))
+        #expect(Set(questions.map(\.domanda)) == Set(SmartTask.allCases.map(\.rawValue)))
+        for question in questions {
+            let task = try #require(SmartTask(rawValue: question.domanda))
+            var rest = Substring(question.prompt)
+            for text in task.prompt.split(separator: #/\{[a-z]+\}/#) {
+                let range = try #require(rest.range(of: text), "\(task): manca \"\(text)\"")
+                rest = rest[range.upperBound...]
+            }
+        }
+    }
+
     @Test func dateDelleCircolari() {
         #expect(SmartPrompts.readNoticeDates("1 P\n2 N\n3 e\n4 C\n4 I", count: 4) == [0: .pay, 2: .event])
     }
