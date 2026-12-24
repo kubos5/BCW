@@ -1677,6 +1677,9 @@ lavorare su iOS.
 - Stati di un modello: `ModelInstall` (da scaricare, in arrivo, spento, pronto), uno per Impostazioni e introduzione.
   Righe spente ma leggibili senza BCW+: `.locked(_:)` (`Lists.swift`: disabilita, opacità 0,5 e `isDimmed`, così pulsanti e
   interruttori non sbiadiscono due volte).
+- `fingerprint` (`SmartEngine.swift`) non va cambiata: Android e web usano la stessa impronta per le risposte dei modelli
+  sincronizzate con l'account BCW (chiave `smartReadings` delle impostazioni, formato in `AGENTS.md` di BCW-android, 3.4).
+  iOS per ora conserva la chiave sul server ma non la usa.
 - LiteRT-LM (il motore di Gemma) è un pacchetto locale, `Packages/LiteRTLM`: i 17 file Swift della 0.21.0 non modificati e il
   framework già compilato (100 MB). Il pacchetto originale faceva scaricare a Xcode 2,7 GB e voleva Git LFS; come aggiornarlo
   è scritto nel suo `Package.swift`. Usa il processore e non la GPU (meno della metà della memoria). Il file del modello lo
