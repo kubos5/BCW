@@ -233,8 +233,8 @@ struct DidacticContent: Decodable, Identifiable, Hashable {
             switch (name as NSString).pathExtension.lowercased() {
             case "pdf": return "fileText"
             case "jpg", "jpeg", "png", "heic", "gif": return "image"
-            case "ppt", "pptx", "key": return "presentation"
-            case "xls", "xlsx", "csv", "numbers": return "table"
+            case "ppt", "pptx", "key", "odp": return "presentation"
+            case "xls", "xlsx", "csv", "numbers", "ods": return "table"
             case "mp3", "m4a", "wav": return "audio"
             case "mp4", "mov": return "film"
             case "zip", "rar": return "archive"
@@ -252,8 +252,8 @@ struct DidacticContent: Decodable, Identifiable, Hashable {
             switch ext {
             case "pdf": return "doc.richtext"
             case "jpg", "jpeg", "png", "heic", "gif": return "photo"
-            case "ppt", "pptx", "key": return "rectangle.on.rectangle"
-            case "xls", "xlsx", "csv", "numbers": return "tablecells"
+            case "ppt", "pptx", "key", "odp": return "rectangle.on.rectangle"
+            case "xls", "xlsx", "csv", "numbers", "ods": return "tablecells"
             case "mp3", "m4a", "wav": return "waveform"
             case "mp4", "mov": return "film"
             case "zip", "rar": return "archivebox"

@@ -1,4 +1,3 @@
-import QuickLook
 import SwiftUI
 
 struct ReportsView: View {
@@ -14,7 +13,7 @@ struct ReportsView: View {
     var body: some View {
         content
             .pageChrome("Scrutini", style: .inline)
-            .quickLookPreview($previewURL)
+            .filePreview($previewURL)
             .task {
                 loading = true
                 error = await model.loadDocuments()

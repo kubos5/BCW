@@ -55,6 +55,8 @@ struct RootView: View {
     #if DEBUG
     /// Galleria di prova dei widget (`-BCWWidgetGallery YES`).
     @State private var showsWidgetGallery = UserDefaults.standard.bool(forKey: "BCWWidgetGallery")
+    /// `-BCWOpenFile` con un file che non è un orario.
+    @State private var debugPreview: URL?
     #endif
 
     var body: some View {
@@ -146,6 +148,7 @@ struct RootView: View {
         .modifier(WindowLayoutReader())
         #if DEBUG
         .modifier(FakeWindow())
+        .filePreview($debugPreview)
         #endif
         #if DEBUG
         .fullScreenCover(isPresented: Binding(get: { showsWidgetGallery && model.phase == .signedIn },
@@ -169,10 +172,12 @@ struct RootView: View {
             // Per le prove: `-BCWPaywall YES` apre la schermata di BCW+ (build dell'App Store).
             if UserDefaults.standard.bool(forKey: "BCWPaywall") { PlusStore.shared.presentPaywall() }
             Task { await ModelProbe.runIfRequested(model.smart) }
-            // `-BCWOpenFile /percorso/Orario.timetable` fa come "Apri con BCW" da un'altra app.
+            // `-BCWOpenFile /percorso/Orario.timetable` fa come "Apri con BCW" da un'altra app; con un altro
+            // file ne apre l'anteprima (`filePreview`).
             if let path = UserDefaults.standard.string(forKey: "BCWOpenFile") {
                 try? await Task.sleep(for: .seconds(1))
-                openFile(URL(fileURLWithPath: path))
+                let file = URL(fileURLWithPath: path)
+                if file.pathExtension.lowercased() == "timetable" { openFile(file) } else { debugPreview = file }
             }
             PlusPromoImage.generateIfRequested()
             StoreAssets.generateIfRequested()

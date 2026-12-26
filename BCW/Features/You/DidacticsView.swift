@@ -1,4 +1,3 @@
-import QuickLook
 import SwiftUI
 
 struct DidacticsView: View {
@@ -241,7 +240,7 @@ private struct DidacticPresentation: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .quickLookPreview($opener.preview)
+            .filePreview($opener.preview)
             .onChange(of: opener.link) { _, link in
                 guard let link else { return }
                 opener.link = nil
