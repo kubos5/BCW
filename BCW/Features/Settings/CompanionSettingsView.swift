@@ -31,7 +31,7 @@ struct CompanionSettingsSection: View {
             }
         }
 
-        ListGroup("Account", footer: "BCW Companion accede da sé a Classeviva e all'account BCW. Da qui le mandi gli account di questo iPhone, senza scriverli sull'orologio.") {
+        ListGroup("Account", footer: "BCW Companion accede da sé a Classeviva e all'account BCW. Da qui le mandi gli account di questo iPhone, senza scriverli sull'orologio. Quelli con SPID o CIE restano sull'iPhone.") {
             ButtonRow("Invia gli account all'Apple Watch", icon: "userPlus") {
                 link.sendAccounts()
                 host?.showToast(link.isReachable ? "Account inviati" : "Gli account arriveranno all'apertura di BCW Companion")

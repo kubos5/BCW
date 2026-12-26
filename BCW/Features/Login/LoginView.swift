@@ -28,6 +28,8 @@ struct LoginView: View {
     @State private var choices: [LoginChoice] = []
     @State private var editingServer = false
     @State private var confirmingCloudSignOut = false
+    /// Foglio dell'accesso con SPID o CIE.
+    @State private var usingIdentity = false
     /// Tastiera visibile (dalle notifiche di UIKit, non dal campo attivo: cambiando tra Classeviva e
     /// Account BCW il campo attivo cambia ma la tastiera resta).
     @State private var keyboardVisible = false
@@ -141,6 +143,8 @@ struct LoginView: View {
             DispatchQueue.main.async { focused = target }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { note in
+            // La tastiera delle pagine di SPID e CIE, nel foglio sopra.
+            guard !usingIdentity else { return }
             let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
             withAnimation(Motion.spatial) {
                 keyboardVisible = true
@@ -162,6 +166,14 @@ struct LoginView: View {
         }
         .sheet(isPresented: $editingServer) {
             CloudServerSheet()
+        }
+        .identityLogin(isPresented: $usingIdentity) { signIn in
+            isLoading = true
+            Task {
+                await model.enter(signIn)
+                isLoading = false
+                if isAddingAccount { dismiss() }
+            }
         }
         .m3Dialog("Vuoi uscire dall'account BCW \(model.cloud?.user.username ?? "")?", isPresented: $confirmingCloudSignOut,
                   message: "Gli account Classeviva abbinati e i loro dati verranno rimossi da questo dispositivo. Restano nel tuo account BCW: li ritroverai accedendo di nuovo.") {
@@ -364,7 +376,7 @@ struct LoginView: View {
         if mode == .bcw {
             return "Con un account BCW entri in tutti i tuoi account Classeviva abbinati e ritrovi impostazioni e orario su ogni dispositivo. Le credenziali di Classeviva sono salvate cifrate sul server di BCW."
         } else if model.isCloud {
-            return "Usa le credenziali di Classeviva. Il server di BCW le verifica e le salva cifrate nel tuo account BCW."
+            return "Usa le credenziali di Classeviva. Il server di BCW le verifica e le salva cifrate nel tuo account BCW. Gli account con SPID o CIE non si possono ancora abbinare."
         }
         return "Usa le stesse credenziali di Classeviva. Restano solo su questo dispositivo, nel Portachiavi, e vengono inviate esclusivamente ai server di Classeviva."
     }
@@ -406,6 +418,17 @@ struct LoginView: View {
             }
             .buttonStyle(.m3(.filled, size: .m, wide: true))
             .disabled(username.isEmpty || password.isEmpty || isLoading)
+
+            // Con l'account BCW no: senza una password il server non può verificarlo né usarlo altrove.
+            if !model.isCloud && !compact {
+                IdentityLoginButton {
+                    focused = nil
+                    errorMessage = nil
+                    usingIdentity = true
+                }
+                .disabled(isLoading)
+                .transition(.opacity)
+            }
 
             if !isAddingAccount && !compact {
                 Button {
@@ -483,6 +506,8 @@ struct LoginView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .transition(.opacity)
             }
+
+            if !compact { IdentityCloudNote() }
 
             errorBox
 

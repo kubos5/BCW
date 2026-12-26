@@ -496,9 +496,10 @@ final class CompanionLink {
         pendingAccountRequest = false
         guard let model else { return }
         var payload = CompanionPayload()
-        payload.accounts = CompanionAccounts(local: Keychain.loadAccounts(), cloud: model.cloud,
+        let active = model.isDemo ? nil : model.activeAccount
+        payload.accounts = CompanionAccounts(local: Self.sendableAccounts, cloud: model.cloud,
                                              cloudAccounts: model.isCloud ? model.accounts : [],
-                                             active: model.isDemo ? nil : model.activeAccount?.credentials)
+                                             active: active?.usesIdentity == true ? nil : active?.credentials)
         send(payload, message: true)
         // Con gli account anche gli orari salvati sul dispositivo.
         sendAllTimetables()
@@ -514,7 +515,13 @@ final class CompanionLink {
     /// Account che si possono inviare all'orologio.
     var hasAccountsToSend: Bool {
         guard let model else { return false }
-        return model.isCloud || !Keychain.loadAccounts().isEmpty
+        return model.isCloud || !Self.sendableAccounts.isEmpty
+    }
+
+    /// Gli account del dispositivo, senza quelli in cui si entra con SPID o CIE: la loro credenziale cambia a
+    /// ogni rinnovo e vale per un dispositivo solo, quindi iPhone e orologio se la toglierebbero a vicenda.
+    private static var sendableAccounts: [SavedAccount] {
+        Keychain.loadAccounts().filter { !$0.usesIdentity }
     }
     #endif
 
@@ -551,7 +558,7 @@ final class CompanionLink {
         accountRequest = .idle
         guard let model else { return }
         guard !accounts.local.isEmpty || accounts.cloud != nil else {
-            accountRequest = .failed("Sull'iPhone non c'è nessun account.")
+            accountRequest = .failed("Sull'iPhone non c'è nessun account da inviare (quelli con SPID o CIE restano lì).")
             return
         }
         model.adoptCompanionAccounts(local: accounts.local, cloud: accounts.cloud, cloudAccounts: accounts.cloudAccounts,

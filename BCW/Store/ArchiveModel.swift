@@ -43,6 +43,11 @@ final class ArchiveModel {
 
     func load(credentials: Credentials?, demo: Bool) async {
         if case .loaded = state { return }
+        if credentials?.identity != nil {
+            // Gli archivi vogliono la password; un rinnovo mandato lì brucerebbe quello buono.
+            state = .failed("Per gli anni passati Classeviva chiede la password, che con SPID o CIE non c'è: le pagelle si aprono dal sito.")
+            return
+        }
         state = .loading
         documentsError = nil
         let transport: Transport

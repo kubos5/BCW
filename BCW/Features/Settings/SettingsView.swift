@@ -998,7 +998,7 @@ struct AccountRow: View {
     let isActive: Bool
 
     var body: some View {
-        ListRow(account.name, subtitle: account.school ?? account.credentials.username) {
+        ListRow(account.name, subtitle: account.detail) {
             Avatar(initials: account.initials, size: 40, shape: .cookie9Sided,
                    tint: Theme.subjectColor(StableID.make(account.id)))
         } trailing: {

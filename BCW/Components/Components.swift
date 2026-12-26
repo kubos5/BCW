@@ -753,19 +753,43 @@ struct LessonRow: View {
 struct StatusBanner: View {
     let message: String
     var icon = "wifiOff"
+    var actionTitle: String?
+    var action: () -> Void = {}
 
     var body: some View {
-        HStack(spacing: 12) {
-            Icon(icon, size: 20)
-            Text(message)
-                .font(.m3(14))
-                .fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
+                Icon(icon, size: 20)
+                Text(message)
+                    .font(.m3(14))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let actionTitle {
+                Button(actionTitle, action: action)
+                    .buttonStyle(.m3(.filled, size: .xs))
+                    .padding(.leading, 32)
+            }
         }
         .foregroundStyle(Theme.onFairContainer)
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.fairContainer, in: .rect(cornerRadius: Theme.radii.l, style: .continuous))
+    }
+}
+
+/// L'avviso dell'ultimo aggiornamento in cima a Dashboard e Voti: senza rete, le sezioni che Classeviva non ha
+/// aggiornato, o un accesso con SPID o CIE scaduto, che da qui si rifà.
+struct RefreshBanner: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if let message = model.refreshMessage {
+            StatusBanner(message: message, icon: model.isOffline ? "wifiOff" : "alertTriangle",
+                         actionTitle: model.identityExpired ? "Accedi di nuovo" : nil) {
+                IdentityLoginPresenter.shared.isPresented = true
+            }
+        }
     }
 }
 

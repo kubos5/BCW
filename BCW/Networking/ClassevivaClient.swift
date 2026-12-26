@@ -11,6 +11,8 @@ struct HTTPResult {
     let status: Int
     let contentType: String?
     let fileName: String?
+    /// La credenziale per rinnovare un accesso con SPID o CIE (`Z-Spid-Rauth`), nelle risposte che la danno.
+    var identityRefresh: String?
 
     var isJSON: Bool { contentType?.contains("json") ?? false }
 }
@@ -24,6 +26,8 @@ enum APIError: LocalizedError {
     case wrongCredentials(String)
     case needsProfileChoice([LoginChoice])
     case notAuthenticated
+    /// L'accesso con SPID o CIE non si rinnova più (dura circa 30 giorni): va rifatto.
+    case identityExpired
     case server(Int, String)
     case unavailable(String)
     case decoding
@@ -33,6 +37,7 @@ enum APIError: LocalizedError {
         case .wrongCredentials(let message): message
         case .needsProfileChoice: "Scegli il profilo a cui accedere."
         case .notAuthenticated: "Sessione scaduta. Accedi di nuovo."
+        case .identityExpired: "L'accesso con SPID o CIE è scaduto. Accedi di nuovo."
         case .server(let code, let message): message.isEmpty ? "Errore del server (\(code))." : message
         case .unavailable(let message): message
         case .decoding: "Risposta inattesa da Classeviva."
@@ -83,7 +88,8 @@ final class URLSessionTransport: Transport {
             data: data,
             status: http?.statusCode ?? 0,
             contentType: http?.value(forHTTPHeaderField: "Content-Type"),
-            fileName: Self.fileName(from: http?.value(forHTTPHeaderField: "Content-Disposition"))
+            fileName: Self.fileName(from: http?.value(forHTTPHeaderField: "Content-Disposition")),
+            identityRefresh: http?.value(forHTTPHeaderField: "Z-Spid-Rauth")
         )
     }
 
@@ -128,6 +134,9 @@ final class ClassevivaClient {
     private(set) var token: String?
     private(set) var tokenExpiry: Date?
     private(set) var ident: String?
+    /// L'accesso con SPID o CIE è stato rinnovato: le credenziali nuove vanno salvate subito, le vecchie
+    /// possono non valere più.
+    var onIdentityRenewed: ((DigitalIdentity) -> Void)?
     private var loginTask: Task<LoginResponse, Error>?
 
     init(transport: Transport, cacheNamespace: String, credentials: Credentials?) {
@@ -135,6 +144,8 @@ final class ClassevivaClient {
         self.cache = DiskCache(namespace: cacheNamespace)
         self.credentials = credentials
         self.ident = credentials?.ident
+        self.token = credentials?.identity?.token
+        self.tokenExpiry = credentials?.identity?.expires
     }
 
     /// ID numerico dello studente: "S1234567X" → "1234567".
@@ -157,6 +168,7 @@ final class ClassevivaClient {
 
     private func performLogin() async throws -> LoginResponse {
         guard let credentials else { throw APIError.notAuthenticated }
+        if let identity = credentials.identity { return try await renewIdentity(credentials, identity) }
         var body: [String: Any] = ["uid": credentials.username, "pass": credentials.password]
         body["ident"] = credentials.ident ?? NSNull()
         let data = try JSONSerialization.data(withJSONObject: body)
@@ -183,6 +195,93 @@ final class ClassevivaClient {
         return response
     }
 
+    /// Primo accesso con SPID o CIE: scambia il token della pagina finale di Classeviva (`pa`, che dura circa
+    /// un minuto) con quello dell'API e con la credenziale per rinnovarlo. Le credenziali da salvare sono poi
+    /// in `credentials`.
+    @discardableResult
+    func login(identityToken pa: String) async throws -> LoginResponse {
+        let result = try await sendIdentity("/auth/spidlogin", pa: pa, refresh: nil)
+        guard (200..<300).contains(result.status) else {
+            if Self.isRefusal(result) { throw APIError.unavailable("Classeviva non ha accettato l'accesso con SPID o CIE. Riprova.") }
+            throw APIError.server(result.status, Self.errorMessage(from: result.data) ?? "")
+        }
+        guard let response = try? JSONDecoder().decode(LoginResponse.self, from: result.data),
+              let ident = response.ident, !ident.isEmpty else { throw APIError.decoding }
+        try adoptIdentity(response, for: Credentials(username: ident, password: "", ident: ident),
+                          pa: pa, refresh: result.identityRefresh)
+        return response
+    }
+
+    /// Rinnova il token di un accesso con SPID o CIE. Il token vecchio non va inviato: Classeviva lo
+    /// rifiuterebbe. Gira dentro `loginTask`, che non si ferma se chi l'ha chiesto se ne va: il rinnovo cambia
+    /// la credenziale, quindi una volta partito va finito e salvato.
+    private func renewIdentity(_ credentials: Credentials, _ identity: DigitalIdentity) async throws -> LoginResponse {
+        guard let refresh = identity.refresh else { throw APIError.identityExpired }
+        #if os(iOS)
+        // Anche andando in secondo piano a metà.
+        let activity = BackgroundActivity(name: "BCW-identity")
+        defer { activity.end() }
+        #endif
+        let result = try await sendIdentity("/auth/spidrf", pa: identity.pa, refresh: refresh)
+        guard (200..<300).contains(result.status) else {
+            if String(decoding: result.data, as: UTF8.self).contains("PATokenNotYetExpired") {
+                // Nel primo minuto dopo l'accesso il rinnovo viene rifiutato, ma il token di prima vale ancora.
+                guard let token = identity.token, let expires = identity.expires, expires > .now else {
+                    throw APIError.unavailable("Accesso appena fatto: riprova tra un minuto.")
+                }
+                self.token = token
+                tokenExpiry = expires
+                return LoginResponse(ident: credentials.ident, token: token, expire: expires)
+            }
+            guard Self.isRefusal(result) else {
+                throw APIError.server(result.status, Self.errorMessage(from: result.data) ?? "")
+            }
+            // Un rinnovo partito prima da un'altra sessione dello stesso account è arrivato nel frattempo.
+            if let current = self.credentials, let fresh = current.identity, fresh.refresh != refresh {
+                return try await renewIdentity(current, fresh)
+            }
+            throw APIError.identityExpired
+        }
+        guard let response = try? JSONDecoder().decode(LoginResponse.self, from: result.data) else { throw APIError.decoding }
+        // Un rinnovo non può cambiare profilo.
+        if let old = credentials.ident, let new = response.ident, old.caseInsensitiveCompare(new) != .orderedSame {
+            throw APIError.identityExpired
+        }
+        try adoptIdentity(response, for: credentials, pa: identity.pa, refresh: result.identityRefresh ?? refresh)
+        return response
+    }
+
+    private func adoptIdentity(_ response: LoginResponse, for credentials: Credentials, pa: String, refresh: String?) throws {
+        guard let token = response.token else { throw APIError.decoding }
+        let identity = DigitalIdentity(pa: pa, refresh: refresh.flatMap { $0.isEmpty ? nil : $0 }, token: token,
+                                       expires: response.expire ?? Date().addingTimeInterval(60 * 60))
+        // Dopo `signOut` le credenziali restano vuote, ma il rinnovo va salvato lo stesso: quello vecchio non
+        // vale più.
+        if self.credentials != nil || credentials.identity == nil {
+            var renewed = credentials
+            renewed.identity = identity
+            self.credentials = renewed
+            self.token = token
+            tokenExpiry = identity.expires
+            ident = credentials.ident
+        }
+        onIdentityRenewed?(identity)
+    }
+
+    /// `rf` c'è sempre, vuoto al primo accesso, come nell'app ufficiale.
+    private func sendIdentity(_ path: String, pa: String, refresh: String?) async throws -> HTTPResult {
+        let body: [String: Any] = ["pa": pa, "rf": refresh ?? NSNull()]
+        let data = try JSONSerialization.data(withJSONObject: body, options: [.sortedKeys, .withoutEscapingSlashes])
+        return try await transport.send(.post, path: path, body: data, token: nil)
+    }
+
+    /// Classeviva ha detto di no (in JSON): non un guasto né una pagina di errore della rete davanti al server,
+    /// che non vogliono dire che l'accesso è scaduto.
+    private static func isRefusal(_ result: HTTPResult) -> Bool {
+        [400, 401, 403, 422].contains(result.status)
+            && (try? JSONSerialization.jsonObject(with: result.data)) is [String: Any]
+    }
+
     /// Riusa la sessione di un altro client (es. quello usato per verificare le credenziali).
     func adoptSession(from other: ClassevivaClient) {
         token = other.token
@@ -190,7 +289,8 @@ final class ClassevivaClient {
         ident = other.ident
     }
 
-    private func ensureToken() async throws {
+    /// Un token valido, rinnovato se serve.
+    func ensureToken() async throws {
         if let token, !token.isEmpty, let tokenExpiry, tokenExpiry.timeIntervalSinceNow > 120 { return }
         try await login()
     }
@@ -227,10 +327,13 @@ final class ClassevivaClient {
         try await ensureToken()
         guard let studentId else { throw APIError.notAuthenticated }
         let path = "/students/\(studentId)/\(studentPath)"
-        var result = try await transport.send(method, path: path, body: body, token: token)
+        let used = token
+        var result = try await transport.send(method, path: path, body: body, token: used)
         if result.status == 401 || result.status == 403 {
-            token = nil
-            try await login()
+            // Più richieste insieme con lo stesso token scaduto: lo rinnova una sola, le altre usano quello
+            // nuovo (con SPID o CIE ogni rinnovo cambia la credenziale).
+            if token == used { token = nil }
+            try await ensureToken()
             result = try await transport.send(method, path: path, body: body, token: token)
         }
         guard (200..<300).contains(result.status) else {
@@ -284,11 +387,12 @@ final class ClassevivaClient {
 
     // MARK: Compiti del modulo Compiti
 
-    /// Dove si leggono i compiti del modulo Compiti (issue 16): l'API dell'app, il sito con il token
-    /// dell'app o il sito con la sua sessione (`ClassevivaWebSession`). L'API dell'app ha gli stessi
+    /// Dove si leggono i compiti del modulo Compiti (issue 16): l'API dell'app (con due percorsi: `homeworks`
+    /// è quello dell'app ufficiale), il sito con il token dell'app o il sito con la sua sessione
+    /// (`ClassevivaWebSession`, che vuole la password: non con SPID o CIE). L'API dell'app ha gli stessi
     /// percorsi di quella del sito, ma non è detto che dia anche questo: si prova in quest'ordine e si
     /// ricorda la prima strada che risponde, finché il client vive.
-    private enum HomeworkRoute: String { case app, siteToken, siteSession }
+    private enum HomeworkRoute: String { case app, appList, siteToken, siteSession }
     private var homeworkRoute: HomeworkRoute?
     /// La strada dei compiti che ha risposto per ultima (diagnostica del menu di debug).
     var homeworkRouteName: String? { homeworkRoute?.rawValue }
@@ -318,9 +422,9 @@ final class ClassevivaClient {
         guard let studentId, let token else { throw APIError.notAuthenticated }
         let path = "/students/\(studentId)/\(Self.homeworkPath)"
         var routes: [HomeworkRoute] = homeworkRoute.map { [$0] }
-            ?? (usesOfficialServer ? [.app, .siteToken, .siteSession] : [.app])
+            ?? (usesOfficialServer ? [.app, .appList, .siteToken, .siteSession] : [.app])
         #if DEBUG
-        // Per le prove con un account vero: `-BCWHomeworkRoute app|siteToken|siteSession` prova solo quella.
+        // Per le prove con un account vero: `-BCWHomeworkRoute app|appList|siteToken|siteSession` prova solo quella.
         if let forced = UserDefaults.standard.string(forKey: "BCWHomeworkRoute").flatMap(HomeworkRoute.init) {
             routes = [forced]
         }
@@ -330,13 +434,14 @@ final class ClassevivaClient {
             do {
                 var data: Data?
                 switch route {
-                case .app:
-                    let result = try await transport.send(.get, path: path, body: nil, token: token)
+                case .app, .appList:
+                    let result = try await transport.send(.get, path: route == .app ? path : "/students/\(studentId)/homeworks",
+                                                          body: nil, token: token)
                     if result.status == 200 { data = result.data }
                 case .siteToken:
                     data = try await web.getWithToken(path, token: token)
                 case .siteSession:
-                    guard let credentials else { continue }
+                    guard let credentials, credentials.identity == nil else { continue }
                     data = try await web.get(path, credentials: credentials)
                 }
                 if let data, HomeworksResponse.isValid(data) {

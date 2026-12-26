@@ -1960,6 +1960,8 @@ private struct OnboardingClassevivaPage: View {
     @State private var errorHelp: SupportTopic?
     @State private var choices: [LoginChoice] = []
     @State private var addingAccount = false
+    /// Foglio dell'accesso con SPID o CIE.
+    @State private var usingIdentity = false
     /// "Esci da Classeviva…" con più account: le card scorrono e compare "Esci" accanto a ognuna.
     @State private var exiting = false
     @State private var pendingExit: PendingExit?
@@ -2045,6 +2047,14 @@ private struct OnboardingClassevivaPage: View {
         .sheet(isPresented: $addingAccount) {
             AddAccountSheet { addingAccount = false }
         }
+        .identityLogin(isPresented: $usingIdentity) { signIn in
+            isLoading = true
+            Task {
+                await model.enter(signIn)
+                isLoading = false
+                next()
+            }
+        }
         // Con un account solo non si sceglie più niente.
         .onChange(of: accounts.count) { _, count in if count < 2 { exiting = false } }
         #if DEBUG
@@ -2087,6 +2097,15 @@ private struct OnboardingClassevivaPage: View {
             }
             if let errorMessage {
                 LoginErrorBox(message: errorMessage, help: errorHelp)
+            }
+            if !model.isCloud {
+                IdentityLoginButton {
+                    focused = nil
+                    errorMessage = nil
+                    usingIdentity = true
+                }
+                .disabled(isLoading)
+                .padding(.top, 2)
             }
             Text("BCW non è affiliata a Gruppo Spaggiari Parma.")
                 .font(.m3(12))
@@ -2351,7 +2370,7 @@ private struct OnboardingAccountCard: View {
                     .font(.m3(17, weight: 600))
                     .foregroundStyle(Theme.ink)
                     .lineLimit(1)
-                Text(account.school ?? account.credentials.username)
+                Text(account.detail)
                     .font(.m3(13))
                     .foregroundStyle(Theme.secondaryInk)
                     .lineLimit(1)
@@ -2609,6 +2628,7 @@ private struct OnboardingBCWPage: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            IdentityCloudNote()
             if let errorMessage {
                 LoginErrorBox(message: errorMessage, help: errorHelp)
             }

@@ -327,9 +327,7 @@ struct DashboardView: View {
 
     @ViewBuilder
     private var banner: some View {
-        if let error = model.lastError {
-            StatusBanner(message: error, icon: model.isOffline ? "wifiOff" : "alertTriangle")
-        }
+        RefreshBanner()
     }
 
     /// Il giorno scelto (con "Nei prossimi giorni" sotto, se richiesto), con il cambio ad asse condiviso.

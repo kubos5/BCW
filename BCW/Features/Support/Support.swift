@@ -33,7 +33,7 @@ enum SupportTopic: String, Identifiable {
         switch error as? APIError {
         case .wrongCredentials: return .credentials
         case .needsProfileChoice: return .profile
-        case .notAuthenticated: return .session
+        case .notAuthenticated, .identityExpired: return .session
         case .server, .unavailable, .decoding: return .classevivaErrors
         case nil: return error is URLError ? .classevivaErrors : .access
         }

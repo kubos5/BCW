@@ -12,6 +12,7 @@ struct BCWApp: App {
         UNUserNotificationCenter.current().delegate = NotificationPresenter.shared
         #if DEBUG
         TimetableSelfTest.runIfRequested()
+        IdentityLoginTests.runIfRequested()
         AppIconGenerator.runIfRequested()
         WidgetSelfTest.runIfRequested()
         #endif
@@ -123,6 +124,10 @@ struct RootView: View {
                   message: model.linkFailureMessage) {
             [.cancel("OK")]
         }
+        // Accesso con SPID o CIE scaduto, da rifare (dall'avviso di Dashboard e Voti).
+        .identityLogin(isPresented: Bindable(IdentityLoginPresenter.shared).isPresented, explains: false) { signIn in
+            Task { await model.enter(signIn) }
+        }
         // BCW+ (build dell'App Store): dal banner delle Impostazioni, dalla scheda Orario, dall'introduzione
         // e dai widget bloccati. Sopra l'introduzione, che è una sovrapposizione e non un foglio.
         .sheet(isPresented: Bindable(PlusStore.shared).isPaywallPresented) {
@@ -189,7 +194,8 @@ struct RootView: View {
         }
         // Collegamenti `bcw://` dei widget (scheda e giorno) e file `.timetable` aperti da un'altra app.
         .onOpenURL { url in
-            if url.isFileURL { openFile(url) } else { model.open(url) }
+            // Il ritorno dall'app CieID (accesso con SPID o CIE) usa lo stesso schema.
+            if url.isFileURL { openFile(url) } else if !IdentityLoginFlow.handle(url) { model.open(url) }
         }
         .onChange(of: model.phase) { _, phase in
             if phase != .launching, let url = pendingFileURL {
