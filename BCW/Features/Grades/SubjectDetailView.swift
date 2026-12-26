@@ -5,8 +5,6 @@ struct SubjectDetailView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.phoneLandscape) private var phoneLandscape
     let subjectId: Int
-    let book: GradeBook
-    var subjects: [Subject] = []
 
     @State private var period: Int?
     @State private var expanded: Set<Int> = []
@@ -15,22 +13,24 @@ struct SubjectDetailView: View {
     /// grafico e voti a destra.
     @State private var isSplit = false
 
+    /// Dal modello e non passati da chi apre la pagina: `navigationDestination` tiene i valori di quando si è aperta, e
+    /// rinominando la materia da qui restava il nome di prima.
+    private var book: GradeBook { model.gradeBook }
+    private var subject: Subject? { model.subjects.first { $0.id == subjectId } }
+
     private var grades: [Grade] {
         book.grades(in: period).filter { $0.subjectId == subjectId }.sorted { $0.date > $1.date }
     }
 
     private var name: String {
-        book.grades.first { $0.subjectId == subjectId }?.subjectName ?? "Materia"
+        book.grades.first { $0.subjectId == subjectId }?.subjectName ?? subject?.name ?? "Materia"
     }
 
     private var teachers: [String] {
-        let fromSubjects = subjects.first { $0.id == subjectId }?.teachers ?? []
+        let fromSubjects = subject?.teachers ?? []
         if !fromSubjects.isEmpty { return fromSubjects }
         return Array(Set(grades.compactMap(\.teacherName))).sorted()
     }
-
-    /// La materia da rinominare: solo nell'anno in corso.
-    private var subject: Subject? { model.subjects.first { $0.id == subjectId && !subjects.isEmpty } }
 
     var body: some View {
         content

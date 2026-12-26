@@ -65,7 +65,7 @@ struct SubjectsView: View {
                 ListGroup {
                     ForEach(sortedSubjects) { subject in
                         NavigationLink {
-                            SubjectDetailView(subjectId: subject.id, book: model.gradeBook, subjects: model.subjects)
+                            SubjectDetailView(subjectId: subject.id)
                         } label: {
                             SubjectListRow(subject: subject, average: average(of: subject))
                         }
