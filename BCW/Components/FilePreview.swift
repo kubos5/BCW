@@ -100,6 +100,8 @@ private struct DocumentPage: UIViewRepresentable {
         view.isOpaque = false
         view.backgroundColor = .clear
         view.scrollView.backgroundColor = .clear
+        // Le ultime righe si scorrono sopra "Apri con…", che sta sopra la pagina.
+        view.scrollView.contentInset.bottom = 56
         view.navigationDelegate = context.coordinator
         view.loadHTMLString(html, baseURL: nil)
         return view
