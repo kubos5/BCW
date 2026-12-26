@@ -765,6 +765,10 @@ final class AppModel {
             UserDefaults.standard.removeObject(forKey: Self.sharedCloudSessionKey)
             self.cloudSync.reset()
             self.cloud = nil
+            #if os(iOS)
+            // Senza avvisare la sincronizzazione: sul server restano per gli altri dispositivi.
+            self.preferences.applySynced([SmartReadings.key: SmartReadings().json])
+            #endif
             self.accounts = Keychain.loadAccounts()
             let storedID = UserDefaults.standard.string(forKey: Self.activeAccountKey)
             if let next = self.accounts.first(where: { $0.id == storedID }) ?? self.accounts.first {

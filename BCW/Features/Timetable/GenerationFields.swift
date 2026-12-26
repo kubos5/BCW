@@ -361,6 +361,16 @@ private struct GenerationSentence: View {
                 MenuItem("I nomi del registro", subtitle: "Per esempio Lingua e letteratura italiana",
                          checked: !preferences.timetableShortNames) { preferences.timetableShortNames = false }
             }
+            if model.smart.isPaused {
+                HStack(alignment: .top, spacing: 12) {
+                    Icon("leaf", size: 20)
+                    Text("Con il risparmio energetico il modello è in pausa: l'orario lo ricavano le regole.")
+                        .font(.m3(13))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .foregroundStyle(Theme.onSurfaceVariant)
+                .padding(.top, 8)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 8)

@@ -216,11 +216,23 @@ enum NewsNotifications {
     }
 
     /// Le verifiche che BCW riconosce negli eventi del registro c'erano già: non sono novità (anche quando arriva
-    /// BCW+).
+    /// BCW+). Un avviso ancora in dubbio resta fuori: se poi si capisce che è una verifica, è una novità.
     @MainActor
     static func markRecognizedSeen(model: AppModel) {
         guard let owner = model.activeAccountID else { return }
-        markSeen(model.agenda.filter { $0.smart?.registerKind == .event }.map(\.id), owner: owner)
+        let read = Set(model.agenda.filter { $0.smart?.registerKind == .event }.map(\.id))
+        markSeen(agendaItems(model: model).map(\.id).filter(read.contains), owner: owner)
+    }
+
+    /// Le prime risposte di un modello, di questo dispositivo o arrivate con l'account BCW, parlano di eventi che c'erano
+    /// già (una volta per account). Quelle dopo valgono come novità: il docente ha appena scritto quell'avviso.
+    @MainActor
+    static func markFirstGuesses(model: AppModel) {
+        guard !model.isDemo, !model.smartGuesses.isEmpty, let owner = model.activeAccountID else { return }
+        let flag = "smartGuessBaseline.\(owner)"
+        guard !UserDefaults.standard.bool(forKey: flag), UserDefaults.standard.array(forKey: seenKey(.agenda, owner)) != nil else { return }
+        UserDefaults.standard.set(true, forKey: flag)
+        markRecognizedSeen(model: model)
     }
 
     /// Dopo una correzione dell'utente (`AppModel.correct`): un evento diventato verifica a mano non è una novità.

@@ -48,6 +48,7 @@ struct SubjectNamesCard: View {
 struct SubjectNamesSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @Environment(OverlayHost.self) private var host: OverlayHost?
     let subjects: [Subject]
     @State private var names: [Int: String]
     @State private var isSearching = false
@@ -92,8 +93,10 @@ struct SubjectNamesSheet: View {
             .scrollDismissesKeyboard(.interactively)
             .sheetChrome(isSingle ? "Rinomina la materia" : "Nomi delle materie", leading: .cancel { dismiss() },
                          trailing: [.confirm("Salva", disabled: !duplicates.isEmpty) {
+                             let changed = subjects.contains { name(of: $0) != $0.name }
                              model.renameSubjects(Dictionary(uniqueKeysWithValues: subjects.map { ($0.id, name(of: $0)) }))
                              Haptics.success()
+                             if changed { host?.showToast(isSingle ? "Materia rinominata." : "Nomi delle materie aggiornati.") }
                              dismiss()
                          }])
         }
