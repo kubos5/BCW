@@ -59,7 +59,8 @@ nonisolated struct GemmaFiles: Sendable {
         return free >= Self.bytes + Self.cacheBytes + 200_000_000
     }
 
-    func deleteAll() { remove(folder) }
+    func deleteModel() { for file in [model, part, resume, attempts] { remove(file) } }
+    func deleteCache() { remove(cache) }
 
     /// I modelli delle versioni di prima.
     func deleteOthers() {

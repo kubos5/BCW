@@ -96,7 +96,7 @@ struct DebugModelView: View {
     private var engine: some View {
         let smart = model.smart
         let generator = smart.generator
-        ListGroup("Al lavoro", footer: generator.flatMap { smart.error(of: $0) }
+        ListGroup("Al lavoro", footer: smart.isPaused ? "Con il risparmio energetico i modelli del dispositivo non lavorano." : generator.flatMap { smart.error(of: $0) }
                   ?? (PlusStore.shared.isUnlocked ? "Download, consenso e chiave si gestiscono in Funzioni intelligenti." : "Senza BCW+ i modelli non lavorano.")) {
             // Il servizio online vuole prima il consenso, che si dà nelle Impostazioni.
             SelectRow("Motore", icon: "tune", selection: Binding { smart.chosen } set: { smart.choose($0) },
@@ -104,7 +104,7 @@ struct DebugModelView: View {
             if smart.effective == .device, smart.deviceModels.count > 1, let chosen = smart.deviceModel {
                 SelectRow("Modello", icon: "memory", selection: Binding { chosen } set: { smart.choose($0) }, options: smart.deviceModels.map { ($0, $0.title, nil) })
             }
-            ValueRow("Risponde adesso", value: generator.map { smart.engineName($0.id) } ?? "Solo regole", icon: "sparkles")
+            ValueRow("Risponde adesso", value: generator.map { smart.engineName($0.id) } ?? (smart.isPaused ? "In pausa" : "Solo regole"), icon: smart.isPaused ? "leaf" : "sparkles")
             ValueRow(DeviceModel.apple.title, value: appleState, icon: "iphone")
             ValueRow(DeviceModel.gemma.title, value: gemmaState, icon: "download")
             if smart.gemma.isLoaded {

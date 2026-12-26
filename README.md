@@ -78,7 +78,7 @@ BCW ha parità di funzioni con il client ufficiale di classeiviva, più extra:
 - account BCW: abbini uno o più account Classeviva ed entri in tutti con un solo accesso, su ogni dispositivo e anche nella versione web; impostazioni, aspetto e orario (con i file allegati) si sincronizzano, e in Impostazioni › Account scegli cosa sincronizzare
 - ricerca in compiti, voti, comunicazioni, materiale e note dalla barra in cima alla Dashboard
 - in Tu una sezione "Da vedere" raccoglie comunicazioni e note da leggere e assenze da giustificare
-- bacheca con adesione, firma e risposta alle comunicazioni e apertura degli allegati con Quick Look
+- bacheca con adesione, firma e risposta alle comunicazioni e apertura degli allegati con Quick Look; per i documenti di LibreOffice e OpenOffice, che iOS non apre, un'anteprima semplificata
 - modalità Demo con dati di esempio, per provare l'app senza un account o anche con un account già collegato (uscendo si torna all'account)
 - toccando di nuovo la scheda aperta si torna in cima alla pagina; se si è già in cima, la Dashboard va a domani, l'Orario al giorno con il prossimo evento, i Voti tornano alla media dell'anno e Tu torna alla pagina principale (senza Liquid Glass: con Liquid Glass Tu fa come le app di sistema)
 - riepilogo per periodo con le insufficienze
@@ -136,6 +136,7 @@ Su iPhone la lezione in corso resta nella schermata di blocco e nella Dynamic Is
 - nella Dynamic Island a sinistra la sigla della materia in una forma del suo colore e a destra il tempo che manca, attaccati alla fotocamera come chiedono le linee guida di Apple; con più attività un anello di avanzamento; tenendola premuta si allarga con tutti i dettagli
 - ai lati della fotocamera l'isola è larga quanto il tempo che mostra. iOS la misura solo quando ridisegna l'attività: fino a quel momento il tempo tiene le stesse cifre (0:59:59, 09:59) per non lasciare spazio vuoto, e appena l'app può aggiornare l'attività l'isola si stringe
 - in Impostazioni › Orario si può scegliere il tempo in formato compatto nell'isola: 1h39 invece di 1:39:12, 45min invece di 45:12, 15s invece di 0:15
+- la barra segue la lezione in corso o, scegliendolo in Impostazioni › Orario, tutta la giornata, con un tratto per ogni lezione nel colore della materia
 - le verifiche del giorno sono segnate sulla loro lezione, anche con "Mostra le verifiche" spenta
 - in Impostazioni › Orario si sceglie se farla partire da sola nei giorni di lezione: compare mezz'ora prima della prima lezione e sparisce dopo l'ultima, e il giorno di scuola successivo viene preparato in anticipo, così parte anche con l'app chiusa
 - dalla scheda in cima all'orario di oggi si avvia o si ferma a mano; fermata o tolta dalla schermata di blocco, quel giorno non riparte da sola

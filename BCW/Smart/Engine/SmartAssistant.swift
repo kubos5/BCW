@@ -26,7 +26,8 @@ extension EngineKind {
 
 /// Il motore scelto dall'utente, al lavoro sui dati di BCW. Aggiunge soltanto: le regole funzionano sempre, e se il
 /// modello non c'è, sbaglia formato o non risponde resta ciò che dicono loro. Ciò che il modello ha già letto si salva
-/// nella cache dell'account e non si chiede due volte. Senza BCW+ vale "Solo regole".
+/// nella cache dell'account e non si chiede due volte; con l'account BCW arriva anche ai dispositivi senza modello
+/// (`SmartReadings`). Senza BCW+ vale "Solo regole".
 @Observable
 final class SmartAssistant {
     @ObservationIgnored private weak var owner: AppModel?
@@ -41,6 +42,9 @@ final class SmartAssistant {
         cloud = CloudSettings(address: defaults.string(forKey: Self.addressKey) ?? "", model: defaults.string(forKey: Self.modelKey) ?? "",
                               key: Keychain.loadCloudModelKey() ?? "")
         consent = defaults.string(forKey: Self.consentKey)
+        NotificationCenter.default.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.powerChanged() }
+        }
     }
 
     func start(model: AppModel) {
@@ -123,14 +127,18 @@ final class SmartAssistant {
 
     // MARK: Motore al lavoro
 
-    /// Il motore scelto, se è pronto. Finché non lo è può lavorare l'altro modello del dispositivo.
-    var generator: TextGenerator? {
+    /// Il motore scelto e pronto, anche se in pausa: ciò che ha già letto vale sempre. Per fargli domande c'è `generator`.
+    private var engine: TextGenerator? {
         switch effective {
         case .rules: nil
+        // Finché quello scelto non è pronto può lavorare l'altro: anche lui è sul dispositivo.
         case .device: deviceModel.flatMap(readyModel) ?? deviceModels.lazy.compactMap { self.readyModel($0) }.first
         case .cloud: hasConsent ? CloudModel(cloud) : nil
         }
     }
+
+    /// Il motore a cui si possono fare domande adesso.
+    var generator: TextGenerator? { engine.flatMap { isPaused($0) ? nil : $0 } }
 
     private func readyModel(_ model: DeviceModel) -> TextGenerator? {
         switch model {
@@ -140,11 +148,14 @@ final class SmartAssistant {
     }
 
     private var tuning: SmartTuning { SmartDebug.tuning }
-    /// Il motore per una domanda, se non è spenta nel menu di debug.
+    /// Gli stessi due per una domanda, se non è spenta nel menu di debug.
+    private func engine(for task: SmartTask) -> TextGenerator? { tuning.off.contains(task) ? nil : engine }
     private func generator(for task: SmartTask) -> TextGenerator? { tuning.off.contains(task) ? nil : generator }
 
-    /// C'è un modello che scrive: può proporre i nomi delle materie e ricavare l'orario.
+    /// C'è un modello che scrive: può ricavare l'orario.
     var canWrite: Bool { generator != nil }
+    /// C'è un modello, anche in pausa: ciò che ha già risposto si può usare.
+    var hasAnswers: Bool { engine != nil }
 
     var meaningSearch: MeaningSearch {
         guard owner?.preferences.uses(.search) == true, let generator = generator(for: .search) else { return .off }
@@ -155,15 +166,50 @@ final class SmartAssistant {
     private var failure: (engine: String, message: String)?
     /// L'errore di un motore, per le Impostazioni: mentre Gemma si scarica può essere quello di Apple Intelligence.
     func error(of engine: TextGenerator) -> String? { failure?.engine == engine.id ? failure?.message : nil }
+    /// Il motore dell'ultima domanda: mentre rispondeva la scelta può essere cambiata.
+    @ObservationIgnored private var asked: String?
+    /// Il risparmio energetico non è un errore: la pagina lo dice da sé.
     private func failed(_ error: Error) {
-        guard let error = error as? EngineError, let generator else { return }
-        failure = (generator.id, error.message)
+        guard let error = error as? EngineError, error != .paused, let asked else { return }
+        failure = (asked, error.message)
     }
+
+    // MARK: Risparmio energetico
+
+    private var savesPower = SmartAssistant.isSavingPower
+    private func isPaused(_ engine: TextGenerator) -> Bool { savesPower && !engine.isRemote }
+
+    /// Con il risparmio energetico i modelli del dispositivo non lavorano (richiesta dell'utente): restano le regole e ciò
+    /// che è già stato letto. Le regole e il servizio online non c'entrano.
+    var isPaused: Bool { engine.map { isPaused($0) } ?? false }
+
+    private static var isSavingPower: Bool {
+        #if DEBUG
+        // Il simulatore non ha il risparmio energetico.
+        if UserDefaults.standard.bool(forKey: "BCWLowPower") { return true }
+        #endif
+        return ProcessInfo.processInfo.isLowPowerModeEnabled
+    }
+
+    private func powerChanged() {
+        guard savesPower != Self.isSavingPower else { return }
+        savesPower.toggle()
+        guard let engine, !engine.isRemote else { return }
+        if savesPower {
+            for question in questions.values { question.cancel() }
+            gemma.stop()
+        }
+        // Finito il risparmio, il modello legge ciò che nel frattempo era rimasto indietro.
+        refresh()
+    }
+
+    /// Le domande in corso sul dispositivo: se il risparmio energetico comincia a metà si fermano subito.
+    @ObservationIgnored private var questions: [UUID: Task<String, Error>] = [:]
 
     /// Una domanda al motore che lavora adesso (menu di debug).
     func ask(_ task: SmartTask?, prompt: String, maximumTokens: Int) async throws -> String {
-        guard let generator else { throw EngineError("Nessun modello al lavoro: sceglilo e aspetta che sia pronto.") }
-        return try await ask(generator, task, prompt, maximumTokens: maximumTokens)
+        guard let engine else { throw EngineError("Nessun modello al lavoro: sceglilo e aspetta che sia pronto.") }
+        return try await ask(engine, task, prompt, maximumTokens: maximumTokens)
     }
 
     private func ask(_ generator: TextGenerator, _ task: SmartTask, _ prompt: String) async throws -> String {
@@ -177,13 +223,29 @@ final class SmartAssistant {
             SmartDebug.record(task, engine: generator.id, prompt: prompt, answer: answer, error: error, duration: -start.timeIntervalSinceNow)
         }
         do {
-            let answer = try await generator.generate(prompt, maximumTokens: maximumTokens)
+            let answer = try await answer(generator, prompt, maximumTokens: maximumTokens)
             record(answer, nil)
             try Task.checkCancellation()
             return answer
         } catch let error as EngineError {
             record(nil, error.message)
             throw error
+        }
+    }
+
+    private func answer(_ generator: TextGenerator, _ prompt: String, maximumTokens: Int) async throws -> String {
+        asked = generator.id
+        guard !generator.isRemote else { return try await generator.generate(prompt, maximumTokens: maximumTokens) }
+        guard !isPaused(generator) else { throw EngineError.paused }
+        let question = Task { try await generator.generate(prompt, maximumTokens: maximumTokens) }
+        let key = UUID()
+        questions[key] = question
+        defer { questions[key] = nil }
+        do {
+            return try await withTaskCancellationHandler { try await question.value } onCancel: { question.cancel() }
+        } catch is CancellationError {
+            // L'ha fermata il risparmio energetico, non chi l'aveva chiesta.
+            throw !Task.isCancelled && isPaused(generator) ? EngineError.paused : CancellationError()
         }
     }
 
@@ -243,10 +305,15 @@ final class SmartAssistant {
         hasMissing = true
     }
 
-    func becameActive() { if hasMissing { refresh() } }
+    func becameActive() {
+        // L'avviso di iOS può perdersi mentre BCW è ferma.
+        powerChanged()
+        if hasMissing { refresh() }
+    }
 
     /// Senza nessuno che guarda si consumerebbe solo batteria.
     private var canWork: Bool {
+        guard !isPaused else { return false }
         guard UIApplication.shared.applicationState == .background else { return true }
         hasMissing = true
         return false
@@ -294,39 +361,82 @@ final class SmartAssistant {
 
     private func isCurrent(_ session: ClassevivaClient) -> Bool { owner?.client === session }
 
+    // MARK: Risposte condivise
+
+    /// Con l'account BCW le risposte viaggiano tra i dispositivi, se la voce di "Da sincronizzare" è accesa.
+    var shares: Bool {
+        guard let owner else { return false }
+        return owner.isCloud && !owner.isDemo && owner.preferences.syncs(.smart)
+    }
+
+    /// Le risposte degli altri dispositivi: valgono dove il modello di questo non c'è o non ha ancora risposto.
+    private func shared(_ kind: ReadingKind) -> [Int: SmartReading] { shares ? owner?.preferences.smartReadings.of(kind) ?? [:] : [:] }
+
+    /// Manda agli altri dispositivi le risposte appena avute (`fresh`) e quelle che non hanno. Una diversa già condivisa
+    /// resta: due dispositivi con due modelli si correggerebbero a vicenda per sempre.
+    private func share(_ task: SmartTask, as kind: ReadingKind, own: [Int: SmartReading], fresh: Set<Int>) {
+        // Le prove del menu di debug restano qui.
+        guard shares, tuning.mark(task).isEmpty, let preferences = owner?.preferences else { return }
+        let known = preferences.smartReadings.of(kind)
+        let news = own.filter { fresh.contains($0.key) || known[$0.key]?.text != $0.value.text }
+        guard !news.isEmpty else { return }
+        let readings = preferences.smartReadings.adding(news, as: kind, today: .today)
+        if readings != preferences.smartReadings { preferences.smartReadings = readings }
+    }
+
     // MARK: Agenda
+
+    private func guess(_ kinds: [Int: AgendaEvent.Kind]) {
+        guard let owner, owner.smartGuesses != kinds else { return }
+        owner.smartGuesses = kinds
+        // Una verifica riconosciuta adesso vuole il suo promemoria.
+        owner.remindersChanged()
+    }
 
     private func readAgenda() async throws {
         guard let owner, let session = owner.client else { return }
-        guard owner.preferences.uses(.events), let generator = generator(for: .events) else { return owner.smartGuesses = [:] }
+        let engine = engine(for: .events), shared = shared(.events)
+        guard owner.preferences.uses(.events), engine != nil || !shared.isEmpty else { return guess([:]) }
         let first = LocalDay.today - tuning[.pastDays]
         let events = owner.registerAgenda.filter { $0.localDay >= first }
         let context = SmartContext(today: .today, subjects: owner.subjects, corrections: owner.preferences.eventCorrections,
                                    lessons: { owner.lessonsByDay.values.flatMap(\.self) })
-        let uncertain = SmartAgenda.uncertain(events, context: context).sorted { $0.event.localDay < $1.event.localDay }.prefix(tuning[.maximumEvents])
-        let path = answersPath(.events, generator)
-        var answers = answers(in: session.cache, path)
+        let uncertain = SmartAgenda.uncertain(events, context: context).sorted { $0.event.localDay < $1.event.localDay }
+        let path = engine.map { answersPath(.events, $0) }
+        var answers = path.map { answers(in: session.cache, $0) } ?? Answers()
+        func own(_ event: AgendaEvent) -> AgendaEvent.Kind? { answers[Self.key(event)].flatMap(AgendaEvent.Kind.init(rawValue:)) }
         func apply() {
             guard isCurrent(session) else { return }
-            owner.smartGuesses = uncertain.reduce(into: [:]) { guesses, item in
-                guard let kind = answers[Self.key(item.event)].flatMap(AgendaEvent.Kind.init(rawValue:)) else { return }
+            guess(uncertain.reduce(into: [:]) { guesses, item in
+                let event = item.event
+                let other = shared[event.id].flatMap { $0.text == fingerprint(event.notes) ? SmartReadings.kind($0.answer) : nil }
+                guard let kind = own(event) ?? other else { return }
                 // Un avviso che non nomina una prova può essere solo un compito: una verifica deve essere scritta.
-                if item.isNamed || kind == .homework { guesses[item.event.id] = kind }
-            }
+                if item.isNamed || kind == .homework { guesses[event.id] = kind }
+            })
         }
         apply()
-        let missing = uncertain.map(\.event).filter { answers[Self.key($0)] == nil }
-        guard !missing.isEmpty, canWork else { return }
-        for batch in missing.chunked(tuning[.batch]) {
-            let kinds = try await ask(about: batch) { events in
-                let prompt = SmartPrompts.classify(events.map { SmartPrompts.event($0, isRemote: generator.isRemote) })
-                return SmartPrompts.readClasses(try await self.ask(generator, .events, prompt), count: events.count)
+        guard let engine, let path else { return NewsNotifications.markFirstGuesses(model: owner) }
+        let asked = uncertain.prefix(tuning[.maximumEvents]).map(\.event)
+        let missing = asked.filter { answers[Self.key($0)] == nil }
+        if !missing.isEmpty, canWork {
+            for batch in missing.chunked(tuning[.batch]) {
+                let kinds = try await ask(about: batch) { events in
+                    let prompt = SmartPrompts.classify(events.map { SmartPrompts.event($0, isRemote: engine.isRemote) })
+                    return SmartPrompts.readClasses(try await self.ask(engine, .events, prompt), count: events.count)
+                }
+                // Anche "non lo so" si ricorda, altrimenti si chiederebbe a ogni aggiornamento.
+                for (index, event) in batch.enumerated() { answers[Self.key(event)] = kinds[index]?.rawValue ?? "" }
+                save(answers, in: session.cache, path)
+                apply()
             }
-            // Anche "non lo so" si ricorda, altrimenti si chiederebbe a ogni aggiornamento.
-            for (index, event) in batch.enumerated() { answers[Self.key(event)] = kinds[index]?.rawValue ?? "" }
-            save(answers, in: session.cache, path)
-            apply()
         }
+        guard isCurrent(session) else { return }
+        NewsNotifications.markFirstGuesses(model: owner)
+        share(.events, as: .events, own: asked.reduce(into: [:]) { readings, event in
+            guard let kind = own(event) else { return }
+            readings[event.id] = SmartReading(text: fingerprint(event.notes), day: event.localDay, answer: SmartReadings.letter(kind))
+        }, fresh: Set(missing.map(\.id)))
     }
 
     /// Come il modello racconta gli eventi che le regole non conoscono (id → frase), per il riassunto della giornata.
@@ -335,12 +445,12 @@ final class SmartAssistant {
     /// Gli eventi dei prossimi giorni che le regole non sanno raccontare ("Autore in biblioteca, Aula Magna").
     private func describeEvents() async throws {
         guard let owner, let session = owner.client else { return }
-        guard owner.preferences.uses(.summary), let generator = generator(for: .phrases) else { return phrases = [:] }
+        guard owner.preferences.uses(.summary), let engine = engine(for: .phrases) else { return phrases = [:] }
         let today = LocalDay.today, last = today + tuning[.phraseDays]
         let events = owner.agenda.filter {
             $0.kind == .event && $0.notice == nil && $0.smart?.change == nil && (today...last).contains($0.localDay) && !$0.notes.isEmpty && EventPhrase(notes: $0.notes) == nil
         }.sorted { $0.localDay < $1.localDay }.prefix(tuning[.maximumPhrases])
-        let path = answersPath(.phrases, generator)
+        let path = answersPath(.phrases, engine)
         var answers = answers(in: session.cache, path)
         func apply() {
             guard isCurrent(session) else { return }
@@ -354,7 +464,7 @@ final class SmartAssistant {
         for batch in missing.chunked(tuning[.batch]) {
             let said = try await ask(about: batch) { events in
                 let notes = events.map(\.notes)
-                return SmartPrompts.readPhrases(try await self.ask(generator, .phrases, SmartPrompts.phrases(notes)), notes: notes)
+                return SmartPrompts.readPhrases(try await self.ask(engine, .phrases, SmartPrompts.phrases(notes)), notes: notes)
             }
             for (index, event) in batch.enumerated() { answers[Self.key(event)] = said[index] ?? "" }
             save(answers, in: session.cache, path)
@@ -370,12 +480,13 @@ final class SmartAssistant {
     /// Nomi più corti per le materie che le regole non sanno accorciare (id → nome). Li decide l'utente: qui si
     /// propongono soltanto.
     func subjectNames(_ subjects: [Subject]) async -> [Int: String] {
-        guard let session = owner?.client, let generator = generator(for: .subjects) else { return [:] }
+        guard let session = owner?.client, let engine = engine(for: .subjects) else { return [:] }
         let long = subjects.filter { SubjectNames.short($0.registerName) == $0.registerName && $0.registerName.count >= Self.longName }.prefix(20)
         let names = long.map(\.registerName)
         guard !names.isEmpty else { return [:] }
-        let answer = await savedAnswer(.subjects, generator, session, key: fingerprint(names.joined(separator: "\n")), length: 1500) { SmartPrompts.subjectNames(names) }
-        return SmartPrompts.readSubjectNames(answer, names: names).reduce(into: [:]) { $0[long[$1.key].id] = $1.value }
+        let key = fingerprint(names.joined(separator: "\n"))
+        guard let answer = await savedAnswer(.subjects, engine, session, key: key, length: 1500, prompt: { SmartPrompts.subjectNames(names) }) else { return [:] }
+        return SmartPrompts.readSubjectNames(answer.text, names: names).reduce(into: [:]) { $0[long[$1.key].id] = $1.value }
     }
 
     /// L'orario ricavato dal modello, un giorno per volta: giorno e ora → materie. Dove non risponde decidono le
@@ -403,18 +514,27 @@ final class SmartAssistant {
     /// Le frasi di una circolare con una data su cui le regole non sanno che dire, per posizione. Al modello vanno solo
     /// quelle frasi e il titolo; giorno, importo e testo restano quelli della circolare.
     func readNoticeDates(_ notice: Notice, doubts: [NoticeDate]) async -> [Int: NoticeAction] {
-        guard let session = owner?.client, let generator = generator(for: .notices) else { return [:] }
+        guard let session = owner?.client, let day = doubts.map({ $0.to ?? $0.day }).max() else { return [:] }
         let sentences = doubts.map(\.quote)
-        let answer = await savedAnswer(.notices, generator, session, key: "\(notice.id):\(fingerprint(sentences.joined(separator: "\n")))", length: 200) {
+        let text = fingerprint(sentences.joined(separator: "\n"))
+        let other = shared(.notices)[notice.id].flatMap { $0.text == text ? SmartReadings.actions($0.answer, count: doubts.count) : nil } ?? [:]
+        guard let engine = engine(for: .notices) else { return other }
+        guard let answer = await savedAnswer(.notices, engine, session, key: "\(notice.id):\(text)", length: 200, prompt: {
             SmartPrompts.noticeDates(title: notice.title, sentences: sentences)
+        }) else { return other }
+        let actions = SmartPrompts.readNoticeDates(answer.text, count: doubts.count)
+        if isCurrent(session) {
+            let reading = SmartReading(text: text, day: day, answer: SmartReadings.letters(actions, count: doubts.count))
+            share(.notices, as: .notices, own: [notice.id: reading], fresh: answer.isNew ? [notice.id] : [])
         }
-        return SmartPrompts.readNoticeDates(answer, count: doubts.count)
+        return actions
     }
 
-    /// Una domanda che si fa una volta sola, con la risposta com'è; vuota se il modello non risponde.
-    private func savedAnswer(_ task: SmartTask, _ generator: TextGenerator, _ session: ClassevivaClient, key: String, length: Int, prompt: () -> String) async -> String {
-        let path = answersPath(task, generator)
-        if let saved = answers(in: session.cache, path)[key] { return saved }
+    /// Una domanda che si fa una volta sola, con la risposta com'è; `nil` se il modello non ha risposto o non vuole parlarne.
+    private func savedAnswer(_ task: SmartTask, _ engine: TextGenerator, _ session: ClassevivaClient, key: String, length: Int,
+                             prompt: () -> String) async -> (text: String, isNew: Bool)? {
+        let path = answersPath(task, engine)
+        if let saved = answers(in: session.cache, path)[key] { return saved.isEmpty ? nil : (saved, false) }
         func keep(_ answer: String) {
             // Si rilegge: nel frattempo può essere arrivata un'altra risposta.
             var answers = answers(in: session.cache, path)
@@ -422,13 +542,13 @@ final class SmartAssistant {
             save(answers, in: session.cache, path)
         }
         do {
-            let answer = String(try await ask(generator, task, prompt()).prefix(length))
+            let answer = String(try await ask(engine, task, prompt()).prefix(length))
             keep(answer)
-            return answer
+            return (answer, true)
         } catch {
             // Se non vuole parlarne non cambierà idea alla prossima apertura.
             if let error = error as? EngineError, error.isAboutText { keep("") } else { failed(error) }
-            return ""
+            return nil
         }
     }
 
@@ -440,33 +560,43 @@ final class SmartAssistant {
     /// Quali voti già presi riguardano argomenti vicini alle prossime prove. Al modello vanno gli argomenti, mai i voti.
     private func findSimilarGrades() async throws {
         guard let owner, let session = owner.client else { return }
-        guard let generator = generator(for: .similar) else { return similarGrades = [:] }
+        let engine = engine(for: .similar), shared = shared(.similar)
+        guard engine != nil || !shared.isEmpty else { return similarGrades = [:] }
         let today = LocalDay.today, last = today + tuning[.testDays]
         let tests = owner.agenda.filter { $0.isActiveTest && (today...last).contains($0.localDay) && $0.subjectId != nil }
             .sorted { $0.localDay < $1.localDay }.prefix(tuning[.maximumTests])
-        let path = answersPath(.similar, generator)
+        var found: [Int: Set<Int>] = tests.reduce(into: [:]) { found, test in
+            if let reading = shared[test.id], reading.text == fingerprint(test.notes) { found[test.id] = reading.ids }
+        }
+        similarGrades = found
+        guard let engine else { return }
+        let path = answersPath(.similar, engine)
         var answers = answers(in: session.cache, path)
-        var found: [Int: Set<Int>] = [:]
+        var own: [Int: SmartReading] = [:]
+        var fresh: Set<Int> = []
         for test in tests {
             let past = pastTopics(for: test)
             guard let topic = TestTopic.of(test.notes), past.count >= 2 else { continue }
             let key = "\(test.id):\(fingerprint(topic + past.map { "\($0.gradeId) \($0.topic)" }.joined(separator: ", ")))"
-            if let saved = answers[key] {
-                found[test.id] = Set(saved.split(separator: " ").compactMap { Int($0) })
-            } else if canWork {
+            if answers[key] == nil {
+                guard canWork else { continue }
                 // Un argomento di cui il modello non vuole parlare non ferma le altre verifiche.
                 let answer = try await ask(about: [test]) { _ in
                     let prompt = SmartPrompts.similar(topic: topic, subject: test.subjectName ?? "", past: past.map(\.topic))
-                    return [0: try await self.ask(generator, .similar, prompt)]
+                    return [0: try await self.ask(engine, .similar, prompt)]
                 }
                 let near = SmartPrompts.readNumbers(answer[0] ?? "", count: past.count)
-                found[test.id] = Set(near.map { past[$0].gradeId })
                 answers[key] = near.sorted().map { String(past[$0].gradeId) }.joined(separator: " ")
                 save(answers, in: session.cache, path)
+                fresh.insert(test.id)
             }
-            if isCurrent(session) { similarGrades = found }
+            guard isCurrent(session) else { return }
+            let reading = SmartReading(text: fingerprint(test.notes), day: test.localDay, answer: answers[key] ?? "")
+            own[test.id] = reading
+            found[test.id] = reading.ids
+            similarGrades = found
         }
-        if isCurrent(session) { similarGrades = found }
+        share(.similar, as: .similar, own: own, fresh: fresh)
     }
 
     /// Gli argomenti delle prove già fatte nella materia di una verifica.

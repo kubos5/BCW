@@ -225,6 +225,7 @@ private struct LiveActivityGallery: View {
             ("Prima dell'inizio, più di un'ora", state(start: now.addingTimeInterval(95 * minute), now: now)),
             ("Lezione in corso", state(start: now.addingTimeInterval(-20 * minute), now: now)),
             ("Lezione in corso, ora estesa", state(start: now.addingTimeInterval(-20 * minute), now: now, compact: false)),
+            ("Lezione in corso, tutta la giornata", state(start: now.addingTimeInterval(-20 * minute), now: now, progress: .day)),
             ("Più di un'ora, ora estesa", state(start: now.addingTimeInterval(95 * minute), now: now, compact: false)),
             ("Intervallo", state(start: now.addingTimeInterval(-70 * minute), now: now)),
             ("Ultima lezione", state(start: now.addingTimeInterval(-170 * minute), now: now)),
@@ -256,8 +257,9 @@ private struct LiveActivityGallery: View {
         TimetableActivityPlan(day: start, items: TimetableActivityPlan.sampleItems(start: start, unit: 1800))
     }
 
-    private func state(start: Date, now: Date, compact: Bool = true) -> TimetableActivityState? {
-        plan(start: start)?.content(at: now, theme: theme, compactTime: compact)?.state
+    private func state(start: Date, now: Date, compact: Bool = true,
+                       progress: LiveActivityProgress = .lesson) -> TimetableActivityState? {
+        plan(start: start)?.content(at: now, theme: theme, compactTime: compact, progress: progress)?.state
     }
 
     /// Compatta (forma e tempo ai lati della fotocamera), minima ed espansa, sul nero dell'isola.

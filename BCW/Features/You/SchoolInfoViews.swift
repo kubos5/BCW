@@ -18,6 +18,8 @@ struct SubjectsView: View {
     private struct ProposalsKey: Equatable {
         let subjects: [Subject]
         let isOn: Bool
+        let hasAnswers: Bool
+        /// Finita la pausa del risparmio energetico si chiedono anche le materie nuove.
         let canWrite: Bool
     }
 
@@ -37,9 +39,10 @@ struct SubjectsView: View {
                 }
             }
             .refreshable { await model.loadGrades() }
-            .task(id: ProposalsKey(subjects: model.subjects, isOn: proposes, canWrite: model.smart.canWrite)) {
+            .task(id: ProposalsKey(subjects: model.subjects, isOn: proposes, hasAnswers: model.smart.hasAnswers,
+                                    canWrite: model.smart.canWrite)) {
                 proposals = proposes ? SubjectNames.proposals(model.subjects) : [:]
-                guard proposes, model.smart.canWrite else { return }
+                guard proposes, model.smart.hasAnswers else { return }
                 let found = await model.shortSubjectNames()
                 guard !Task.isCancelled else { return }
                 withAnimation(Motion.spatial) { proposals = found }
@@ -62,7 +65,7 @@ struct SubjectsView: View {
                 ListGroup {
                     ForEach(sortedSubjects) { subject in
                         NavigationLink {
-                            SubjectDetailView(subjectId: subject.id, book: model.gradeBook, subjects: model.subjects)
+                            SubjectDetailView(subjectId: subject.id)
                         } label: {
                             SubjectListRow(subject: subject, average: average(of: subject))
                         }

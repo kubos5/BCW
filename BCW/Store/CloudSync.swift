@@ -6,7 +6,7 @@ import CryptoKit
 /// Impostazioni e orario sono documenti con una versione: chi salva invia la versione da cui è
 /// partito e, se nel frattempo un altro dispositivo ha salvato, riceve il documento attuale e
 /// unisce le modifiche. Le impostazioni si uniscono chiave per chiave (vincono quelle cambiate
-/// qui); l'orario è un documento unico (vince il lato cambiato, se sono cambiati entrambi questo
+/// qui; le risposte del modello una per una, `SmartReadings`); l'orario è un documento unico (vince il lato cambiato, se sono cambiati entrambi questo
 /// dispositivo; la prima volta il server). I file allegati si caricano prima dell'orario che li cita.
 ///
 /// Le voci spente in Impostazioni › Account › Da sincronizzare (`SyncCategory`) restano fuori: le
@@ -179,11 +179,17 @@ final class CloudSync {
 
     private func applySettings(_ values: [String: JSONValue]) {
         let values = values.filter { syncs(key: $0.key) }
+        #if os(iOS)
+        let readings = model?.preferences.smartReadings
+        #endif
         isApplying = true
         model?.preferences.applySynced(values)
         ThemeStore.shared.applySynced(values)
         isApplying = false
         model?.settingsApplied()
+        #if os(iOS)
+        if model?.preferences.smartReadings != readings { model?.smart.refresh() }
+        #endif
     }
 
     /// Una voce di "Da sincronizzare" è stata accesa o spenta. Spegnendo un gruppo di impostazioni
@@ -192,6 +198,9 @@ final class CloudSync {
     /// come sempre: vince il lato cambiato, e se sono cambiati entrambi questo dispositivo.
     func categoryChanged(_ category: SyncCategory, enabled: Bool) {
         guard isEnabled, let model else { return }
+        #if os(iOS)
+        if category == .smart { model.smart.refresh() }
+        #endif
         if category == .timetable {
             guard enabled else { return }
             for account in model.accounts { pullTimetable(account.id) }
@@ -244,7 +253,7 @@ final class CloudSync {
                     return local[key] != old
                 }
                 merged = data
-                for key in changed { merged[key] = local[key] }
+                for key in changed { merged[key] = Self.resolved(key, base: previous[key], local: local[key], remote: data[key]) }
                 if local.contains(where: { merged[$0.key] != $0.value }) { applySettings(merged) }
                 if changed.isEmpty {
                     finishSettings(version: remote.version, data: data)
@@ -263,6 +272,14 @@ final class CloudSync {
                 remote = (Self.upgradedSettings(error.document.flatMap(Self.decodeObject)), error.version ?? 0)
             }
         }
+    }
+
+    /// Un'impostazione cambiata qui vale intera; le risposte del modello si uniscono una per una.
+    private static func resolved(_ key: String, base: JSONValue?, local: JSONValue?, remote: JSONValue?) -> JSONValue? {
+        #if os(iOS)
+        if key == SmartReadings.key { return SmartReadings.merge(base: base, local: local, remote: remote) }
+        #endif
+        return local
     }
 
     private func finishSettings(version: Int, data: [String: JSONValue]) {

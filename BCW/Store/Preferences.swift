@@ -107,7 +107,7 @@ enum AppearanceMode: String, CaseIterable, Identifiable {
 /// Cosa si sincronizza con l'account BCW (Impostazioni › Account › Da sincronizzare). La scelta
 /// vale solo per questo dispositivo.
 enum SyncCategory: String, CaseIterable, Identifiable {
-    case settings, appearance, appIcon, homework, timetable
+    case settings, appearance, appIcon, homework, smart, timetable
 
     var id: String { rawValue }
 
@@ -117,6 +117,7 @@ enum SyncCategory: String, CaseIterable, Identifiable {
         case .appearance: "Aspetto"
         case .appIcon: "Icona dell'app"
         case .homework: "Compiti fatti"
+        case .smart: "Risposte del modello"
         case .timetable: "Orario"
         }
     }
@@ -127,6 +128,7 @@ enum SyncCategory: String, CaseIterable, Identifiable {
         case .appearance: "Colori, tema chiaro o scuro, angoli, animazioni e testo"
         case .appIcon: "Colore dell'icona"
         case .homework: "Compiti segnati come fatti"
+        case .smart: "Quello che ha capito degli avvisi, senza i loro testi"
         case .timetable: "Eventi, colori, note e file di ogni account abbinato"
         }
     }
@@ -137,12 +139,15 @@ enum SyncCategory: String, CaseIterable, Identifiable {
         case .appearance: "palette"
         case .appIcon: "sparkles"
         case .homework: "checkCircle"
+        case .smart: "memory"
         case .timetable: "timetable"
         }
     }
 
     /// Voci che BCW Companion condivide con l'iPhone anche con le impostazioni separate.
     static let companionAlwaysShared: Set<SyncCategory> = [.homework, .timetable]
+    /// Voci che all'orologio non servono: ha un'icona sola e usa solo le regole.
+    static let companionNeverShared: Set<SyncCategory> = [.appIcon, .smart]
 
     /// La voce di un'impostazione sincronizzata (`Preferences.syncedValues`,
     /// `ThemeStore.syncedValues`); quelle nuove o sconosciute stanno in Impostazioni.
@@ -151,6 +156,7 @@ enum SyncCategory: String, CaseIterable, Identifiable {
         case "appearance", "accentColor", "colorStyle", "contrast", "corners", "motion", "roundedText": .appearance
         case "appIconColor", "appIconAppearance", "appIconShape", "appIconDarkBackground": .appIcon
         case "completedHomework": .homework
+        case "smartReadings": .smart
         default: .settings
         }
     }
@@ -213,6 +219,11 @@ final class Preferences {
     var liveActivityTapAction: LiveActivityTapAction {
         didSet { defaults.set(liveActivityTapAction.rawValue, forKey: "liveActivityTapAction") }
     }
+    /// Cosa segue la barra dell'attività in diretta: di serie la fase in corso, altrimenti tutta la giornata
+    /// (4.2, come BCW per Android). Solo su questo dispositivo.
+    var liveActivityProgress: LiveActivityProgress {
+        didSet { defaults.set(liveActivityProgress.rawValue, forKey: "liveActivityProgress") }
+    }
     /// Tipi di novità per cui arriva una notifica (`NewsNotifications`).
     var newsNotifications: Set<NewsKind> {
         didSet { defaults.set(newsNotifications.map(\.rawValue), forKey: "newsNotifications") }
@@ -265,6 +276,13 @@ final class Preferences {
     private(set) var studyLog: [Int: Set<LocalDay>] {
         didSet { defaults.set(JSONValue(studyLog: studyLog).saved, forKey: "studyLog"); syncedChanged() }
     }
+    #if os(iOS)
+    /// Le risposte dei modelli arrivate con l'account BCW, e quelle date qui (`SmartAssistant`, che è l'unico a usarle).
+    /// BCW Companion non le vede: sul server restano quelle degli altri dispositivi.
+    var smartReadings: SmartReadings {
+        didSet { defaults.set(smartReadings.json.saved, forKey: SmartReadings.key); syncedChanged() }
+    }
+    #endif
     /// La proposta dei nomi corti delle materie è già stata accettata o chiusa (solo su questo dispositivo).
     var subjectProposalsClosed: Bool {
         didSet { defaults.set(subjectProposalsClosed, forKey: "subjectProposalsHidden") }
@@ -335,6 +353,7 @@ final class Preferences {
         liveActivities = defaults.object(forKey: "liveActivities") == nil || defaults.bool(forKey: "liveActivities")
         liveActivityExtendedTime = defaults.bool(forKey: "liveActivityExtendedTime")
         liveActivityTapAction = LiveActivityTapAction(rawValue: defaults.string(forKey: "liveActivityTapAction") ?? "") ?? .timetable
+        liveActivityProgress = LiveActivityProgress(rawValue: defaults.string(forKey: "liveActivityProgress") ?? "") ?? .lesson
         // L'interruttore del formato compatto (4.0) è stato invertito: si riparte dal compatto.
         defaults.removeObject(forKey: "liveActivityCompactTime")
         showsTimetableTab = defaults.object(forKey: "showsTimetableTab") == nil || defaults.bool(forKey: "showsTimetableTab")
@@ -354,6 +373,9 @@ final class Preferences {
         subjectNames = SubjectNaming(defaults.dictionary(forKey: "subjectNames") as? [String: String] ?? [:])
         studyDaysOff = Set(defaults.array(forKey: "studyDaysOff") as? [Int] ?? [])
         studyLog = JSONValue(saved: defaults.data(forKey: "studyLog"))?.studyLog ?? [:]
+        #if os(iOS)
+        smartReadings = SmartReadings(JSONValue(saved: defaults.data(forKey: SmartReadings.key))) ?? SmartReadings()
+        #endif
         subjectProposalsClosed = defaults.bool(forKey: "subjectProposalsHidden")
         timetableUsesModel = defaults.object(forKey: "timetableUsesModel") == nil || defaults.bool(forKey: "timetableUsesModel")
         timetableShortNames = defaults.object(forKey: "timetableShortNames") == nil || defaults.bool(forKey: "timetableShortNames")
@@ -473,6 +495,9 @@ final class Preferences {
             "studyLog": JSONValue(studyLog: studyLog),
         ]
         for feature in SmartFeature.allCases { values[feature.rawValue] = .bool(smartFeatures.contains(feature)) }
+        #if os(iOS)
+        values[SmartReadings.key] = smartReadings.json
+        #endif
         return values
     }
 
@@ -531,6 +556,9 @@ final class Preferences {
         if let value = values["subjectNames"]?.subjectNames { setSubjectNames(value) }
         if let value = values["studyDaysOff"]?.studyDaysOff, value != studyDaysOff { studyDaysOff = value }
         if let value = values["studyLog"]?.studyLog, value != studyLog { studyLog = value }
+        #if os(iOS)
+        if let value = SmartReadings(values[SmartReadings.key]), value != smartReadings { smartReadings = value }
+        #endif
     }
 
     func isCollapsed(_ section: DashboardSection) -> Bool { collapsedSections.contains(section.rawValue) }

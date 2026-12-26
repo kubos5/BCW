@@ -117,14 +117,15 @@ final class GemmaModel: TextGenerator {
         await checking?.value
     }
 
+    /// Il modello sparisce subito, così lo si può riscaricare mentre l'ultima domanda si ferma; ciò che la libreria ne ha
+    /// preparato va via quando non serve più.
     func delete() {
         cancelDownload()
+        files.deleteModel()
         current = .missing
+        stop()
         let files = files
-        enqueue { [self] in
-            unload()
-            files.deleteAll()
-        }
+        enqueue { files.deleteCache() }
     }
 
     // MARK: Usare

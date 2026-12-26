@@ -1,4 +1,3 @@
-import QuickLook
 import SafariServices
 import SwiftUI
 
@@ -47,7 +46,7 @@ struct PreviousYearView: View {
                            options: ArchiveModel.availableStartYears.map { ($0, ArchiveModel.title(startYear: $0), nil) })
             }
         }
-        .quickLookPreview($previewURL)
+        .filePreview($previewURL)
         .sheet(isPresented: $showingWeb) {
             SafariView(url: ArchiveModel.webURL)
                 .ignoresSafeArea()

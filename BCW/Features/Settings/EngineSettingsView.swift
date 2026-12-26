@@ -1,134 +1,185 @@
 import Network
 import SwiftUI
 
-/// Impostazioni › Funzioni intelligenti › Motore: solo regole, un modello sul dispositivo o un servizio con la propria chiave.
-struct EngineSettingsSection: View {
+/// "l'iPhone" o "l'iPad", nei testi.
+enum ThisDevice {
+    static let name = WindowClass.isPad ? "iPad" : "iPhone"
+}
+
+/// Chi può leggere il registro, in un elenco solo: le regole, i modelli che questo dispositivo regge e il servizio
+/// dell'utente.
+enum EngineChoice: Hashable {
+    case rules, device(DeviceModel), cloud
+
+    var title: String {
+        switch self {
+        case .rules: EngineKind.rules.title
+        case .device(let model): model.title
+        case .cloud: EngineKind.cloud.title
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .rules: "tune"
+        case .device(.apple): "sparkles"
+        case .device(.gemma): "memory"
+        case .cloud: "cloud"
+        }
+    }
+
+    var model: DeviceModel? { if case .device(let model) = self { model } else { nil } }
+}
+
+extension SmartAssistant {
+    /// Quello scelto. Su un dispositivo che non regge più nessun modello lavorano le regole.
+    var choice: EngineChoice {
+        switch effective {
+        case .rules: .rules
+        case .device: deviceModel.map(EngineChoice.device) ?? .rules
+        case .cloud: .cloud
+        }
+    }
+
+    /// Chi lavora mentre il modello scelto non può.
+    var meanwhile: String {
+        switch generator {
+        case let engine? where engine === apple: "intanto lavora Apple Intelligence"
+        case let engine? where engine === gemma: "intanto lavora Gemma 4"
+        default: "intanto lavorano le regole"
+        }
+    }
+
+    func error(of choice: EngineChoice) -> String? {
+        switch choice {
+        case .rules: nil
+        case .device(.apple): error(of: apple)
+        case .device(.gemma): error(of: gemma)
+        case .cloud: error(of: CloudModel(cloud))
+        }
+    }
+
+    /// Il modello scelto che si sta ancora scaricando.
+    var arrivingModel: String? {
+        guard let model = choice.model, case .arriving = ModelInstall(model, smart: self, isMetered: false) else { return nil }
+        return model.title
+    }
+}
+
+// MARK: - Scelta
+
+/// La scelta di chi legge il registro, nelle Impostazioni e nell'introduzione. Il servizio online chiede prima i suoi dati
+/// e il consenso.
+struct EngineChoices: View {
     @Environment(AppModel.self) private var model
+    var footer: String?
     @State private var asksCloud = false
 
     var body: some View {
         let smart = model.smart
-        ListGroup("Motore", footer: "Le regole fanno già tutto da sole. Un modello in più legge gli avvisi scritti in modo strano, cerca per significato, accorcia i nomi delle materie e ricava l'orario. La scelta vale solo per \(Self.thisDevice).") {
-            ForEach(EngineKind.allCases) { kind in
-                RadioRow(kind.title, subtitle: subtitle(kind), icon: kind.icon, isSelected: smart.effective == kind) {
-                    if kind == .cloud, !smart.hasConsent {
-                        asksCloud = true
-                    } else {
-                        withAnimation(Motion.spatial) { smart.choose(kind) }
-                    }
-                }
+        let recommended = smart.recommended.map(EngineChoice.device) ?? .rules
+        ListGroup(footer: footer) {
+            ForEach([EngineChoice.rules] + smart.deviceModels.map(EngineChoice.device) + [.cloud], id: \.self) { choice in
+                RadioRow(choice.title, subtitle: subtitle(choice), icon: choice.icon, badge: choice == recommended ? "Consigliato" : nil,
+                         isSelected: choice == smart.choice) { choose(choice) }
             }
         }
         .sheet(isPresented: $asksCloud) { CloudSetupSheet(edits: !smart.cloud.isComplete) }
-        switch smart.effective {
-        case .rules: EmptyView()
-        case .device: DeviceEngineSection()
-        case .cloud: CloudEngineSection()
-        }
     }
 
-    private func subtitle(_ kind: EngineKind) -> String {
-        switch kind {
-        case .rules: "Nessun modello, niente da scaricare"
-        case .device: "I testi non escono dal dispositivo"
-        case .cloud: model.smart.cloud.isComplete ? "\(model.smart.cloud.host) · \(model.smart.cloud.model)" : "Un servizio online scelto da te"
-        }
-    }
-
-    static let thisDevice = WindowClass.isPad ? "questo iPad" : "questo iPhone"
-}
-
-extension EngineKind {
-    var icon: String {
-        switch self {
-        case .rules: "tune"
-        case .device: "memory"
-        case .cloud: "cloud"
-        }
-    }
-}
-
-// MARK: - Sul dispositivo
-
-/// I modelli che il dispositivo può usare: se ci sono Apple Intelligence e Gemma si sceglie, altrimenti c'è solo il suo.
-private struct DeviceEngineSection: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
+    private func choose(_ choice: EngineChoice) {
         let smart = model.smart
-        let models = smart.deviceModels
-        if models.isEmpty {
-            ListGroup(EngineKind.onDevice) {
-                ListRow("\(EngineSettingsSection.thisDevice.capitalizedFirst) non può usare un modello",
-                        subtitle: "Non ha Apple Intelligence, e per Gemma 4 servono almeno 4 GB di memoria. BCW continua con le regole.") {
-                    FormIcon("info")
-                } trailing: {
-                    EmptyView()
-                }
-            }
-        }
-        if models.count > 1 {
-            ListGroup(WindowClass.isPad ? "Modello sull'iPad" : "Modello sull'iPhone", footer: "Fanno le stesse cose e nessuno dei due manda i testi fuori dal dispositivo.") {
-                ForEach(models) { choice in
-                    RadioRow(choice.title, subtitle: subtitle(choice), icon: choice.icon, isSelected: smart.deviceModel == choice) {
-                        withAnimation(Motion.spatial) { smart.choose(choice) }
-                    }
-                }
-            }
-        }
-        if let choice = smart.deviceModel {
-            ListGroup(choice.title, footer: footer(choice)) {
-                ModelInstallRow(model: choice)
-                if choice == .gemma {
-                    switch smart.gemma.state {
-                    case .ready: DeleteGemmaRow()
-                    case .downloading, .waiting: ButtonRow("Ferma il download", icon: "x") { smart.gemma.cancelDownload() }
-                    default: EmptyView()
-                    }
-                }
-            }
-            // Scaricato e poi non più scelto occupa comunque il suo spazio.
-            if choice != .gemma, smart.gemma.state == .ready {
-                ListGroup(DeviceModel.gemma.title) { DeleteGemmaRow() }
+        withAnimation(Motion.spatial) {
+            switch choice {
+            case .rules: smart.choose(.rules)
+            case .device(let model): smart.choose(model)
+            case .cloud: if smart.hasConsent { smart.choose(.cloud) } else { asksCloud = true }
             }
         }
     }
 
-    private func subtitle(_ choice: DeviceModel) -> String {
-        switch choice {
-        case .apple: "Fa parte di iOS, che lo tiene aggiornato"
-        case .gemma: model.smart.gemma.state == .ready ? "Scaricato sul dispositivo" : "Da scaricare, \(ModelSize.text(GemmaFiles.bytes))"
-        }
-    }
-
-    private func footer(_ choice: DeviceModel) -> String {
+    private func subtitle(_ choice: EngineChoice) -> String {
         let smart = model.smart
-        let works = "Lavora senza connessione, solo mentre BCW è aperta."
-        switch choice {
-        case .apple: return smart.error(of: smart.apple) ?? works
-        case .gemma:
-            if let error = smart.error(of: smart.gemma) { return error }
-            if smart.gemma.state == .ready { return works }
-            return "Un modello libero di Google, ridotto da BCW alle parole che servono in italiano. "
-                + (smart.apple.state == .ready ? "Finché non è pronto lavora Apple Intelligence." : "Scaricato una volta, lavora senza connessione.")
+        return switch choice {
+        case .rules: "Niente da scaricare"
+        case .device(.apple): "È di iOS, i testi restano sull'\(ThisDevice.name)"
+        case .device(.gemma): smart.gemma.state == .ready ? "Sull'\(ThisDevice.name), da dove i testi non escono"
+            : "\(ModelSize.text(GemmaFiles.bytes)), i testi restano sull'\(ThisDevice.name)"
+        case .cloud: smart.cloud.isComplete ? "\(smart.cloud.host) · \(smart.cloud.model)" : "Un servizio online scelto da te"
         }
     }
 }
 
-private struct DeleteGemmaRow: View {
+// MARK: - Pagina
+
+/// Impostazioni › Funzioni intelligenti › Modello: chi legge il registro, come sta quello scelto con i suoi comandi, e che
+/// cosa cambia con un modello. Tutto ciò che riguarda i modelli sta qui, così la pagina prima parla solo di ciò che BCW fa.
+struct SmartModelView: View {
     @Environment(AppModel.self) private var model
     @Environment(OverlayHost.self) private var host: OverlayHost?
 
     var body: some View {
-        ButtonRow("Elimina Gemma 4", icon: "trash", destructive: true, subtitle: "Libera \(ModelSize.text(GemmaFiles.bytes + GemmaFiles.cacheBytes))") {
-            model.smart.gemma.delete()
-            host?.showToast("Gemma 4 eliminato.")
+        let smart = model.smart
+        let choice = smart.choice
+        ScrollView {
+            VStack(spacing: 24) {
+                VStack(spacing: 16) {
+                    EngineChoices(footer: choicesFooter)
+                    if choice != .rules {
+                        ListGroup(footer: statusFooter(choice)) {
+                            if let device = choice.model {
+                                ModelInstallReader(model: device) { install, download in
+                                    if let install { DeviceModelStatus(model: device, install: install, download: download) }
+                                }
+                            } else {
+                                CloudStatus()
+                            }
+                        }
+                        .transition(.expand)
+                    }
+                    // Con le regole o il servizio Gemma resta sul dispositivo: chi non lo vuole più riprende lo spazio da qui.
+                    if choice.model == nil, smart.gemma.state == .ready {
+                        ListGroup {
+                            ButtonRow("Elimina Gemma 4", icon: "trash", destructive: true,
+                                      subtitle: "Non lo usi e occupa \(ModelSize.text(GemmaFiles.bytes + GemmaFiles.cacheBytes))") {
+                                withAnimation(Motion.spatial) { smart.gemma.delete() }
+                                host?.showToast("Gemma 4 eliminato.")
+                            }
+                        }
+                        .transition(.expand)
+                    }
+                }
+                .locked(!PlusStore.shared.isUnlocked)
+                ModelGains(withModel: choice != .rules)
+            }
+            .pagePadding()
+            .padding(.bottom, Theme.bottomInset)
         }
+        .tracksPageScroll()
+        .themedBackground()
+        .pageChrome("Modello", style: .inline)
     }
-}
 
-extension DeviceModel {
-    var icon: String { self == .apple ? "sparkles" : "download" }
+    private var choicesFooter: String? {
+        let smart = model.smart
+        var notes: [String] = []
+        if smart.deviceModels.isEmpty {
+            notes.append("Questo \(ThisDevice.name) non può usare un modello suo: non ha Apple Intelligence, e per Gemma 4 servono almeno 4 GB di memoria.")
+        }
+        if smart.shares, smart.choice == .rules {
+            notes.append("Ciò che capisce un modello sugli altri dispositivi del tuo account BCW arriva anche qui.")
+        }
+        return notes.isEmpty ? nil : notes.joined(separator: " ")
+    }
+
+    private func statusFooter(_ choice: EngineChoice) -> String {
+        let note = switch choice {
+        case .cloud: "Valgono le condizioni, l'età minima e i prezzi del servizio. La chiave resta nel Portachiavi di questo \(ThisDevice.name); la prova manda una frase d'esempio, non i tuoi dati."
+        case .device(.gemma): "È un modello libero di Google, ridotto da BCW alle parole che servono in italiano. Lavora anche senza connessione, solo mentre BCW è aperta."
+        default: "Lavora senza connessione, solo mentre BCW è aperta."
+        }
+        return model.smart.shares ? note + " Ciò che capisce arriva agli altri dispositivi del tuo account BCW, senza i testi." : note
+    }
 }
 
 enum ModelSize {
@@ -145,7 +196,7 @@ enum ModelSize {
 enum ModelInstall: Equatable {
     /// Da scaricare; `detail` dice quanto pesa o, se è `failed`, perché l'ultima volta non è riuscito.
     case missing(action: String, detail: String, failed: Bool)
-    /// `progress` è `nil` quando non si sa.
+    /// `progress` è `nil` quando non si sa a che punto è.
     case arriving(title: String, progress: Double?, detail: String)
     /// Da accendere nelle Impostazioni di iOS.
     case off(title: String, detail: String)
@@ -153,16 +204,17 @@ enum ModelInstall: Equatable {
 
     init(_ model: DeviceModel, smart: SmartAssistant, isMetered: Bool) {
         switch model {
-        case .apple: self = Self.apple(smart.apple.state)
+        case .apple: self = Self.apple(smart)
         case .gemma: self = Self.gemma(smart.gemma, isMetered: isMetered)
         }
     }
 
-    private static func apple(_ state: AppleModel.State) -> ModelInstall {
-        switch state {
+    private static func apple(_ smart: SmartAssistant) -> ModelInstall {
+        switch smart.apple.state {
         case .ready: .ready(title: "Apple Intelligence è pronta", detail: nil)
         case .preparing: .arriving(title: "iOS prepara Apple Intelligence…", progress: nil, detail: "iOS non dice a che punto è. Intanto puoi usare BCW.")
-        case .turnedOff, .unsupported: .off(title: "Apple Intelligence è spenta", detail: "Si accende in Impostazioni › Apple Intelligence e Siri. Intanto lavorano le regole.")
+        case .turnedOff, .unsupported: .off(title: "Apple Intelligence è spenta",
+                                            detail: "Si accende in Impostazioni › Apple Intelligence e Siri: \(smart.meanwhile).")
         }
     }
 
@@ -180,20 +232,26 @@ enum ModelInstall: Equatable {
         case .missing: return missing(nil)
         case .failed(let message): return missing(message)
         case .downloading(let progress):
-            return .arriving(title: "Scarico Gemma 4…", progress: progress, detail: "\(amount(progress)). Puoi uscire da BCW: il download continua.")
+            // Finché non arriva niente la barra si muove da sola: ferma a zero sembrerebbe che non sia partito.
+            return .arriving(title: "Scarico Gemma 4…", progress: progress > 0 ? progress : nil,
+                             detail: "\(amount(progress)). Puoi uscire da BCW: il download continua.")
         case let .waiting(progress, needsWifi):
-            return .arriving(title: needsWifi && isMetered ? "In attesa del Wi-Fi…" : "Riparte appena può…", progress: progress, detail: amount(progress))
-        case .checking: return .arriving(title: "Controllo il file…", progress: 1, detail: "Ci vuole meno di un minuto.")
-        case .ready: return .ready(title: "Gemma 4 è pronto", detail: "\(ModelSize.text(total + GemmaFiles.cacheBytes)) sul dispositivo")
+            if needsWifi, isMetered { return .arriving(title: "In attesa del Wi-Fi…", progress: progress, detail: amount(progress)) }
+            return progress > 0 ? .arriving(title: "Riparte appena può…", progress: progress, detail: amount(progress))
+                : .arriving(title: "Parte appena può…", progress: nil, detail: amount(0))
+        case .checking: return .arriving(title: "Controllo il file…", progress: nil, detail: "Ci vuole meno di un minuto.")
+        case .ready: return .ready(title: "Gemma 4 è pronto", detail: "\(ModelSize.text(total + GemmaFiles.cacheBytes)) sull'\(ThisDevice.name)")
         }
     }
-}
 
-extension SmartAssistant {
-    /// Il modello scelto che si sta ancora scaricando.
-    var arrivingModel: String? {
-        guard effective == .device, let deviceModel, case .arriving = ModelInstall(deviceModel, smart: self, isMetered: false) else { return nil }
-        return deviceModel.title
+    /// Quale dei quattro casi è: cambia quando la pagina deve mostrare altro, non a ogni passo del download.
+    fileprivate var kind: Int {
+        switch self {
+        case .missing: 0
+        case .arriving: 1
+        case .off: 2
+        case .ready: 3
+        }
     }
 }
 
@@ -223,62 +281,119 @@ struct ModelInstallReader<Content: View>: View {
     }
 }
 
-private struct ModelInstallRow: View {
+/// Come sta un modello del dispositivo; nelle Impostazioni con i suoi comandi, nell'introduzione li ha la pagina.
+struct DeviceModelStatus: View {
+    @Environment(AppModel.self) private var app
+    @Environment(OverlayHost.self) private var host: OverlayHost?
     let model: DeviceModel
+    let install: ModelInstall
+    /// Senza, niente comandi.
+    var download: (() -> Void)?
+
+    private struct Key: Hashable {
+        let model: DeviceModel
+        let kind: Int
+    }
 
     var body: some View {
-        ModelInstallReader(model: model) { install, download in
-            if case let .missing(action, detail, _) = install {
-                ButtonRow(action, icon: "download", subtitle: detail, action: download)
-            } else if let install {
-                ModelInstallStatus(install: install)
+        let key = Key(model: model, kind: install.kind)
+        ZStack(alignment: .top) {
+            status
+                .id(key)
+                .transition(.fadeThrough)
+        }
+        .animation(Motion.spatial, value: key)
+    }
+
+    @ViewBuilder
+    private var status: some View {
+        let gemma = app.smart.gemma
+        let hasActions = download != nil
+        switch install {
+        case let .missing(action, detail, failed):
+            StatusCell(icon: failed ? "alertCircle" : "download", title: failed ? "Non si è scaricato" : "Da scaricare", detail: detail, isProblem: failed) {
+                if let download { Button(action, action: download).buttonStyle(.m3(.filled)) }
             }
+        case let .arriving(title, progress, detail):
+            StatusCell(icon: model == .gemma ? "download" : "hourglass", title: title, detail: detail, isArriving: true, progress: progress) {
+                if hasActions, model == .gemma, gemma.state != .checking {
+                    Button("Ferma") { gemma.cancelDownload() }.buttonStyle(.m3(.tonal))
+                }
+            }
+        case let .off(title, detail):
+            StatusCell(icon: "info", title: title, detail: detail) { deleteGemma }
+        case let .ready(title, detail):
+            let smart = app.smart
+            let error = smart.error(of: .device(model))
+            if smart.isPaused {
+                StatusCell(icon: "leaf", title: "In pausa",
+                           detail: "L'\(ThisDevice.name) è in risparmio energetico: \(model.title) riprende da \(model == .apple ? "sola" : "solo") quando finisce, \(smart.meanwhile).") { deleteGemma }
+            } else {
+                StatusCell(icon: error == nil ? "checkCircle" : "alertCircle", title: error == nil ? title : "Non ha risposto", detail: error ?? detail,
+                           isProblem: error != nil) { deleteGemma }
+            }
+        }
+    }
+
+    /// Anche quando si usa Apple Intelligence: scaricato, occupa comunque il suo spazio.
+    @ViewBuilder
+    private var deleteGemma: some View {
+        if download != nil, app.smart.gemma.state == .ready {
+            Button("Elimina Gemma 4") {
+                app.smart.gemma.delete()
+                host?.showToast("Gemma 4 eliminato.")
+            }
+            .buttonStyle(.m3(.dangerText))
         }
     }
 }
 
-/// A che punto è un modello, da leggere e basta.
-struct ModelInstallStatus: View {
-    let install: ModelInstall
+/// Lo stato di chi legge il registro e, sotto, ciò che si può fare.
+private struct StatusCell<Buttons: View>: View {
+    let icon: String
+    let title: String
+    let detail: String?
+    var isProblem = false
+    /// Con la barra di avanzamento; `progress` è `nil` quando non si sa a che punto è.
+    var isArriving = false
+    var progress: Double?
+    @ViewBuilder let buttons: () -> Buttons
 
     var body: some View {
-        switch install {
-        case let .missing(_, detail, failed):
-            row(failed ? "Non si è scaricato" : "Da scaricare", detail, icon: failed ? "alertCircle" : "download", color: failed ? Theme.error : Theme.primary)
-        case let .arriving(title, progress, detail): downloadRow(title, progress: progress, detail: detail)
-        case let .off(title, detail): row(title, detail, icon: "info")
-        case let .ready(title, detail): row(title, detail, icon: "checkCircle", color: Theme.primary)
-        }
-    }
-
-    private func row(_ title: String, _ detail: String?, icon: String, color: Color? = nil) -> some View {
-        ListRow(title, subtitle: detail) { FormIcon(icon, color: color) } trailing: { EmptyView() }
-    }
-
-    /// Un download con la barra ondulata, o la rotella se non si sa a che punto è.
-    private func downloadRow(_ title: String, progress: Double?, detail: String) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 12) {
-                Text(title)
-                    .font(.m3(16, weight: 500))
-                    .foregroundStyle(Theme.ink)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                if progress == nil { InlineProgress() }
-            }
-            if let progress { WavyProgress(value: progress, total: 1) }
-            Text(detail)
-                .font(.m3(14).monospacedDigit())
-                .foregroundStyle(Theme.onSurfaceVariant)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: detail == nil ? .center : .top, spacing: 16) {
+                FormIcon(icon, color: isProblem ? Theme.error : Theme.primary)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.m3(16, weight: 600))
+                        .foregroundStyle(Theme.ink)
+                    if let detail {
+                        Text(detail)
+                            .font(.m3(14))
+                            .foregroundStyle(Theme.onSurfaceVariant)
+                    }
+                }
                 .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if isArriving {
+                WavyProgress(value: progress, total: 1, track: Theme.primary.opacity(0.24))
+                    .padding(.top, 12)
+            }
+            Group(subviews: buttons()) { buttons in
+                if !buttons.isEmpty {
+                    FlowLayout(spacing: 8) { buttons }
+                        .padding(.top, 12)
+                }
+            }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 14)
+        .padding(16)
     }
 }
 
 // MARK: - Servizio dell'utente
 
-private struct CloudEngineSection: View {
+private struct CloudStatus: View {
     private enum Setup: Identifiable {
         case edit, consent
         var id: Self { self }
@@ -291,27 +406,28 @@ private struct CloudEngineSection: View {
 
     var body: some View {
         let smart = model.smart
-        let host = smart.cloud.host
-        ListGroup("Il tuo servizio", footer: smart.error(of: CloudModel(smart.cloud))
-            ?? "BCW parla direttamente con \(host): valgono le sue condizioni, la sua età minima e i suoi prezzi. La chiave resta nel Portachiavi di \(EngineSettingsSection.thisDevice).") {
-            // Il consenso di una versione che mandava meno cose non basta più: finché non lo rivedi lavorano le regole.
-            if !smart.hasConsent {
-                ButtonRow("Rivedi cosa esce dal dispositivo", icon: "info", subtitle: "È cambiato: fino ad allora lavorano le regole") { setup = .consent }
+        let error = smart.error(of: .cloud)
+        // Una cella sola per i tre casi: se un errore arriva mentre si tocca un pulsante, il pulsante resta quello.
+        let consent = smart.hasConsent
+        StatusCell(icon: !consent ? "info" : error != nil ? "alertCircle" : "cloud",
+                   // Il consenso di una versione che mandava meno cose non basta più.
+                   title: !consent ? "È cambiato cosa esce dall'\(ThisDevice.name)" : error != nil ? "Il servizio non ha risposto" : smart.cloud.host,
+                   detail: !consent ? "Finché non lo rivedi lavorano le regole." : error ?? "I testi che servono vanno lì, senza passare da BCW.",
+                   isProblem: !consent || error != nil) {
+            if !consent {
+                Button("Rivedi cosa esce") { setup = .consent }
+                    .buttonStyle(.m3(.filled))
             }
-            Button { setup = .edit } label: {
-                // L'icona come nelle altre voci del gruppo, così i testi sono allineati.
-                ListRow("Indirizzo, modello e chiave", subtitle: "\(host) · \(smart.cloud.model)") { FormIcon("key") } trailing: {
-                    Icon("chevronRight", size: 20)
-                        .foregroundStyle(Theme.onSurfaceVariant)
-                }
-            }
-            .buttonStyle(.listRow)
-            ButtonRow(isTesting ? "Provo il servizio…" : "Prova il servizio", icon: "send", subtitle: "Manda una frase d'esempio, non i tuoi dati", action: test)
+            Button("Modifica") { setup = .edit }
+                .buttonStyle(.m3(.tonal))
+            Button(isTesting ? "Provo…" : "Prova", action: test)
+                .buttonStyle(.m3(.tonal))
                 .disabled(isTesting)
-            ButtonRow("Elimina la chiave", icon: "trash", destructive: true) {
+            Button("Elimina la chiave") {
                 withAnimation(Motion.spatial) { smart.deleteCloud() }
-                self.host?.showToast("Chiave eliminata.")
+                host?.showToast("Chiave eliminata.")
             }
+            .buttonStyle(.m3(.dangerText))
         }
         .sheet(item: $setup) { CloudSetupSheet(edits: $0 == .edit) }
     }

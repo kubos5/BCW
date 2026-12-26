@@ -459,22 +459,85 @@ struct ActivityTimerColumn: View {
     }
 }
 
-/// Barra di avanzamento della fase con gli orari di inizio e fine ai lati.
+/// Barra di avanzamento con gli orari di inizio e fine ai lati: la fase in corso o, con `day`, tutta la
+/// giornata (`LiveActivityProgress`).
 struct ActivityProgressRow: View {
     let phase: TimetableActivityPhase
+    var day: TimetableActivityDay?
     let palette: ActivityPalette
     var timeColor: Color
 
     var body: some View {
         HStack(spacing: 8) {
-            Text(WidgetDates.time(phase.start))
-            TimerProgress(phase.interval, countsDown: false)
-            .progressViewStyle(.linear)
-            .tint(palette.accent(phase))
-            Text(WidgetDates.time(phase.end))
+            Text(WidgetDates.time(day?.start ?? phase.start))
+            if let day {
+                ActivityDayBar(day: day, palette: palette)
+            } else {
+                TimerProgress(phase.interval, countsDown: false)
+                    .progressViewStyle(.linear)
+                    .tint(palette.accent(phase))
+            }
+            Text(WidgetDates.time(day?.end ?? phase.end))
         }
         .font(palette.numeral(12, weight: 550))
         .foregroundStyle(timeColor)
+    }
+}
+
+/// La giornata in tratti lunghi quanto le lezioni, ognuno nel colore della materia (pause e ore libere
+/// neutre). Ogni tratto è una barra del tempo sua, che iOS riempie da sola: pieno se la lezione è finita,
+/// vuoto se deve cominciare. Una barra sola con sopra una maschera a tratti resterebbe ferma (vedi "0:00" con
+/// l'evento finito in CLAUDE.md).
+private struct ActivityDayBar: View {
+    let day: TimetableActivityDay
+    let palette: ActivityPalette
+
+    var body: some View {
+        let intervals = day.intervals
+        ActivityDayBarLayout(lengths: day.segments.map { CGFloat($0.length) }) {
+            ForEach(day.segments.indices, id: \.self) { index in
+                let tint = day.segments[index].tint.map(palette.tint) ?? palette.secondary
+                TimerProgress(intervals[index], countsDown: false)
+                    .progressViewStyle(.linear)
+                    .tint(tint)
+                    // Il colore della materia si riconosce anche nei tratti ancora vuoti.
+                    .background { Capsule().fill(tint.opacity(0.3)).frame(height: 4) }
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Avanzamento della giornata")
+    }
+}
+
+/// Mette i tratti in fila con larghezze in proporzione alla durata, a 2 punti l'uno dall'altro.
+private struct ActivityDayBarLayout: Layout {
+    let lengths: [CGFloat]
+    private static let spacing: CGFloat = 2
+    /// Un intervallo di 10 minuti in una giornata di 6 ore resta visibile.
+    private static let minimum: CGFloat = 5
+
+    private func widths(in width: CGFloat) -> [CGFloat] {
+        let room = max(0, width - Self.spacing * CGFloat(max(0, lengths.count - 1)))
+        let minimum = min(Self.minimum, room / CGFloat(max(1, lengths.count)))
+        let total = max(1, lengths.reduce(0, +))
+        // Prima il minimo a tutti, poi il resto in proporzione alla durata.
+        let shared = room - minimum * CGFloat(lengths.count)
+        return lengths.map { minimum + shared * $0 / total }
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.replacingUnspecifiedDimensions(by: CGSize(width: 200, height: 4)).width
+        let height = subviews.map { $0.sizeThatFits(ProposedViewSize(width: 40, height: nil)).height }.max() ?? 4
+        return CGSize(width: width.isFinite ? width : 200, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX
+        for (subview, width) in zip(subviews, widths(in: bounds.width)) {
+            subview.place(at: CGPoint(x: x, y: bounds.midY), anchor: .leading,
+                          proposal: ProposedViewSize(width: width, height: nil))
+            x += width + Self.spacing
+        }
     }
 }
 
@@ -580,7 +643,7 @@ struct TimetableActivityLockView: View {
                     .fixedSize()
             }
             if text.showsBar {
-                ActivityProgressRow(phase: phase, palette: palette, timeColor: palette.secondary)
+                ActivityProgressRow(phase: phase, day: state.day, palette: palette, timeColor: palette.secondary)
             }
             if let pill = text.pill, let lesson = text.pillLesson {
                 ActivityNextPill(text: pill, lesson: lesson, palette: palette, background: palette.pill)
@@ -757,7 +820,7 @@ struct TimetableActivityIsland {
                         .fixedSize()
                 }
                 if text.showsBar {
-                    ActivityProgressRow(phase: phase, palette: palette, timeColor: palette.secondary)
+                    ActivityProgressRow(phase: phase, day: state.day, palette: palette, timeColor: palette.secondary)
                 }
                 if let pill = text.pill, let lesson = text.pillLesson {
                     ActivityNextPill(text: pill, lesson: lesson, palette: palette, background: palette.pill, height: 24)

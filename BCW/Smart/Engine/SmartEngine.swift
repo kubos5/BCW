@@ -1,6 +1,6 @@
 import Foundation
 
-/// Chi aiuta le regole di BCW (Impostazioni › Funzioni intelligenti › Motore). Vale solo per questo dispositivo.
+/// Chi aiuta le regole di BCW (Impostazioni › Funzioni intelligenti › Modello). Vale solo per questo dispositivo.
 nonisolated enum EngineKind: String, CaseIterable, Identifiable {
     case rules, device, cloud
     var id: String { rawValue }
@@ -38,9 +38,13 @@ nonisolated struct EngineError: LocalizedError, Equatable {
     }
 
     var errorDescription: String? { message }
+
+    /// Il suo modello non lavora finché il risparmio energetico non finisce: non è un guasto.
+    static let paused = EngineError("Con il risparmio energetico il modello è in pausa.")
 }
 
-/// Il nome breve di un testo, per ritrovare ciò che un modello ne ha già detto (FNV-1a, 64 bit).
+/// Il nome breve di un testo, per ritrovare ciò che un modello ne ha già detto: FNV-1a a 64 bit del testo in UTF-8, in
+/// esadecimale senza zeri davanti. Viaggia in `smartReadings`, quindi Android e web devono calcolarlo allo stesso modo.
 nonisolated func fingerprint(_ text: String) -> String {
     var hash: UInt64 = 0xCBF2_9CE4_8422_2325
     for byte in text.utf8 { hash = (hash ^ UInt64(byte)) &* 0x100_0000_01B3 }

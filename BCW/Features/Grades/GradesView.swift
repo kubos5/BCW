@@ -15,11 +15,11 @@ struct GradesView: View {
         PlatformNavigationStack {
             GradeBookView(book: model.gradeBook, subjects: model.subjects, allowsRefresh: true, reselection: reselection)
                 .navigationDestination(for: SubjectSummary.self) { summary in
-                    SubjectDetailView(subjectId: summary.subjectId, book: model.gradeBook, subjects: model.subjects)
+                    SubjectDetailView(subjectId: summary.subjectId)
                 }
                 #if DEBUG
                 .navigationDestination(item: $debugSubject) { summary in
-                    SubjectDetailView(subjectId: summary.subjectId, book: model.gradeBook, subjects: model.subjects)
+                    SubjectDetailView(subjectId: summary.subjectId)
                 }
                 .task(id: model.grades.count) {
                     guard UserDefaults.standard.bool(forKey: "BCWOpenSubject"), debugSubject == nil else { return }

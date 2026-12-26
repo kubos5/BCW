@@ -45,10 +45,11 @@ enum SmartPrompts {
 
     static func classify(_ notes: [String]) -> String { ask(.events, ["avvisi": numbered(notes)]) }
 
+    static let eventLetters: [String: AgendaEvent.Kind] = ["V": .test, "C": .homework, "E": .event]
     private static let answerLine = TextRule("^\\W*(\\d{1,2})\\W+([VCE])\\b", ignoringCase: true, lineByLine: true)
 
     static func readClasses(_ answer: String, count: Int) -> [Int: AgendaEvent.Kind] {
-        letters(answerLine, in: answer, count: count).mapValues { $0 == "V" ? .test : $0 == "C" ? .homework : .event }
+        letters(answerLine, in: answer, count: count).compactMapValues { eventLetters[$0] }
     }
 
     static func phrases(_ notes: [String]) -> String { ask(.phrases, ["avvisi": numbered(notes)]) }
@@ -76,19 +77,12 @@ enum SmartPrompts {
         ask(.notices, ["titolo": tuning.shows(.noticeTitle) ? clean(title).replacingOccurrences(of: "\"", with: "'") : "…", "frasi": numbered(sentences)])
     }
 
+    static let noticeLetters: [String: NoticeAction] = ["P": .pay, "C": .handIn, "I": .join, "E": .event]
     private static let noticeLine = TextRule("^\\W*(\\d{1,2})\\W+([PCIEN])\\b", ignoringCase: true, lineByLine: true)
 
     /// Che cosa chiede ogni frase, per posizione; "N" e le risposte doppie restano fuori.
     static func readNoticeDates(_ answer: String, count: Int) -> [Int: NoticeAction] {
-        letters(noticeLine, in: answer, count: count).compactMapValues { letter in
-            switch letter {
-            case "P": .pay
-            case "C": .handIn
-            case "I": .join
-            case "E": .event
-            default: nil
-            }
-        }
+        letters(noticeLine, in: answer, count: count).compactMapValues { noticeLetters[$0] }
     }
 
     // MARK: Ricerca

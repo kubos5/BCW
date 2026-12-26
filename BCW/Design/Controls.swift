@@ -533,12 +533,9 @@ struct M3ToggleStyle: ToggleStyle {
 
 private struct M3Switch: View {
     let configuration: ToggleStyle.Configuration
-    @Environment(\.isEnabled) private var isEnabled
-    @Environment(\.isDimmed) private var isDimmed
     @State private var pressed = false
 
     var body: some View {
-        let on = configuration.isOn
         Button {
             Haptics.selection()
             withAnimation(Motion.spatialFast) { configuration.isOn.toggle() }
@@ -546,7 +543,7 @@ private struct M3Switch: View {
             HStack(spacing: 16) {
                 configuration.label
                     .frame(maxWidth: .infinity, alignment: .leading)
-                track(on: on)
+                M3SwitchTrack(isOn: configuration.isOn, pressed: pressed)
             }
             .contentShape(Rectangle())
         }
@@ -555,29 +552,37 @@ private struct M3Switch: View {
             Toggle(isOn: configuration.$isOn) { configuration.label }
         }
     }
+}
 
-    private func track(on: Bool) -> some View {
-        let thumb: CGFloat = pressed ? 28 : (on ? 24 : 16)
-        return ZStack {
+/// Il disegno dell'interruttore, per ciò che si tocca tutto intero (`M3Switch`, i riquadri delle funzioni intelligenti).
+struct M3SwitchTrack: View {
+    let isOn: Bool
+    var pressed = false
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.isDimmed) private var isDimmed
+
+    var body: some View {
+        let thumb: CGFloat = pressed ? 28 : (isOn ? 24 : 16)
+        ZStack {
             Capsule(style: .continuous)
-                .fill(on ? Theme.primary : Theme.surfaceContainerHighest)
+                .fill(isOn ? Theme.primary : Theme.surfaceContainerHighest)
                 .overlay {
-                    if !on { Capsule(style: .continuous).strokeBorder(Theme.outline, lineWidth: 2) }
+                    if !isOn { Capsule(style: .continuous).strokeBorder(Theme.outline, lineWidth: 2) }
                 }
             Circle()
-                .fill(on ? Theme.onPrimary : Theme.outline)
+                .fill(isOn ? Theme.onPrimary : Theme.outline)
                 .frame(width: thumb, height: thumb)
                 .overlay {
                     Icon("check", size: 16)
                         .foregroundStyle(Theme.onPrimaryContainer)
-                        .opacity(on ? 1 : 0)
-                        .scaleEffect(on ? 1 : 0.4)
+                        .opacity(isOn ? 1 : 0)
+                        .scaleEffect(isOn ? 1 : 0.4)
                 }
-                .offset(x: on ? 10 : -10)
+                .offset(x: isOn ? 10 : -10)
         }
         .frame(width: 52, height: 32)
         .opacity(isEnabled || isDimmed ? 1 : 0.38)
-        .animation(Motion.spatialFast, value: on)
+        .animation(Motion.spatialFast, value: isOn)
         .animation(Motion.spatialFast, value: pressed)
     }
 }

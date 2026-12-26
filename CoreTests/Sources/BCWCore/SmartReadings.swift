@@ -1,0 +1,1 @@
+../../../BCW/Smart/Engine/SmartReadings.swift

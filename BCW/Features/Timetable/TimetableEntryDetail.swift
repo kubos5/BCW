@@ -1,5 +1,4 @@
 import PhotosUI
-import QuickLook
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -111,7 +110,7 @@ struct TimetableEntryDetail: View {
                 }
             }
         }
-        .quickLookPreview($previewURL)
+        .filePreview($previewURL)
     }
 
     private var trailingActions: [SheetAction] {

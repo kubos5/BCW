@@ -1464,11 +1464,8 @@ portate su richiesta dell'utente con le stesse chiavi. Solo scritto: non compila
   desktop parte dalla vista scelta finora; `CloudSync.upgradedSettings` copia `dashboardMode` in `dashboardModeDesktop` nei
   documenti del server che non ce l'hanno (versioni precedenti), così BCW-api non cambia. Menu "Vista e filtri" e
   introduzione cambiano la vista del layout in uso; Impostazioni › Dashboard le mostra tutte e due con "In uso ora".
-- Non portato: "Avanzamento" della notifica "Lezione in corso" (`liveActivityProgress`): l'attività in diretta di iOS ha sempre
-  avuto la barra della sola fase in corso, che è il nuovo valore di serie di Android; una barra di tutta la giornata divisa nei
-  colori delle materie nell'attività non si aggiorna da sola (le maschere sopra `ProgressView(timerInterval:)` restano ferme).
-  Anteprima dei documenti di Office, OpenDocument, RTF, CSV e iWork: su iOS c'è già Quick Look (tranne OpenDocument). Freccia
-  di "Obiettivo" a destra: iOS l'aveva già. Foto per il cerchio del tema: `ThemeReveal` cambia già subito se la foto manca.
+- Non portato: anteprima dei documenti di Office, RTF, CSV e iWork: su iOS c'è già Quick Look (OpenDocument e "Avanzamento"
+  dell'attività in diretta sono arrivati con la 4.2, vedi "Altre novità di Android (4.2)"). Freccia di "Obiettivo" a destra: iOS l'aveva già. Foto per il cerchio del tema: `ThemeReveal` cambia già subito se la foto manca.
   Build del Play Store e widget (4.1.1): solo Android.
 
 ## Accesso con SPID e CIE e avviso delle sezioni (4.2)
@@ -1732,7 +1729,22 @@ lavorare su iOS.
   interruttori non sbiadiscono due volte).
 - `fingerprint` (`SmartEngine.swift`) non va cambiata: Android e web usano la stessa impronta per le risposte dei modelli
   sincronizzate con l'account BCW (chiave `smartReadings` delle impostazioni, formato in `AGENTS.md` di BCW-android, 3.4).
-  iOS per ora conserva la chiave sul server ma non la usa.
+- Risposte dei modelli sull'account BCW (`SmartReadings`, prove in `SmartReadingsTests`): solo lettere e id (tipo di un avviso,
+  voti su argomenti vicini, frasi di una comunicazione), mai i testi; le frasi del riassunto restano dove sono nate. Valgono
+  dove il modello non c'è o non ha ancora risposto (`SmartAssistant.shared`), finché l'impronta del testo è la stessa. Si
+  uniscono una per una (`SmartReadings.merge` in `CloudSync.resolved`); una già condivisa non si cambia, altrimenti due
+  dispositivi con modelli diversi si correggerebbero per sempre. Voce "Funzioni intelligenti" di Da sincronizzare
+  (`SyncCategory.smart`); all'orologio non vanno (`companionNeverShared`). Uscendo dall'account BCW si svuotano.
+- Risparmio energetico (`SmartAssistant.isPaused`): i modelli del dispositivo non lavorano e la domanda in corso si ferma
+  (`EngineError.paused`, non è un errore da mostrare); restano le regole, ciò che è già stato letto e il servizio online. Nel
+  codice `engine` è il motore scelto anche in pausa (`hasAnswers`), `generator` quello a cui si può chiedere (`canWrite`).
+  Prova: `-BCWLowPower YES` (solo DEBUG).
+- Impostazioni › Funzioni intelligenti (`SmartSettingsSection`, come Android 4.2): in alto la card di chi legge il registro, che
+  apre la pagina "Modello" (`SmartModelView`: Solo regole, Sull'iPhone, Servizio online), poi le funzioni con un esempio
+  (`FeatureTile`, testi in `SmartPreviews.swift`, gli stessi dell'introduzione) e le correzioni; senza BCW+ l'invito.
+- Download di Gemma (`DeviceModelStatus`): con la dimensione sconosciuta, in attesa del Wi-Fi o durante il controllo la barra è
+  un'onda che scorre (`WavyProgress(value: nil)`, Core Animation). Eliminandolo il file sparisce subito e la cache quando il
+  motore si è fermato (`GemmaModel.delete`).
 - LiteRT-LM (il motore di Gemma) è un pacchetto locale, `Packages/LiteRTLM`: i 17 file Swift della 0.21.0 non modificati e il
   framework già compilato (100 MB). Il pacchetto originale faceva scaricare a Xcode 2,7 GB e voleva Git LFS; come aggiornarlo
   è scritto nel suo `Package.swift`. Usa il processore e non la GPU (meno della metà della memoria). Il file del modello lo
@@ -1757,3 +1769,31 @@ lavorare su iOS.
   ricavati), con `section:` e `failures` dell'avviso delle sezioni.
 - Prove delle schermate (solo DEBUG): `-BCWAppleModel unsupported|turnedOff|preparing|ready` e `-BCWGemma
   missing|waiting|downloading|checking|ready|failed` fingono lo stato dei modelli.
+
+## Altre novità di Android (4.2)
+Richiesta dell'utente (26 dicembre 2026): portare su iOS tutte le novità di BCW per Android (4.1.1, 4.1.2, 4.2) che
+mancavano. Ora in `v4.2`. Le funzioni intelligenti stanno nella sezione qui sopra.
+- Attività in diretta › Avanzamento (`Preferences.liveActivityProgress`, `LiveActivityProgress`, solo su questo dispositivo): di
+  serie la fase in corso, altrimenti tutta la giornata. La giornata (`TimetableActivityDay` nello stato: solo durate e colori,
+  al massimo 15 tratti; lo stato resta sotto i 4 KB, provato nell'autotest dei widget) è una fila di
+  `ProgressView(timerInterval:)`, una per lezione o pausa (`ActivityDayBar`): iOS riempie da sé ogni tratto, mentre una
+  maschera sopra una barra sola resta ferma. L'anello dell'isola segue sempre la fase in corso. Il punto rosso delle verifiche
+  di Android non c'è: la verifica ha già il suo chip.
+- Documenti OpenDocument (`Models/OpenDocument.swift`, prove in `OpenDocumentTests`): Quick Look non li apre. Il contenuto (testo,
+  elenchi, tabelle, immagini, fogli, diapositive) diventa una pagina HTML senza JavaScript né rete, nei colori del tema, con
+  "Apri con…" per l'originale. Per aprire un file scaricato si usa `filePreview(_:)` (`Components/FilePreview.swift`), non
+  `quickLookPreview`. Prova: `-BCWOpenFile <percorso>` (solo DEBUG).
+- Token di Classeviva scaduto con più richieste in corso (`ClassevivaClient.raw`): si rientra una volta sola, le altre usano il
+  token nuovo.
+- Non portato perché riguarda solo Android: Gemini Nano e AICore, build e acquisti del Play Store, firma, aggiornamenti
+  dell'app da GitHub, revisione dei widget, gesto indietro predittivo, lettura dei PDF (su iOS c'è PDFKit). Restano fuori dalla
+  4.2, per scelta dell'utente, BCW Companion per Wear OS e gli altri registri.
+- Verificato sul simulatore (iPhone 17, iOS 27.2, con la demo): con la barra di tutta la giornata e l'app chiusa, finita una
+  lezione si riempie il tratto dopo, anche dove iOS non ridisegna più e testo e tempo restano alla fase finita ("0:00").
+  `QLPreviewController.canPreview` è falso per odt e ods. Nell'anteprima OpenDocument il margine in fondo sta in `DocumentPage`
+  (`contentInset`): quello del `safeAreaInset` di "Apri con…" alla `WKWebView` non arriva.
+- `SubjectDetailView` legge voti e materie dal modello: passati da chi la apre restavano quelli di allora
+  (`navigationDestination` non li aggiorna) e, rinominando la materia da lì, titolo e righe tenevano il nome di prima.
+- Guardate anche sull'iPad Pro 13" in verticale (iOS 27.2, chiaro) Funzioni intelligenti e Modello, con e senza Liquid Glass,
+  e i passaggi 6 e 7 dell'introduzione larga. Con `-BCWGemma ready` il file del modello non c'è: dopo la prima domanda la
+  card dice "Gemma non parte su questo dispositivo", ed è normale.

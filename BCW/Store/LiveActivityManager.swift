@@ -111,6 +111,7 @@ final class LiveActivityManager {
             _ = preferences.liveActivities
             _ = preferences.liveActivityExtendedTime
             _ = preferences.liveActivityTapAction
+            _ = preferences.liveActivityProgress
             _ = preferences.showsTimetableTab
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in
@@ -235,25 +236,29 @@ final class LiveActivityManager {
         let automatic = model.preferences.liveActivities
         let compactTime = !model.preferences.liveActivityExtendedTime
         let tapAction = model.preferences.liveActivityTapAction
+        let progress = model.preferences.liveActivityProgress
+        func shown(_ plan: TimetableActivityPlan, at date: Date) -> ActivityContent<TimetableActivityState>? {
+            plan.content(at: date, theme: theme, compactTime: compactTime, tapAction: tapAction, progress: progress)
+        }
         var wishes: [Wish] = []
 
         let todayPlan = plan(for: today, snapshot: snapshot, showsByDefault: automatic || manual)
         #if DEBUG || !APPSTORE
         // `-BCWLiveActivityDemoStart N`: la prova parte da sola tra N secondi, anche con l'app chiusa.
         if let plan = todayPlan, let start = demoStart, now < start.addingTimeInterval(-5),
-           let content = plan.content(at: start, theme: theme, compactTime: compactTime, tapAction: tapAction) {
+           let content = shown(plan, at: start) {
             return ([Wish(dayKey: todayKey, start: start, plan: plan, content: content)], todayPlan)
         }
         #endif
         let waiting = retryAfter.map { now < $0 } ?? false
         if let plan = todayPlan, manual || (allowsAutomatic && stopped != todayKey), !waiting,
-           let content = plan.content(at: now, theme: theme, compactTime: compactTime, tapAction: tapAction) {
+           let content = shown(plan, at: now) {
             let running = TimetableActivity.activities.contains {
                 $0.attributes.dayKey == todayKey && ($0.activityState == .active || $0.activityState == .stale)
             }
             if manual || running || now >= plan.autoStart.addingTimeInterval(-60) {
                 wishes.append(Wish(dayKey: todayKey, start: nil, plan: plan, content: content))
-            } else if let content = plan.content(at: plan.autoStart, theme: theme, compactTime: compactTime, tapAction: tapAction) {
+            } else if let content = shown(plan, at: plan.autoStart) {
                 wishes.append(Wish(dayKey: todayKey, start: plan.autoStart, plan: plan, content: content))
             }
         }
@@ -264,7 +269,7 @@ final class LiveActivityManager {
                       let plan = plan(for: day, snapshot: snapshot, showsByDefault: automatic) else { continue }
                 let key = BCWShared.dayKey(day)
                 if stopped != key, plan.autoStart > now.addingTimeInterval(60),
-                   let content = plan.content(at: plan.autoStart, theme: theme, compactTime: compactTime, tapAction: tapAction) {
+                   let content = shown(plan, at: plan.autoStart) {
                     wishes.append(Wish(dayKey: key, start: plan.autoStart, plan: plan, content: content))
                 }
                 break

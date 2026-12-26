@@ -147,36 +147,151 @@ struct AverageRing: View {
 // L'arco dell'anello (`RingShape`) è in `Shared/RingShape.swift`: lo usano anche i widget.
 
 /// Barra di avanzamento lineare e ondulata (dritta finché la parte piena è corta), con lo spazio
-/// e il punto finale di M3.
+/// e il punto finale di M3. Senza `value` (non si sa a che punto è) un tratto d'onda la percorre.
 struct WavyProgress: View {
-    let value: Double
+    let value: Double?
     let total: Double
+    /// La parte ancora vuota.
+    var track: Color = Theme.secondaryContainer
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let p = min(1, max(0, total > 0 ? value / total : 0))
-        GeometryReader { proxy in
-            let active = proxy.size.width * p
-            HStack(spacing: 6) {
-                if p > 0 {
-                    MovingWave(color: Theme.primary, paused: reduceMotion || ThemeStore.shared.motion == .reduced)
-                        .frame(width: max(0, active - 3), height: 12)
+        let calm = reduceMotion || ThemeStore.shared.motion == .reduced
+        if let value {
+            let p = min(1, max(0, total > 0 ? value / total : 0))
+            GeometryReader { proxy in
+                let active = proxy.size.width * p
+                HStack(spacing: 6) {
+                    if p > 0 {
+                        MovingWave(color: Theme.primary, paused: calm)
+                            .frame(width: max(0, active - 3), height: 12)
+                    }
+                    if p < 1 {
+                        Capsule()
+                            .fill(track)
+                            .frame(height: 4)
+                            .overlay(alignment: .trailing) {
+                                Circle().fill(Theme.primary).frame(width: 4, height: 4)
+                            }
+                    }
                 }
-                if p < 1 {
-                    Capsule()
-                        .fill(Theme.secondaryContainer)
-                        .frame(height: 4)
-                        .overlay(alignment: .trailing) {
-                            Circle().fill(Theme.primary).frame(width: 4, height: 4)
-                        }
-                }
+                .frame(maxHeight: .infinity)
             }
-            .frame(maxHeight: .infinity)
+            .frame(height: 12)
+            .accessibilityElement()
+            .accessibilityValue("\(Int(p * 100))%")
+        } else {
+            TravellingWave(color: Theme.primary, track: track, isStraight: calm)
+                .frame(height: 12)
+                .accessibilityElement()
+                .accessibilityValue("In corso")
         }
-        .frame(height: 12)
-        .accessibilityElement()
-        .accessibilityValue("\(Int(p * 100))%")
+    }
+}
+
+/// Barra di avanzamento indeterminata: un tratto d'onda va da un capo all'altro e la parte vuota gli si apre intorno. Anche
+/// qui anima Core Animation, fuori dal thread principale (`MovingWave`).
+private struct TravellingWave: UIViewRepresentable {
+    let color: Color
+    let track: Color
+    /// Con le animazioni ridotte: una linea dritta, che si muove lo stesso perché dice che il lavoro va avanti.
+    let isStraight: Bool
+    /// Per ricolorarla cambiando tema chiaro/scuro.
+    @Environment(\.colorScheme) private var colorScheme
+
+    func makeUIView(context: Context) -> TravellingWaveView { TravellingWaveView() }
+
+    func updateUIView(_ view: TravellingWaveView, context: Context) {
+        func resolved(_ color: Color) -> CGColor { color.resolve(in: context.environment).cgColor }
+        view.update(color: resolved(color), track: resolved(track), isStraight: isStraight)
+    }
+}
+
+private final class TravellingWaveView: UIView {
+    private static let duration: Double = 1.8
+    private static let steps = 48
+    /// Spazio tra l'onda e la parte vuota, con gli estremi arrotondati.
+    private static let gap: CGFloat = 10
+
+    private let wave = CAShapeLayer()
+    private let before = CAShapeLayer()
+    private let after = CAShapeLayer()
+    private var isStraight = false
+    private var builtSize: CGSize?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        for layer in [before, after, wave] {
+            layer.fillColor = nil
+            layer.lineWidth = 4
+            layer.lineCap = .round
+            layer.lineJoin = .round
+            self.layer.addSublayer(layer)
+        }
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) non usato") }
+
+    func update(color: CGColor, track: CGColor, isStraight: Bool) {
+        wave.strokeColor = color
+        before.strokeColor = track
+        after.strokeColor = track
+        if isStraight != self.isStraight {
+            self.isStraight = isStraight
+            builtSize = nil
+            setNeedsLayout()
+        }
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        if builtSize != bounds.size || wave.animation(forKey: "travel") == nil { rebuild() }
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        // Animazioni tolte da UIKit (es. fuori dalla finestra): si rimettono.
+        if window != nil, wave.animation(forKey: "travel") == nil { setNeedsLayout() }
+    }
+
+    private func rebuild() {
+        builtSize = bounds.size
+        guard bounds.width > 4 * Self.gap else { return }
+        let line = WaveShape(amplitude: 0, wavelength: MovingWaveView.wavelength).path(in: bounds).cgPath
+        before.path = line
+        after.path = line
+        wave.path = isStraight ? line : WaveShape(amplitude: MovingWaveView.amplitude, wavelength: MovingWaveView.wavelength).path(in: bounds).cgPath
+        let gap = Self.gap / bounds.width
+        let positions = (0...Self.steps).map { step in
+            let time = CGFloat(step) / CGFloat(Self.steps)
+            return (tail: Self.eased((time - 0.25) / 0.75), head: Self.eased(time / 0.75))
+        }
+        travel(wave, start: positions.map(\.tail), end: positions.map(\.head))
+        travel(before, start: positions.map { _ in 0 }, end: positions.map { max(0, $0.tail - gap) })
+        travel(after, start: positions.map { min(1, $0.head + gap) }, end: positions.map { _ in 1 })
+    }
+
+    private static func eased(_ time: CGFloat) -> CGFloat {
+        let time = min(1, max(0, time))
+        return time * time * (3 - 2 * time)
+    }
+
+    private func travel(_ layer: CAShapeLayer, start: [CGFloat], end: [CGFloat]) {
+        func animation(_ key: String, _ values: [CGFloat]) -> CAKeyframeAnimation {
+            let animation = CAKeyframeAnimation(keyPath: key)
+            animation.values = values
+            animation.calculationMode = .linear
+            animation.duration = Self.duration
+            return animation
+        }
+        let group = CAAnimationGroup()
+        group.animations = [animation("strokeStart", start), animation("strokeEnd", end)]
+        group.duration = Self.duration
+        group.repeatCount = .infinity
+        group.isRemovedOnCompletion = false
+        layer.add(group, forKey: "travel")
     }
 }
 

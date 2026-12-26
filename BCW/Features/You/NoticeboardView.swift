@@ -1,4 +1,3 @@
-import QuickLook
 import SwiftUI
 
 struct NoticeboardView: View {
@@ -400,7 +399,7 @@ struct NoticeDetailView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .tracksPageScroll()
-        .quickLookPreview($previewURL)
+        .filePreview($previewURL)
         .m3Dialog("Confermi?", isPresented: $confirmJoin, message: "La tua adesione verrà inviata alla scuola.") {
             [.cancel(), DialogAction(title: "Aderisci", style: .strong) { Task { await perform(.join) } }]
         }

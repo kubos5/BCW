@@ -279,7 +279,7 @@ final class CompanionLink {
     /// La chiave passa tra iPhone e orologio (impostazioni condivise, o compiti fatti anche se separate).
     private func sharesWithCompanion(key: String) -> Bool {
         let category = SyncCategory.of(key: key)
-        guard category != .appIcon else { return false }
+        guard !SyncCategory.companionNeverShared.contains(category) else { return false }
         if model?.preferences.companionSharesSettings ?? true { return true }
         return SyncCategory.companionAlwaysShared.contains(category)
     }
@@ -287,7 +287,7 @@ final class CompanionLink {
     private func currentSharedValues() -> [String: JSONValue] {
         guard let model else { return [:] }
         return model.preferences.syncedValues.merging(ThemeStore.shared.syncedValues) { first, _ in first }
-            .filter { SyncCategory.of(key: $0.key) != .appIcon }
+            .filter { !SyncCategory.companionNeverShared.contains(SyncCategory.of(key: $0.key)) }
     }
 
     /// Segna come cambiate adesso le impostazioni diverse dall'ultima volta (`initial`: senza data, la prima
