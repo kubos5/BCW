@@ -82,7 +82,7 @@ nonisolated enum OpenDocument {
         h1{font-size:26px}h2{font-size:21px}h3{font-size:18px}h4{font-size:16px}
         a{color:var(--primary)}img{display:block;max-width:100%;height:auto;margin:10px 0;border-radius:8px}
         .li{display:flex;gap:8px;margin-bottom:6px}.li>span:first-child{flex:none;min-width:16px;color:var(--secondary)}
-        .scroll{overflow-x:auto;margin:10px -20px;padding:0 20px}
+        .scroll{overflow-x:auto;margin:10px -20px;padding:0 20px 1px}
         table{border-collapse:collapse;font-size:14px;line-height:1.4}td,th{border:1px solid var(--outline);padding:6px 9px;text-align:left;vertical-align:top;white-space:pre-wrap;min-width:36px;max-width:280px}
         td p{margin:0}.sheet th{background:var(--container);color:var(--secondary);font-weight:500;text-align:center}.n{text-align:right;font-variant-numeric:tabular-nums}
         .note{color:var(--secondary);font-size:13px;margin:0 0 18px}
