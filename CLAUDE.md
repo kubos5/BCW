@@ -1697,10 +1697,11 @@ simulatore (vedi "Verificato" e "Da verificare" sotto). In futuro l'utente vuole
 ### Impostazioni › Companion e accesso con l'iPhone (dicembre 2026)
 Richiesta dell'utente, con due schizzi: in cima alla pagina una card con l'orologio disegnato a sinistra e il riassunto a
 destra, il resto con una gerarchia e non in un elenco; nel dialogo dell'accesso l'account che passa dall'iPhone
-all'orologio.
-- Disegni (`Design/DeviceArt.swift`, comuni ad app e orologio): `WatchArt` (anche `ghost`, la sagoma tratteggiata),
-  `PhoneArt`, `DeviceBadge`. Gli schermi sono scuri anche con il tema chiaro, quindi i loro colori sono sempre i ruoli
-  scuri (`DeviceArt.role`, `DeviceTone`); solo `muted`, sulla sagoma, segue il tema in uso.
+all'orologio. Tutto su iPhone (precisazione dell'utente): la grafica di BCW Companion sull'orologio non cambia, l'attesa
+di "Accedi con l'iPhone" resta quella di prima.
+- Disegni (`Design/DeviceArt.swift`): `WatchArt` (anche `ghost`, la sagoma tratteggiata), `PhoneArt`, `DeviceBadge`. Gli
+  schermi sono scuri anche con il tema chiaro, quindi i loro colori sono sempre i ruoli scuri (`DeviceArt.role`,
+  `DeviceTone`); solo `muted`, sulla sagoma, segue il tema in uso.
 - `CompanionStatus` (stato, segno sullo schermo, titolo, testo): segno di spunta = collegata o sincronizzata; "?" = mai
   aperta o senza notizie da 14 giorni; persona = manca l'accesso; X = non installata o collegamento assente; sagoma con "+" =
   nessun Apple Watch; lucchetto = build dell'App Store senza BCW+. Le notizie vengono dall'orologio (`CompanionWatchInfo`:
@@ -1715,17 +1716,16 @@ all'orologio.
   .requested`) o da "Invia account" (`.offered`), mai sopra avvio, introduzione o blocco; con BCW in secondo piano una
   notifica. Dopo "Invia" dice com'è andata (`accountTransfer`): `delivered` quando l'orologio risponde `adopted`, `queued`
   se non è raggiungibile o non risponde entro 10 s (arrivano all'apertura di BCW Companion).
-- `AccountTransferArt` (anche sull'orologio, `PhoneSignInCard`, mentre aspetta la conferma): una copia dell'account vola
-  lungo un arco cambiando forma, le iniziali restano sull'iPhone; i momenti li scandisce una `task`, niente
-  `TimelineView`. Con il movimento ridotto è un disegno fermo.
+- `AccountTransferArt` (solo nel dialogo): una copia dell'account vola lungo un arco cambiando forma, le iniziali restano
+  sull'iPhone; i momenti li scandisce una `task`, niente `TimelineView`. Con il movimento ridotto è un disegno fermo.
 - Prove: Impostazioni › Debug › BCW Companion › "Stato in Impostazioni › Companion", o `-BCWCompanionState
   connected|synced|quiet|neverOpened|needsAccount|notInstalled|unpaired|locked|failed|loading` (solo DEBUG): stato e account
   finti, e "Invia" fa solo l'animazione. `-BCWScript "3:companion=request;6:companion=send"` (anche `offer`, `close` o uno
-  stato). Sull'orologio `-BCWPhoneRequest YES` (solo DEBUG) mostra l'attesa.
+  stato).
 - Verificato con iPhone 17 e Apple Watch Ultra 4 simulati e abbinati (iOS e watchOS 27.0) e un account finto, con
   l'orologio senza rete: richiesta dall'orologio, dialogo, "Invia", accesso sull'orologio, "Accesso riuscito" e card aggiornata;
-  colore separato scelto dall'iPhone e cambiato subito sull'orologio. Attesa guardata su Apple Watch SE 3 da 40 mm (la card
-  sta tutta nello schermo). Pagina e dialogo in chiaro e scuro, con e senza Liquid Glass, in verticale e in orizzontale.
+  colore separato scelto dall'iPhone e cambiato subito sull'orologio. Pagina e dialogo in chiaro e scuro, con e senza
+  Liquid Glass, in verticale e in orizzontale.
   Non provati: dispositivi veri, l'account BCW, un orologio non raggiungibile davvero (solo simulato).
 
 ## Funzioni intelligenti (4.2)

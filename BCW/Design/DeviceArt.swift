@@ -1,8 +1,7 @@
 import SwiftUI
 
 // Disegni di Apple Watch e iPhone in stile Material 3 Expressive (4.2, dagli schizzi dell'utente): in cima a
-// Impostazioni › Companion, nel dialogo "Accedere su Apple Watch?" e nell'attesa di "Accedi con l'iPhone"
-// sull'orologio. Comuni ai due target: solo nomi di `Theme` che ci sono da tutte e due le parti.
+// Impostazioni › Companion e nel dialogo "Accedere su Apple Watch?". Solo per l'app per iPhone.
 
 /// Colori dei due dispositivi: sempre quelli del tema scuro, come i loro schermi, anche in tema chiaro.
 enum DeviceArt {

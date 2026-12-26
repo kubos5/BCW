@@ -96,7 +96,14 @@ struct WatchAccountsView: View {
 
                     switch link.accountRequest {
                     case .waiting:
-                        PhoneSignInCard()
+                        HStack(spacing: 6) {
+                            ProgressView().tint(Theme.primary).frame(width: 20)
+                            Text("Conferma sull'iPhone…")
+                                .font(.m3(12))
+                                .foregroundStyle(Theme.secondaryInk)
+                        }
+                        Button("Annulla") { link.cancelAccountRequest() }
+                            .buttonStyle(.watchTonal)
                     case .failed(let message):
                         Text(message)
                             .font(.m3(11))

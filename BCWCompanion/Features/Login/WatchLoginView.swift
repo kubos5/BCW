@@ -9,21 +9,15 @@ struct WatchLoginView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 10) {
-                // In attesa dell'iPhone tutto lo schermo è per l'animazione.
-                if link.accountRequest != .waiting {
-                    VStack(spacing: 10) {
-                        WatchLogo()
-                            .padding(.top, 2)
-                        Text("BCW Companion")
-                            .font(.m3(13, weight: 550))
-                            .foregroundStyle(Theme.secondaryInk)
-                    }
-                    .transition(.opacity)
-                }
+                WatchLogo()
+                    .padding(.top, 2)
+                Text("BCW Companion")
+                    .font(.m3(13, weight: 550))
+                    .foregroundStyle(Theme.secondaryInk)
 
                 switch link.accountRequest {
                 case .waiting:
-                    PhoneSignInCard()
+                    waitingCard
                 case .failed(let message):
                     Text(message)
                         .font(.m3(12))
@@ -58,7 +52,6 @@ struct WatchLoginView: View {
                 .padding(.top, 2)
             }
             .padding(.horizontal, 2)
-            .animation(Motion.spatial, value: link.accountRequest)
         }
         .watchBackground()
         .onDisappear {
@@ -74,28 +67,18 @@ struct WatchLoginView: View {
         }
         .buttonStyle(.watchFilled)
     }
-}
 
-/// "Accedi con l'iPhone" in attesa della conferma: l'account vola dall'iPhone all'orologio, come nel dialogo
-/// che intanto si apre sull'iPhone. Nella schermata di accesso e in Account.
-struct PhoneSignInCard: View {
-    private var link: CompanionLink { CompanionLink.shared }
-
-    var body: some View {
+    private var waitingCard: some View {
         VStack(spacing: 8) {
-            AccountTransferArt(mode: .asking, height: WatchScreen.isSmall ? 76 : 88)
-                .padding(.vertical, 2)
+            ProgressView()
+                .tint(Theme.primary)
             Text("Conferma sull'iPhone")
-                .font(.m3(WatchScreen.isSmall ? 13 : 14, weight: 600))
+                .font(.m3(14, weight: 600))
                 .foregroundStyle(Theme.ink)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-            if !WatchScreen.isSmall {
-                Text("Apri BCW sull'iPhone e tocca Invia.")
-                    .font(.m3(12))
-                    .foregroundStyle(Theme.secondaryInk)
-                    .multilineTextAlignment(.center)
-            }
+            Text("Apri BCW sull'iPhone e tocca Invia per usare qui i suoi account.")
+                .font(.m3(12))
+                .foregroundStyle(Theme.secondaryInk)
+                .multilineTextAlignment(.center)
             Button("Annulla") { link.cancelAccountRequest() }
                 .buttonStyle(.watchTonal)
         }

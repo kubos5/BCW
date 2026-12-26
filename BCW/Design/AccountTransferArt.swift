@@ -2,8 +2,8 @@ import SwiftUI
 
 /// L'animazione dell'accesso con l'iPhone (4.2, dallo schizzo dell'utente): una copia dell'account (le sue
 /// iniziali, che sull'iPhone restano) si stacca dall'iPhone, a sinistra, vola lungo un arco cambiando forma e
-/// si posa sull'Apple Watch, a destra, dove diventa il segno di spunta. La usano il dialogo dell'iPhone e, più
-/// piccola, l'attesa sull'orologio.
+/// si posa sull'Apple Watch, a destra, dove diventa il segno di spunta. Solo nel dialogo dell'iPhone
+/// (`CompanionAccountsPopup`).
 ///
 /// Un compito (`task`) passa da un momento all'altro e le molle di `Motion` fanno il resto: niente viste
 /// ridisegnate a ogni fotogramma. Con il movimento ridotto è un disegno fermo.
@@ -21,7 +21,7 @@ struct AccountTransferArt: View {
         case idle
     }
 
-    /// Iniziali dell'account (`nil`: un'icona, sull'orologio che non le conosce ancora).
+    /// Iniziali dell'account (`nil`: un'icona).
     var initials: String?
     var icon = "person"
     var mode: Mode

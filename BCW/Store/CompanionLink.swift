@@ -149,10 +149,6 @@ final class CompanionLink {
         watchSettings = watchLedger.values
         watchInfo = Self.load(Keys.watchInfo)
         #endif
-        #if os(watchOS) && DEBUG
-        // Per gli screenshot: `-BCWPhoneRequest YES`, come dopo "Accedi con l'iPhone".
-        if UserDefaults.standard.bool(forKey: "BCWPhoneRequest") { accountRequest = .waiting }
-        #endif
     }
 
     // MARK: Avvio
