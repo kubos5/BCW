@@ -48,6 +48,7 @@ struct NotificationMock: View {
 
 /// Lo sfondo delle anteprime: come una schermata di blocco, una sfumatura nei colori del tema.
 struct NotificationBackdrop<Content: View>: View {
+    var description = "Anteprima delle notifiche"
     @ViewBuilder let content: () -> Content
 
     var body: some View {
@@ -62,7 +63,7 @@ struct NotificationBackdrop<Content: View>: View {
         }
         .clipShape(.rect(cornerRadius: Theme.radii.xl, style: .continuous))
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Anteprima delle notifiche")
+        .accessibilityLabel(description)
     }
 }
 
@@ -115,17 +116,17 @@ struct NotificationsOverviewPreview: View {
         .animation(Motion.effects, value: news)
         .animation(Motion.effects, value: reminders)
     }
+}
 
-    /// Una notifica di un tipo spento resta, sbiadita e in grigio: si capisce cosa si perde.
-    private struct PreviewState: ViewModifier {
-        let on: Bool
+/// Una notifica di un tipo spento resta, sbiadita e in grigio: si capisce cosa si perde.
+struct PreviewState: ViewModifier {
+    let on: Bool
 
-        func body(content: Content) -> some View {
-            content
-                .opacity(on ? 1 : 0.4)
-                .saturation(on ? 1 : 0)
-                .scaleEffect(on ? 1 : 0.97)
-        }
+    func body(content: Content) -> some View {
+        content
+            .opacity(on ? 1 : 0.4)
+            .saturation(on ? 1 : 0)
+            .scaleEffect(on ? 1 : 0.97)
     }
 }
 

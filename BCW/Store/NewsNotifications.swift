@@ -128,7 +128,7 @@ enum NewsNotifications {
         guard !model.isDemo, let owner = model.activeAccountID else { return 0 }
         var count = 0
         for kind in NewsKind.allCases {
-            let key = "seenNews.\(owner).\(kind.rawValue)"
+            let key = seenKey(kind, owner)
             guard var stored = UserDefaults.standard.array(forKey: key) as? [Int], !stored.isEmpty else { continue }
             stored.removeLast()
             UserDefaults.standard.set(stored, forKey: key)
@@ -161,7 +161,8 @@ enum NewsNotifications {
         var toSend: [(NewsKind, [Item])] = []
         for kind in NewsKind.allCases where kinds.contains(kind) {
             let current = items[kind] ?? []
-            let key = "seenNews.\(owner).\(kind.rawValue)"
+            let key = seenKey(kind, owner)
+            if kind == .agenda { markFirstReading(model: model, owner: owner) }
             let stored = UserDefaults.standard.array(forKey: key) as? [Int]
             let ids = current.map(\.id)
             // Prima volta (o dati non ancora scaricati): si ricorda e basta.
@@ -173,8 +174,8 @@ enum NewsNotifications {
             if debugDemo, let last = current.last { seen.remove(last.id) }
             let fresh = current.filter { !seen.contains($0.id) }
             guard !fresh.isEmpty else { continue }
-            // Si tengono gli ultimi 3000 id: abbastanza per un anno scolastico.
-            UserDefaults.standard.set(Array((stored + fresh.map(\.id)).suffix(3000)), forKey: key)
+            // Si tengono gli ultimi `maxSeen` id: abbastanza per un anno scolastico.
+            UserDefaults.standard.set(Array((stored + fresh.map(\.id)).suffix(maxSeen)), forKey: key)
             if enabled.contains(kind), delivers(kind) { toSend.append((kind, fresh)) }
         }
         guard !toSend.isEmpty else { return }
@@ -187,15 +188,77 @@ enum NewsNotifications {
         }
     }
 
+    // MARK: Ciò che non è una novità
+
+    private static let maxSeen = 3000
+
+    private static func seenKey(_ kind: NewsKind, _ owner: String) -> String { "seenNews.\(owner).\(kind.rawValue)" }
+
+    /// Ricorda come già visti gli eventi dell'agenda indicati, se le novità dell'agenda sono già state viste una
+    /// volta.
+    @MainActor
+    private static func markSeen(_ ids: [Int], owner: String) {
+        let key = seenKey(.agenda, owner)
+        guard let stored = UserDefaults.standard.array(forKey: key) as? [Int] else { return }
+        let seen = Set(stored)
+        let fresh = ids.filter { !seen.contains($0) }
+        if !fresh.isEmpty { UserDefaults.standard.set(Array((stored + fresh).suffix(maxSeen)), forKey: key) }
+    }
+
+    /// Passando alla 4.2 BCW riconosce come verifiche eventi che c'erano già: la prima volta si ricordano senza
+    /// notificarli (una volta per account).
+    @MainActor
+    private static func markFirstReading(model: AppModel, owner: String) {
+        let flag = "smartNewsBaseline.\(owner)"
+        guard !UserDefaults.standard.bool(forKey: flag) else { return }
+        UserDefaults.standard.set(true, forKey: flag)
+        markRecognizedSeen(model: model)
+    }
+
+    /// Le verifiche che BCW riconosce negli eventi del registro c'erano già: non sono novità (anche quando arriva
+    /// BCW+).
+    @MainActor
+    static func markRecognizedSeen(model: AppModel) {
+        guard let owner = model.activeAccountID else { return }
+        markSeen(model.agenda.filter { $0.smart?.registerKind == .event }.map(\.id), owner: owner)
+    }
+
+    /// Dopo una correzione dell'utente (`AppModel.correct`): un evento diventato verifica a mano non è una novità.
+    @MainActor
+    static func markAgendaSeen(model: AppModel) {
+        guard let owner = model.activeAccountID else { return }
+        markSeen(agendaItems(model: model).map(\.id), owner: owner)
+    }
+
+    /// Solo compiti e verifiche futuri: quelli passati aggiunti in ritardo non servono.
+    @MainActor
+    private static func agendaItems(model: AppModel) -> [Item] {
+        let today = Date().startOfDay
+        return model.agenda.filter { $0.begin >= today }.compactMap { event in
+            let subject = SubjectNames.inSentence(event.title)
+            // L'avviso di una verifica spostata o annullata (dalla 4.2 non conta più come una verifica).
+            if case let .notice(cancelled, to)? = event.smart?.change {
+                let what = cancelled ? "annullata" : to.map { SmartText.elided("spostata al \($0.shortDay)") } ?? "rinviata"
+                return Item(id: event.id, title: "Verifica di \(subject) \(what)", body: event.notes,
+                            privateTitle: cancelled ? "Verifica annullata" : "Verifica spostata", privateSummary: event.begin.shortDay)
+            }
+            guard event.kind != .event else { return nil }
+            let isTest = event.kind == .test
+            return Item(id: event.id, title: "\(isTest ? "Verifica" : "Compiti") di \(subject) · \(event.begin.shortDay)",
+                        body: event.notes, privateTitle: isTest ? "Nuova verifica" : "Nuovi compiti",
+                        privateSummary: event.begin.shortDay)
+        }
+    }
+
     @MainActor
     private static func currentItems(model: AppModel, kinds: Set<NewsKind>) -> [NewsKind: [Item]] {
         var result: [NewsKind: [Item]] = [:]
         if kinds.contains(.grades) {
             result[.grades] = model.grades.filter { !$0.canceled }.map { grade in
-                let subject = grade.subjectName.sentenceCased
+                let subject = grade.subjectName
                 return Item(id: grade.id, title: "\(subject): \(grade.displayValue)",
                             body: [grade.componentName, grade.notes].compactMap { $0?.nilIfEmpty }.joined(separator: " · "),
-                            privateTitle: "Nuovo voto di \(subject.lowercased())", privateSummary: subject)
+                            privateTitle: "Nuovo voto di \(SubjectNames.inSentence(subject))", privateSummary: subject)
             }
         }
         if kinds.contains(.notices) {
@@ -217,16 +280,7 @@ enum NewsNotifications {
                      privateTitle: absence.kind == .absence ? "Nuova assenza" : "Nuovo evento in Assenze e ritardi")
             }
         }
-        if kinds.contains(.agenda) {
-            // Solo compiti e verifiche futuri: quelli passati aggiunti in ritardo non servono.
-            let today = Date().startOfDay
-            result[.agenda] = model.agenda.filter { $0.kind != .event && $0.begin >= today }.map { event in
-                let isTest = event.kind == .test
-                return Item(id: event.id, title: "\(isTest ? "Verifica" : "Compiti") di \(event.title.lowercased()) · \(event.begin.shortDay)",
-                            body: event.notes, privateTitle: isTest ? "Nuova verifica" : "Nuovi compiti",
-                            privateSummary: event.begin.shortDay)
-            }
-        }
+        if kinds.contains(.agenda) { result[.agenda] = agendaItems(model: model) }
         return result
     }
 

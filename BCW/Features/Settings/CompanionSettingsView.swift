@@ -17,7 +17,7 @@ struct CompanionSettingsSection: View {
         let shares = preferences.companionSharesSettings
 
         if BuildVariant.isAppStore && !PlusStore.shared.isUnlocked {
-            ListGroup(footer: "BCW Companion è inclusa in BCW+, insieme a orario, widget e attività in diretta.") {
+            ListGroup(footer: "BCW Companion è inclusa in BCW+, insieme a orario, funzioni intelligenti, widget e attività in diretta.") {
                 ButtonRow("Sblocca BCW Companion", icon: "lock", subtitle: "Con BCW+, \(PlusStore.shared.price)") {
                     PlusStore.shared.presentPaywall()
                 }

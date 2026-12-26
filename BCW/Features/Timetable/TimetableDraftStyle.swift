@@ -154,6 +154,13 @@ struct TimetableDraftHeader: View {
                         .opacity(0.85)
                         .lineLimit(3)
                         .fixedSize(horizontal: false, vertical: true)
+                    if let note = draft.modelNote {
+                        Text(note)
+                            .font(.m3(12))
+                            .opacity(0.85)
+                            .lineLimit(3)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     if model.timetable.draftNeedsFreeAlignment {
                         Text("Orari esatti: applicando, l'orario passa all'allineamento libero.")
                             .font(.m3(12, weight: 600))

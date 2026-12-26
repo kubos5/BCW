@@ -179,7 +179,7 @@ struct NavigationRail: View {
                                 .padding(.horizontal, 16)
                                 .padding(.vertical, 8)
                         }
-                        ForEach(group.sections) { section in
+                        ForEach(group.sections(model)) { section in
                             item(.section(section), badge: section.badge(model))
                         }
                     }

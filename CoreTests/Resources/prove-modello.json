@@ -1,0 +1,227 @@
+[
+ {
+  "domanda": "events",
+  "maxTokens": 400,
+  "prompt": "Leggi gli avvisi di un registro scolastico italiano. Per ognuno scegli che cosa succede quel giorno e scrivi una lettera:\nV = quel giorno gli studenti vengono valutati: verifica, compito in classe, interrogazione (anche \"volontari\" o \"sentirò chi manca\"), prova scritta o orale, recupero, simulazione;\nC = per quel giorno c'è un lavoro da fare a casa: esercizi, pagine da leggere o studiare, video da guardare, file o schede da completare, relazioni da finire, anche se serve a preparare una verifica;\nE = tutto il resto: uscite, incontri, riunioni, verifiche già fatte che vengono corrette o riconsegnate, prove rinviate, moduli da riportare, cose da portare.\nRispondi solo con una riga per avviso, numero e lettera, per esempio \"1 V\". Non spiegare.\n\n1. Ultimi due volontari sulla Rivoluzione francese\n2. Sentirò chi manca dal primo giro\n3. Compito in classe sulle disequazioni di secondo grado\n4. Prova scritta: present perfect e past simple\n5. Recupero dell'insufficienza per chi non ha superato il primo periodo (scritto)\n6. Presentazioni dei gruppi 3 e 4 (valutate)\n7. Chiudiamo le interrogazioni di storia\n8. Simulazione di prima prova\n9. Esercizi pag. 112 n. 3, 4, 7\n10. Ripassare i capitoli 4 e 5 in vista del compito di venerdì\n11. Leggere il canto V dell'Inferno e fare la parafrasi\n12. Finire la relazione di laboratorio sulla densità",
+  "attese": [
+   "V",
+   "V",
+   "V",
+   "V",
+   "V",
+   "V",
+   "V",
+   "V",
+   "C",
+   "C",
+   "C",
+   "C"
+  ]
+ },
+ {
+  "domanda": "events",
+  "maxTokens": 400,
+  "prompt": "Leggi gli avvisi di un registro scolastico italiano. Per ognuno scegli che cosa succede quel giorno e scrivi una lettera:\nV = quel giorno gli studenti vengono valutati: verifica, compito in classe, interrogazione (anche \"volontari\" o \"sentirò chi manca\"), prova scritta o orale, recupero, simulazione;\nC = per quel giorno c'è un lavoro da fare a casa: esercizi, pagine da leggere o studiare, video da guardare, file o schede da completare, relazioni da finire, anche se serve a preparare una verifica;\nE = tutto il resto: uscite, incontri, riunioni, verifiche già fatte che vengono corrette o riconsegnate, prove rinviate, moduli da riportare, cose da portare.\nRispondi solo con una riga per avviso, numero e lettera, per esempio \"1 V\". Non spiegare.\n\n1. Scaricare il file caricato in Didattica e completarlo\n2. Schema sul Romanticismo da consegnare\n3. Vedere il video su Classroom e rispondere alle domande\n4. Studiare da pagina 45 a pagina 60 per l'interrogazione\n5. Uscita didattica al museo della scienza, ritrovo ore 8\n6. La verifica di latino è rinviata a data da destinarsi\n7. Riconsegnare il modulo firmato per la gita\n8. Correzione della verifica di matematica\n9. Portare il libro di grammatica\n10. Incontro con l'autore in Aula Magna\n11. Colloqui con i genitori\n12. Consegna delle verifiche corrette",
+  "attese": [
+   "C",
+   "C",
+   "C",
+   "C",
+   "E",
+   "E",
+   "E",
+   "E",
+   "E",
+   "E",
+   "E",
+   "E"
+  ]
+ },
+ {
+  "domanda": "events",
+  "maxTokens": 400,
+  "prompt": "Leggi gli avvisi di un registro scolastico italiano. Per ognuno scegli che cosa succede quel giorno e scrivi una lettera:\nV = quel giorno gli studenti vengono valutati: verifica, compito in classe, interrogazione (anche \"volontari\" o \"sentirò chi manca\"), prova scritta o orale, recupero, simulazione;\nC = per quel giorno c'è un lavoro da fare a casa: esercizi, pagine da leggere o studiare, video da guardare, file o schede da completare, relazioni da finire, anche se serve a preparare una verifica;\nE = tutto il resto: uscite, incontri, riunioni, verifiche già fatte che vengono corrette o riconsegnate, prove rinviate, moduli da riportare, cose da portare.\nRispondi solo con una riga per avviso, numero e lettera, per esempio \"1 V\". Non spiegare.\n\n1. Test di fisica: moto uniformemente accelerato\n2. Assemblea d'istituto dalle 9 alle 12\n3. Interrogazioni programmate: gruppo 2\n4. Studiare da pagina 45 a pagina 60\n5. Donazione sangue AVIS classi quinte\n6. Interrogo chi manca\n7. Orale sulla guerra dei Trent'anni\n8. Test d'ingresso unit 3\n9. Verifica sommativa: le equazioni\n10. Interrogazione di recupero Rossi\n11. Tema in classe\n12. es. 45-46-47 pag 210",
+  "attese": [
+   "V",
+   "E",
+   "V",
+   "C",
+   "E",
+   "V",
+   "V",
+   "V",
+   "V",
+   "V",
+   "V",
+   "C"
+  ]
+ },
+ {
+  "domanda": "events",
+  "maxTokens": 400,
+  "prompt": "Leggi gli avvisi di un registro scolastico italiano. Per ognuno scegli che cosa succede quel giorno e scrivi una lettera:\nV = quel giorno gli studenti vengono valutati: verifica, compito in classe, interrogazione (anche \"volontari\" o \"sentirò chi manca\"), prova scritta o orale, recupero, simulazione;\nC = per quel giorno c'è un lavoro da fare a casa: esercizi, pagine da leggere o studiare, video da guardare, file o schede da completare, relazioni da finire, anche se serve a preparare una verifica;\nE = tutto il resto: uscite, incontri, riunioni, verifiche già fatte che vengono corrette o riconsegnate, prove rinviate, moduli da riportare, cose da portare.\nRispondi solo con una riga per avviso, numero e lettera, per esempio \"1 V\". Non spiegare.\n\n1. Imparare a memoria l'Infinito\n2. Finire il disegno in prospettiva\n3. Studiare le guerre puniche\n4. Completare la mappa concettuale\n5. Rileggere gli appunti e rispondere alle domande a pag. 88\n6. Sciopero del personale\n7. La classe entra alle 9\n8. Portare la calcolatrice\n9. Incontro con la Croce Rossa\n10. Restituzione delle verifiche\n11. Annullata la verifica di domani",
+  "attese": [
+   "C",
+   "C",
+   "C",
+   "C",
+   "C",
+   "E",
+   "E",
+   "E",
+   "E",
+   "E",
+   "E"
+  ]
+ },
+ {
+  "domanda": "notices",
+  "maxTokens": 200,
+  "prompt": "Queste frasi vengono dalla circolare di una scuola italiana intitolata \"Uscita a teatro delle classi terze\". Ognuna contiene una data. Scrivi per ognuna che cosa bisogna fare o che cosa succede quel giorno, con una lettera:\nP = scadenza per pagare;\nC = scadenza per consegnare o firmare qualcosa;\nI = scadenza per iscriversi, aderire o rispondere;\nE = quel giorno c'è un evento: uno spettacolo, un'uscita, un ritrovo, una riunione, un cambio d'orario;\nN = la data è solo un riferimento a un altro documento o a qualcosa di già successo (una delibera, una circolare precedente).\nRispondi solo con una riga per frase, numero e lettera, per esempio \"1 E\". Non spiegare.\n\n1. Il versamento di 25 euro va effettuato tramite PagoPA entro il 14 gennaio.\n2. Le autorizzazioni firmate dovranno pervenire al coordinatore entro il 10 gennaio.\n3. Le famiglie interessate possono compilare il modulo di adesione fino al 20 gennaio.\n4. Lo spettacolo si terrà il 22 gennaio presso il teatro comunale.\n5. Vista la delibera del Collegio dei docenti del 3 settembre 2026\n6. Gli studenti si ritroveranno alle 8.15 del 22 gennaio davanti all'ingresso.\n7. La quota di 12 euro dovrà essere saldata non oltre il 15 gennaio.\n8. Come comunicato con la circolare del 12 dicembre, la data è stata modificata.\n9. I rappresentanti comunicheranno il numero dei partecipanti entro l'8 gennaio.\n10. Il 23 gennaio le lezioni inizieranno alle ore 9.",
+  "attese": [
+   "P",
+   "C",
+   "I",
+   "E",
+   "N",
+   "E",
+   "P",
+   "N",
+   "I",
+   "E"
+  ]
+ },
+ {
+  "domanda": "timetable",
+  "maxTokens": 120,
+  "prompt": "Queste sono le materie che una classe italiana ha avuto di lunedì. Ogni lettera è una materia:\nA = Matematica (docente 1)\nB = Italiano (docente 2)\nC = Educazione civica (docente 2): attività, non è la materia dell'ora\nD = Inglese (docente 3)\nE = Scienze (docente 4)\nF = Fisica (docente 1)\n\nQuante volte c'è stata ogni materia, ora per ora:\nora 1: A 6 su 7, D 1 su 7; ultime 3 settimane: A A A\nora 2: B 5 su 7, C 2 su 7; ultime 3 settimane: C B B\nora 3: D 6 su 7, E 1 su 7; ultime 3 settimane: E D D\nora 4: E 4 su 7, F 3 su 7; ultime 3 settimane: F F F\nora 5: B 6 su 7, nessuna lezione 1 su 7; ultime 3 settimane: B B B\nora 6: nessuna lezione 6 su 7, A 1 su 7; ultime 3 settimane: - - -\n\nScrivi l'orario di lunedì che vale adesso: per ogni ora la materia più frequente, o quella nuova se nelle ultime 3 settimane c'è sempre lei. Una materia che c'è una volta sola è una supplenza e non conta. Se la più frequente è un'attività che si fa nelle ore di altre materie (educazione civica, orientamento, sostegno, assemblee, progetti), scrivi la seconda più frequente.\nRispondi con una riga per ora: numero, spazio e lettera (\"A+B\" se sono due insieme, \"-\" se di solito non c'è lezione), per esempio \"1 A\". Non spiegare.",
+  "attese": [
+   "A",
+   "B",
+   "D",
+   "F",
+   "B",
+   "-"
+  ]
+ },
+ {
+  "domanda": "timetable",
+  "maxTokens": 120,
+  "prompt": "Queste sono le materie che una classe italiana ha avuto di martedì. Ogni lettera è una materia:\nA = Storia (docente 1)\nB = Informatica (docente 2)\nC = Laboratorio di informatica (docente 3)\nD = Orientamento (docente 1): attività, non è la materia dell'ora\nE = Scienze motorie (docente 4)\n\nQuante volte c'è stata ogni materia, ora per ora:\nora 1: D 4 su 7, A 3 su 7; ultime 3 settimane: D A D\nora 2: B+C 6 su 7, B 1 su 7; ultime 3 settimane: B+C B+C B+C\nora 3: B 6 su 7, E 1 su 7; ultime 3 settimane: B B B\nora 4: E 6 su 7, nessuna lezione 1 su 7; ultime 3 settimane: - E E\nora 5: nessuna lezione 6 su 7, B 1 su 7; ultime 3 settimane: - - -\n\nScrivi l'orario di martedì che vale adesso: per ogni ora la materia più frequente, o quella nuova se nelle ultime 3 settimane c'è sempre lei. Una materia che c'è una volta sola è una supplenza e non conta. Se la più frequente è un'attività che si fa nelle ore di altre materie (educazione civica, orientamento, sostegno, assemblee, progetti), scrivi la seconda più frequente.\nRispondi con una riga per ora: numero, spazio e lettera (\"A+B\" se sono due insieme, \"-\" se di solito non c'è lezione), per esempio \"1 A\". Non spiegare.",
+  "attese": [
+   "A",
+   "BC",
+   "B",
+   "E",
+   "-"
+  ]
+ },
+ {
+  "domanda": "timetable",
+  "maxTokens": 120,
+  "prompt": "Queste sono le materie che una classe italiana ha avuto di giovedì. Ogni lettera è una materia:\nA = Italiano (docente 1)\nB = Storia (docente 1)\nC = Latino (docente 2)\nD = Educazione civica (docente 3): attività, non è la materia dell'ora\nE = Diritto (docente 3)\nF = Arte (docente 4)\n\nQuante volte c'è stata ogni materia, ora per ora:\nora 1: A 6 su 7, B 1 su 7; ultime 3 settimane: A A A\nora 2: B 5 su 7, A 2 su 7; ultime 3 settimane: A B B\nora 3: C 7 su 7; ultime 3 settimane: C C C\nora 4: D 5 su 7, E 2 su 7; ultime 3 settimane: E D D\nora 5: F 6 su 7, A 1 su 7; ultime 3 settimane: F F F\n\nScrivi l'orario di giovedì che vale adesso: per ogni ora la materia più frequente, o quella nuova se nelle ultime 3 settimane c'è sempre lei. Una materia che c'è una volta sola è una supplenza e non conta. Se la più frequente è un'attività che si fa nelle ore di altre materie (educazione civica, orientamento, sostegno, assemblee, progetti), scrivi la seconda più frequente.\nRispondi con una riga per ora: numero, spazio e lettera (\"A+B\" se sono due insieme, \"-\" se di solito non c'è lezione), per esempio \"1 A\". Non spiegare.",
+  "attese": [
+   "A",
+   "B",
+   "C",
+   "E",
+   "F"
+  ]
+ },
+ {
+  "domanda": "timetable",
+  "maxTokens": 120,
+  "prompt": "Queste sono le materie che una classe italiana ha avuto di venerdì. Ogni lettera è una materia:\nA = Matematica (docente 1)\nB = Fisica (docente 1)\nC = Inglese (docente 2)\nD = Conversazione inglese (docente 3)\nE = Religione (docente 4)\nF = Educazione civica (docente 2): attività, non è la materia dell'ora\n\nQuante volte c'è stata ogni materia, ora per ora:\nora 1: A 5 su 7, nessuna lezione 1 su 7, B 1 su 7; ultime 3 settimane: A B A\nora 2: C+D 6 su 7, C 1 su 7; ultime 3 settimane: C+D C+D C+D\nora 3: B 6 su 7, A 1 su 7; ultime 3 settimane: A B B\nora 4: C 4 su 7, F 3 su 7; ultime 3 settimane: C C F\nora 5: E 4 su 7, nessuna lezione 3 su 7; ultime 3 settimane: E E E\n\nScrivi l'orario di venerdì che vale adesso: per ogni ora la materia più frequente, o quella nuova se nelle ultime 3 settimane c'è sempre lei. Una materia che c'è una volta sola è una supplenza e non conta. Se la più frequente è un'attività che si fa nelle ore di altre materie (educazione civica, orientamento, sostegno, assemblee, progetti), scrivi la seconda più frequente.\nRispondi con una riga per ora: numero, spazio e lettera (\"A+B\" se sono due insieme, \"-\" se di solito non c'è lezione), per esempio \"1 A\". Non spiegare.",
+  "attese": [
+   "A",
+   "CD",
+   "B",
+   "C",
+   "E"
+  ]
+ },
+ {
+  "domanda": "subjects",
+  "maxTokens": 250,
+  "prompt": "Queste sono le materie di una scuola superiore italiana, con i nomi lunghi del registro. Scrivi per ognuna il nome breve che userebbe uno studente: una o due parole, o la sigla se tutti la chiamano così.\nEsempi: \"Lingua e letteratura italiana\" diventa \"Italiano\", \"Disegno e storia dell'arte\" diventa \"Arte\", \"Lingua e cultura straniera (Francese)\" diventa \"Francese\".\nRispondi con una riga per materia: il numero e solo il nome breve, senza ripetere quello lungo. Per esempio \"1 Italiano\".\n\n1. Lingua e cultura straniera (Inglese)\n2. Tecnologie e progettazione di sistemi informatici e di telecomunicazioni\n3. Scienze motorie e sportive\n4. Scienze naturali (biologia, chimica, scienze della terra)\n5. Gestione progetto, organizzazione d'impresa\n6. Religione cattolica o attività alternative\n7. Sistemi e reti\n8. Diritto ed economia politica\n9. Lingua e cultura latina",
+  "attese": [
+   "inglese",
+   "tps",
+   "motoria",
+   "scienze",
+   "gpo",
+   "religione",
+   "sistemi",
+   "diritto",
+   "latino"
+  ],
+  "nota": "la risposta deve contenere la parola attesa"
+ },
+ {
+  "domanda": "phrases",
+  "maxTokens": 400,
+  "prompt": "Questi sono avvisi del registro di una scuola italiana. Riscrivi ognuno come una cosa che succede, con l'articolo davanti, con le maiuscole solo per nomi propri e sigle, al massimo 8 parole.\nUsa solo le parole dell'avviso, senza aggiungere niente. Scrivi 0 se non si capisce che cosa succede.\nEsempi: \"INCONTRO ESPERTO DROGHE\" diventa \"un incontro con un esperto sulle droghe\"; \"Foto annuario palestra\" diventa \"le foto per l'annuario in palestra\".\nRispondi con una riga per avviso, numero e testo. Non spiegare.\n\n1. INCONTRO ESPERTO BULLISMO\n2. Autore in biblioteca, Aula Magna\n3. Progetto lettura 3^ ora classe intera\n4. Vaccinazioni ASL palestra\n5. Prove di evacuazione\n6. Orientamento universitario Politecnico ore 10\n7. Giochi matematici fase d'istituto, chi è iscritto\n8. ok come da accordi",
+  "attese": null,
+  "nota": "da leggere a occhio"
+ },
+ {
+  "domanda": "similar",
+  "maxTokens": 60,
+  "prompt": "La prossima verifica di Storia è su: Prima guerra mondiale.\nQuesti sono gli argomenti delle prove già fatte:\n1. Congresso di Vienna\n2. L'età giolittiana\n3. Imperialismo e Triplice intesa\n4. Cause dello scoppio della Grande guerra\nSe uno studente è andato male in una di queste prove, quali argomenti deve ripassare per la prossima, perché ne sono la base o ne fanno parte? Scegli al massimo i tre più vicini. Rispondi solo con i numeri separati da virgole, oppure 0 se nessuno.",
+  "attese": [
+   2,
+   3
+  ]
+ },
+ {
+  "domanda": "similar",
+  "maxTokens": 60,
+  "prompt": "La prossima verifica di Matematica è su: Teorema dei seni e del coseno.\nQuesti sono gli argomenti delle prove già fatte:\n1. Disequazioni di secondo grado\n2. Funzioni goniometriche\n3. Probabilità\n4. Triangoli rettangoli\nSe uno studente è andato male in una di queste prove, quali argomenti deve ripassare per la prossima, perché ne sono la base o ne fanno parte? Scegli al massimo i tre più vicini. Rispondi solo con i numeri separati da virgole, oppure 0 se nessuno.",
+  "attese": [
+   2,
+   4
+  ]
+ },
+ {
+  "domanda": "search",
+  "maxTokens": 120,
+  "prompt": "Uno studente cerca \"guerra fredda\" nel suo registro scolastico, dove i professori scrivono gli argomenti delle lezioni, le verifiche e i compiti.\nScrivi 10 parole o nomi propri che un professore scriverebbe parlando proprio di questo: argomenti vicini, persone, luoghi, termini tecnici, sinonimi. Niente parole generiche come \"lezione\" o \"analisi\".\nRispondi solo con le parole, in italiano, separate da virgole.",
+  "attese": null,
+  "nota": "ricerca: guerra fredda"
+ },
+ {
+  "domanda": "search",
+  "maxTokens": 120,
+  "prompt": "Uno studente cerca \"fotosintesi\" nel suo registro scolastico, dove i professori scrivono gli argomenti delle lezioni, le verifiche e i compiti.\nScrivi 10 parole o nomi propri che un professore scriverebbe parlando proprio di questo: argomenti vicini, persone, luoghi, termini tecnici, sinonimi. Niente parole generiche come \"lezione\" o \"analisi\".\nRispondi solo con le parole, in italiano, separate da virgole.",
+  "attese": null,
+  "nota": "ricerca: fotosintesi"
+ },
+ {
+  "domanda": "search",
+  "maxTokens": 120,
+  "prompt": "Uno studente cerca \"come mangiano le piante\" nel suo registro scolastico, dove i professori scrivono gli argomenti delle lezioni, le verifiche e i compiti.\nScrivi 10 parole o nomi propri che un professore scriverebbe parlando proprio di questo: argomenti vicini, persone, luoghi, termini tecnici, sinonimi. Niente parole generiche come \"lezione\" o \"analisi\".\nRispondi solo con le parole, in italiano, separate da virgole.",
+  "attese": null,
+  "nota": "ricerca: come mangiano le piante"
+ },
+ {
+  "domanda": "search",
+  "maxTokens": 120,
+  "prompt": "Uno studente cerca \"rivoluzione industriale\" nel suo registro scolastico, dove i professori scrivono gli argomenti delle lezioni, le verifiche e i compiti.\nScrivi 10 parole o nomi propri che un professore scriverebbe parlando proprio di questo: argomenti vicini, persone, luoghi, termini tecnici, sinonimi. Niente parole generiche come \"lezione\" o \"analisi\".\nRispondi solo con le parole, in italiano, separate da virgole.",
+  "attese": null,
+  "nota": "ricerca: rivoluzione industriale"
+ },
+ {
+  "domanda": "search",
+  "maxTokens": 120,
+  "prompt": "Uno studente cerca \"gita a Firenze\" nel suo registro scolastico, dove i professori scrivono gli argomenti delle lezioni, le verifiche e i compiti.\nScrivi 10 parole o nomi propri che un professore scriverebbe parlando proprio di questo: argomenti vicini, persone, luoghi, termini tecnici, sinonimi. Niente parole generiche come \"lezione\" o \"analisi\".\nRispondi solo con le parole, in italiano, separate da virgole.",
+  "attese": null,
+  "nota": "ricerca: gita a Firenze"
+ },
+ {
+  "domanda": "search",
+  "maxTokens": 120,
+  "prompt": "Uno studente cerca \"teorema di Pitagora\" nel suo registro scolastico, dove i professori scrivono gli argomenti delle lezioni, le verifiche e i compiti.\nScrivi 10 parole o nomi propri che un professore scriverebbe parlando proprio di questo: argomenti vicini, persone, luoghi, termini tecnici, sinonimi. Niente parole generiche come \"lezione\" o \"analisi\".\nRispondi solo con le parole, in italiano, separate da virgole.",
+  "attese": null,
+  "nota": "ricerca: teorema di Pitagora"
+ }
+]

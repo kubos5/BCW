@@ -99,7 +99,7 @@ struct TimetableHiddenTestsView: View {
     static func items(model: AppModel) -> [Item] {
         let store = model.timetable
         return model.agenda.filter { $0.kind == .test }.sorted { $0.begin < $1.begin }.map { test in
-            let unmatched = !TimetableDayContent.match([test], to: store.entries(on: test.begin)).unmatched.isEmpty
+            let unmatched = !TimetableEntry.match([test], to: store.entries(on: test.begin)).unmatched.isEmpty
             return Item(test: test, reason: store.hiddenReason(for: test, unmatched: unmatched), unmatched: unmatched)
         }
     }
@@ -196,7 +196,11 @@ struct TestHidingRulesView: View {
         let teachers = Set(tests.map(\.authorName).filter { !$0.isEmpty }).union(current.teachers).sorted()
         // Materie: nome da mostrare per ogni chiave normalizzata.
         var subjectNames: [String: String] = [:]
-        for name in tests.compactMap(\.subjectName) { subjectNames[TimetableEntry.normalized(name)] = name }
+        // La chiave è il nome del registro: rinominando la materia la regola vale ancora.
+        for test in tests {
+            guard let name = test.subjectName else { continue }
+            subjectNames[TimetableEntry.normalized(test.registerSubject ?? name)] = name
+        }
         for key in current.subjects where subjectNames[key] == nil { subjectNames[key] = key.capitalizedFirst }
         let subjects = subjectNames.sorted { $0.value < $1.value }
         let hiddenCount = TimetableHiddenTestsView.items(model: model).filter {

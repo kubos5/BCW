@@ -160,11 +160,7 @@ final class TimetableStore {
 
     private func rebuildIndex() {
         byWeekday = Dictionary(grouping: timetable.entries, by: \.weekday)
-            .mapValues { $0.sorted(by: Self.order) }
-    }
-
-    nonisolated static func order(_ a: TimetableEntry, _ b: TimetableEntry) -> Bool {
-        (a.start, a.end, a.displayTitle) < (b.start, b.end, b.displayTitle)
+            .mapValues { $0.sorted(by: TimetableEntry.order) }
     }
 
     // MARK: Lettura
@@ -178,8 +174,8 @@ final class TimetableStore {
         return byWeekday[weekday] ?? []
     }
 
-    func entries(on day: Date) -> [TimetableEntry] {
-        entries(weekday: day.timetableWeekday)
+    func entries(on day: Date, includingDraft: Bool = true) -> [TimetableEntry] {
+        entries(weekday: day.timetableWeekday, includingDraft: includingDraft)
     }
 
     func entry(id: UUID) -> TimetableEntry? {
@@ -199,6 +195,25 @@ final class TimetableStore {
         let key = entry.matchKey
         guard !key.isEmpty else { return [] }
         return timetable.entries.filter { $0.id != entry.id && $0.kind == entry.kind && $0.matchKey == key }
+    }
+
+    /// Le materie hanno un nome nuovo (id → nomi di prima, normalizzati, e nome nuovo): lo prendono gli eventi che
+    /// avevano ancora quello di prima. Un titolo scritto a mano resta com'è.
+    func renameSubjects(_ names: [Int: (old: Set<String>, new: String)]) {
+        func renamed(_ list: [TimetableEntry]) -> [TimetableEntry] {
+            list.map { entry in
+                guard entry.kind != .breakTime,
+                      let (id, name) = names.first(where: { (entry.subjectId ?? $0.key) == $0.key && $0.value.old.contains(entry.matchKey) }),
+                      entry.title != name.new else { return entry }
+                var entry = entry
+                entry.title = name.new
+                entry.subjectId = id
+                return entry
+            }
+        }
+        if let entries = draft?.entries { draft?.entries = renamed(entries) }
+        let entries = renamed(timetable.entries)
+        if entries != timetable.entries { mutate { $0.entries = entries } }
     }
 
     /// Verifica segnata a mano per quel giorno (o per ogni settimana).
@@ -461,7 +476,8 @@ final class TimetableStore {
         if !test.authorName.isEmpty, rules.teachers.contains(test.authorName) {
             return "Docente: \(test.authorName)"
         }
-        if let subject = test.subjectName, rules.subjects.contains(TimetableEntry.normalized(subject)) {
+        // Le regole tengono il nome del registro, che vale anche per il web e per BCW per Android.
+        if let subject = test.subjectName, rules.subjects.contains(TimetableEntry.normalized(test.registerSubject ?? subject)) {
             return "Materia: \(subject)"
         }
         let weekday = test.begin.timetableWeekday
@@ -600,7 +616,7 @@ final class TimetableStore {
     /// accostati (es. due ore di matematica) prendono lo stesso colore.
     func applyPalette(_ paletteID: String?, to ids: [UUID]) {
         let selected = ids.compactMap { id in timetable.entries.first { $0.id == id } }
-            .sorted(by: Self.order)
+            .sorted(by: TimetableEntry.order)
         let positions = Self.seriesPositions(selected)
         mutate { table in
             for (offset, entry) in selected.enumerated() {
@@ -615,7 +631,7 @@ final class TimetableStore {
         }
     }
 
-    /// Posizione di ogni evento nella serie (gli eventi vanno passati in ordine, `order`): gli
+    /// Posizione di ogni evento nella serie (gli eventi vanno passati in ordine, `TimetableEntry.order`): gli
     /// eventi uguali accostati contano una volta sola.
     static func seriesPositions(_ entries: [TimetableEntry]) -> (index: [Int], count: Int) {
         var indexes: [Int] = []
@@ -789,9 +805,20 @@ struct TimetableDraft {
     /// Da quando a quando.
     var from: Date
     var to: Date
+    /// Con "Il modello guarda…" (4.2): `true` se le ore le ha decise lui, `false` se non ha risposto; `nil` senza.
+    var byModel: Bool?
+
+    /// Chi l'ha ricavata, sotto i numeri dell'anteprima.
+    var modelNote: String? {
+        switch byModel {
+        case true?: "L'ha ricavato il modello: dove non era sicuro decidono le ripetizioni."
+        case false?: "Il modello non ha risposto: decidono le ripetizioni."
+        case nil: nil
+        }
+    }
 
     func entries(weekday: Int) -> [TimetableEntry] {
-        entries.filter { $0.weekday == weekday }.sorted(by: TimetableStore.order)
+        entries.filter { $0.weekday == weekday }.sorted(by: TimetableEntry.order)
     }
 }
 

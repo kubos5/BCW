@@ -3,7 +3,7 @@ import Foundation
 struct Grade: Decodable, Identifiable, Hashable {
     let id: Int
     let subjectId: Int
-    let subjectName: String
+    var subjectName: String
     let code: String
     let date: Date
     let value: Double?

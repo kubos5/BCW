@@ -1,0 +1,1 @@
+../../../BCW/Smart/SmartQuery.swift

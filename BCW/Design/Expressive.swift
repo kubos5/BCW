@@ -710,6 +710,8 @@ struct StatusChip: View {
     let icon: String
     var container: Color = Theme.secondaryContainer
     var foreground: Color = Theme.onSecondaryContainer
+    /// Largo quanto lo spazio che ha (più chip uguali su una riga).
+    var fillsWidth = false
 
     var body: some View {
         HStack(spacing: 6) {
@@ -721,9 +723,10 @@ struct StatusChip: View {
         .foregroundStyle(foreground)
         .padding(.leading, 8)
         .padding(.trailing, 12)
+        .frame(maxWidth: fillsWidth ? .infinity : nil)
         .frame(height: 32)
         .background(container, in: .rect(cornerRadius: Theme.radii.s, style: .continuous))
-        .fixedSize()
+        .fixedSize(horizontal: !fillsWidth, vertical: true)
     }
 }
 

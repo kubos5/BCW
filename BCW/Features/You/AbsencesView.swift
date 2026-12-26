@@ -27,8 +27,9 @@ struct AbsencesView: View {
         ZStack {
             if isSplit {
                 // iPad largo: contatori, avviso e filtri in una colonna laterale, i mesi a destra.
-                SplitPage(sideWidth: 340, refresh: { await model.loadAbsences() }) {
+                SplitPage(sideWidth: 340, refresh: { await refresh() }) {
                     VStack(alignment: .leading, spacing: 18) {
+                        AttendanceCard()
                         counters
                         warning
                         FlowLayout(spacing: 8) { chips }
@@ -40,6 +41,7 @@ struct AbsencesView: View {
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
+                        AttendanceCard()
                         counters
                         warning
                         ChipRow { chips }
@@ -50,7 +52,7 @@ struct AbsencesView: View {
                     .animation(Motion.spatial, value: filtered)
                 }
                 .tracksPageScroll()
-                .refreshable { await model.loadAbsences() }
+                .refreshable { await refresh() }
             }
         }
         // Sull'iPad largo, da 792 punti di pagina, in due colonne.
@@ -66,6 +68,13 @@ struct AbsencesView: View {
                 JustificationSheet(event: event, config: justification)
             }
         }
+    }
+
+    /// Il calendario dice quanti sono i giorni di lezione, per la card in cima.
+    private func refresh() async {
+        async let absences: Void = model.loadAbsences()
+        async let calendar: Void = model.loadCalendar()
+        _ = await (absences, calendar)
     }
 
     /// L'evento si può giustificare da qui (account genitore, tipo attivo, entro i giorni della scuola).

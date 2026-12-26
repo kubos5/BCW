@@ -1,0 +1,1 @@
+../../../BCW/Models/Timetable.swift

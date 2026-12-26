@@ -4,7 +4,7 @@ import SwiftUI
 /// della barra di navigazione (come le sezioni della versione web, `sections-meta.js`): stessi
 /// titoli, icone, colori, gruppi e conteggi.
 enum AppSection: String, CaseIterable, Identifiable, Hashable {
-    case noticeboard, notes, reports, previous, absences, didactics, lessons, agenda, subjects, schoolbooks, calendar
+    case noticeboard, notes, reports, previous, absences, didactics, lessons, agenda, studyPlan, subjects, schoolbooks, calendar
 
     var id: String { rawValue }
 
@@ -24,14 +24,19 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         }
 
         var sections: [AppSection] { AppSection.allCases.filter { $0.group == self } }
+
+        /// Le voci da mostrare: il piano di studio è una delle funzioni intelligenti e si può spegnere.
+        func sections(_ model: AppModel) -> [AppSection] { sections.filter { $0.isAvailable(model) } }
     }
+
+    func isAvailable(_ model: AppModel) -> Bool { self != .studyPlan || model.preferences.uses(.study) }
 
     var group: Group {
         switch self {
         case .noticeboard, .notes: .communications
         case .reports, .previous: .evaluations
         case .absences: .attendance
-        case .didactics, .lessons, .agenda, .subjects, .schoolbooks, .calendar: .didactics
+        case .didactics, .lessons, .agenda, .studyPlan, .subjects, .schoolbooks, .calendar: .didactics
         }
     }
 
@@ -45,6 +50,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .didactics: "Materiale didattico"
         case .lessons: "Registro delle lezioni"
         case .agenda: "Agenda completa"
+        case .studyPlan: "Piano di studio"
         case .subjects: "Materie e docenti"
         case .schoolbooks: "Libri di testo"
         case .calendar: "Calendario scolastico"
@@ -62,6 +68,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .didactics: "Materiale"
         case .lessons: "Lezioni"
         case .agenda: "Agenda"
+        case .studyPlan: "Studio"
         case .subjects: "Materie"
         case .schoolbooks: "Libri"
         case .calendar: "Calendario"
@@ -78,6 +85,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .didactics: "folder"
         case .lessons: "bookText"
         case .agenda: "checklist"
+        case .studyPlan: "target"
         case .subjects: "users"
         case .schoolbooks: "library"
         case .calendar: "calendarClock"
@@ -94,6 +102,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .didactics: Theme.subject(3)
         case .lessons: Theme.subject(1)
         case .agenda: Theme.subject(5)
+        case .studyPlan: Theme.subject(9)
         case .subjects: Theme.subject(2)
         case .schoolbooks: Theme.subject(4)
         case .calendar: Theme.subject(7)
@@ -114,6 +123,9 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .didactics: return "File condivisi dai docenti"
         case .lessons: return "Argomenti svolti in classe"
         case .agenda: return "Tutti i compiti e le verifiche"
+        case .studyPlan:
+            let count = model.studyPlan.tests.count
+            return count == 0 ? "Nessuna verifica in arrivo" : (count == 1 ? "1 verifica in arrivo" : "\(count) verifiche in arrivo")
         case .subjects: return "\(model.subjects.count) materie"
         case .schoolbooks: return "Adozioni dell'anno in corso"
         case .calendar: return "Vacanze e giorni di lezione"
@@ -141,6 +153,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .didactics: "materiale"
         case .lessons: "lezioni"
         case .agenda: "agenda"
+        case .studyPlan: "piano"
         case .subjects: "materie"
         case .schoolbooks: "libri"
         case .calendar: "calendario"
@@ -163,6 +176,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .didactics: DidacticsView()
         case .lessons: LessonsView()
         case .agenda: AgendaListView()
+        case .studyPlan: StudyPlanView()
         case .subjects: SubjectsView()
         case .schoolbooks: SchoolbooksView()
         case .calendar: SchoolCalendarView()

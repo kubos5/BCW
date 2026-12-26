@@ -36,6 +36,10 @@ struct BCWApp: App {
         .backgroundTask(.appRefresh(BackgroundRefresh.legacyTaskID)) {
             await BackgroundRefresh.run(model: model)
         }
+        // Il download di Gemma 4 (`GemmaDownload`) finito o fermato con l'app chiusa.
+        .backgroundTask(.urlSession(GemmaDownload.sessionID)) {
+            await model.smart.gemma.finishBackgroundDownload()
+        }
     }
 }
 
@@ -169,6 +173,7 @@ struct RootView: View {
             #if DEBUG
             // Per le prove: `-BCWPaywall YES` apre la schermata di BCW+ (build dell'App Store).
             if UserDefaults.standard.bool(forKey: "BCWPaywall") { PlusStore.shared.presentPaywall() }
+            Task { await ModelProbe.runIfRequested(model.smart) }
             // `-BCWOpenFile /percorso/Orario.timetable` fa come "Apri con BCW" da un'altra app.
             if let path = UserDefaults.standard.string(forKey: "BCWOpenFile") {
                 try? await Task.sleep(for: .seconds(1))
@@ -185,6 +190,8 @@ struct RootView: View {
             }
             await presentReleaseSheetIfNeeded()
         }
+        // BCW+ acquistata, ripristinata o rimborsata: le funzioni intelligenti si accendono o si spengono.
+        .onChange(of: PlusStore.shared.isUnlocked) { model.plusChanged() }
         // Finita l'introduzione (mai la prima volta: `UpdateChecker` lo sa da sé) o sbloccata l'app.
         .onChange(of: Onboarding.shared.isPresented) { _, presented in
             if !presented { Task { await presentReleaseSheetIfNeeded() } }
@@ -219,6 +226,7 @@ struct RootView: View {
                 model.widgets.flush()
                 CompanionLink.shared.publishNow()
                 finishRefreshInBackground()
+                model.smart.enteredBackground()
             }
             if phase == .active {
                 AppIconController.shared.sceneBecameActive()
@@ -226,6 +234,7 @@ struct RootView: View {
                 CompanionLink.shared.schedulePublish()
                 // Un'attività in diretta che iOS non disegna più si riprende solo rifacendola.
                 model.liveActivities.sceneBecameActive()
+                model.smart.becameActive()
             }
             if model.isCloud {
                 // Tornando nell'app arrivano le modifiche degli altri dispositivi; uscendo partono

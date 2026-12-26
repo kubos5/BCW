@@ -51,7 +51,7 @@ struct PlusBanner: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Acquista BCW+")
                         .font(.m3(20, weight: 650, rounded: true))
-                    Text("Orario, attività in diretta e widget con un pagamento unico")
+                    Text("Orario, funzioni intelligenti e widget con un pagamento unico")
                         .font(.m3(13))
                         .opacity(0.82)
                         .fixedSize(horizontal: false, vertical: true)
@@ -87,7 +87,7 @@ struct PlusBanner: View {
                 Text("Grazie per il supporto\u{00A0}\(Image(uiImage: MaterialShape.templateImage(.heart, size: 18)))")
                     .font(.m3(20, weight: 650, rounded: true))
                     .accessibilityLabel("Grazie per il supporto")
-                Text("BCW+ è attiva: orario, attività in diretta e widget sono sbloccati")
+                Text("BCW+ è attiva: orario, funzioni intelligenti e widget sono sbloccati")
                     .font(.m3(13))
                     .opacity(0.82)
                     .fixedSize(horizontal: false, vertical: true)
@@ -204,7 +204,7 @@ struct PlusSettingsSection: View {
         @Bindable var preferences = preferences
         return ListGroup("BCW+", footer: plus.isPurchased
                          ? "Grazie per aver sostenuto BCW! BCW+ resta tua su tutti i dispositivi con lo stesso Apple ID."
-                         : "Orario, attività in diretta e widget con un pagamento unico di \(plus.price), senza abbonamento.") {
+                         : "Orario, funzioni intelligenti, attività in diretta e widget con un pagamento unico di \(plus.price), senza abbonamento.") {
             if plus.isPurchased {
                 ToggleRow("Mostra il banner nelle Impostazioni", icon: "favorite", isOn: $preferences.showsPlusBanner)
                 // L'avatar in cima a Tu (richiesta dell'utente, 4.1).
@@ -403,7 +403,7 @@ struct TimetableLockedView: View {
                         Text("L'orario richiede BCW+")
                             .font(.m3(24, weight: 550, rounded: true))
                             .foregroundStyle(Theme.ink)
-                        Text("L'orario, con l'attività in diretta e i widget, si sblocca con un pagamento unico di \(PlusStore.shared.price).")
+                        Text("L'orario, con le funzioni intelligenti, l'attività in diretta e i widget, si sblocca con un pagamento unico di \(PlusStore.shared.price).")
                             .font(.m3(.bodyL))
                             .foregroundStyle(Theme.onSurfaceVariant)
                     }

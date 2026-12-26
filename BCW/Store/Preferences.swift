@@ -239,12 +239,40 @@ final class Preferences {
     /// Build GitHub: avviso quando su GitHub c'è una versione nuova (Impostazioni › Generale, solo su
     /// questo dispositivo). La build dell'App Store non avvisa: si aggiorna da sola.
     var updateAlerts: Bool { didSet { defaults.set(updateAlerts, forKey: "updateAlerts") } }
-    /// Assenze consentite scelte a mano in Tu › Calendario scolastico, per account (`AppModel.cacheOwner`:
+    /// Assenze consentite scelte a mano in Tu › Assenze e ritardi, per account (`AppModel.cacheOwner`:
     /// l'id dell'account o `demo` → giorni). Senza una scelta vale un quarto dei giorni di lezione
     /// (`Attendance`). Si sincronizza (gli account abbinati hanno lo stesso id ovunque). 4.1.2, come Android.
     var absenceLimits: [String: Int] {
         didSet { defaults.set(absenceLimits, forKey: "absenceLimits"); syncedChanged() }
     }
+    /// Funzioni intelligenti accese (4.2, Impostazioni › Funzioni intelligenti), tutte di serie. Si sincronizzano
+    /// una per una. Per sapere se una funzione c'è davvero, cioè anche con BCW+: `uses(_:)`.
+    private(set) var smartFeatures: Set<SmartFeature>
+    /// Correzioni dell'utente agli eventi dell'agenda (id dell'evento → tipo, giorno, materia o "com'è sul
+    /// registro"). Si sincronizzano.
+    private(set) var eventCorrections: [Int: EventCorrection] {
+        didSet { defaults.set(JSONValue(corrections: eventCorrections).saved, forKey: "eventCorrections"); syncedChanged() }
+    }
+    /// Nomi scelti per le materie in Tu › Materie e docenti (nome del registro → nome). Si sincronizzano.
+    private(set) var subjectNames: SubjectNaming {
+        didSet { defaults.set(subjectNames.names, forKey: "subjectNames"); syncedChanged() }
+    }
+    /// Piano di studio: i giorni della settimana senza studio, se si può (1 = lunedì). Si sincronizzano.
+    private(set) var studyDaysOff: Set<Int> {
+        didSet { defaults.set(studyDaysOff.sorted(), forKey: "studyDaysOff"); syncedChanged() }
+    }
+    /// Piano di studio: le sessioni segnate come fatte (id della verifica → giorni). Si sincronizzano.
+    private(set) var studyLog: [Int: Set<LocalDay>] {
+        didSet { defaults.set(JSONValue(studyLog: studyLog).saved, forKey: "studyLog"); syncedChanged() }
+    }
+    /// La proposta dei nomi corti delle materie è già stata accettata o chiusa (solo su questo dispositivo).
+    var subjectProposalsClosed: Bool {
+        didSet { defaults.set(subjectProposalsClosed, forKey: "subjectProposalsHidden") }
+    }
+    /// L'orario dalle lezioni si ricava con il modello che scrive, se c'è (solo su questo dispositivo).
+    var timetableUsesModel: Bool { didSet { defaults.set(timetableUsesModel, forKey: "timetableUsesModel") } }
+    /// L'orario dalle lezioni prende i nomi corti delle materie (solo su questo dispositivo).
+    var timetableShortNames: Bool { didSet { defaults.set(timetableShortNames, forKey: "timetableShortNames") } }
     /// BCW Companion su Apple Watch usa le stesse impostazioni dell'iPhone (di serie). Separate, l'orologio
     /// tiene le sue (tranne i compiti fatti e l'orario) e non le sincronizza neanche con l'account BCW.
     /// Non va all'account BCW: la porta `CompanionLink` tra iPhone e orologio (Impostazioni › Companion e
@@ -319,6 +347,63 @@ final class Preferences {
         companionSharesSettings = defaults.object(forKey: "companionSharesSettings") == nil
             || defaults.bool(forKey: "companionSharesSettings")
         absenceLimits = (defaults.dictionary(forKey: "absenceLimits") ?? [:]).compactMapValues { $0 as? Int }
+        smartFeatures = Set(SmartFeature.allCases.filter {
+            defaults.object(forKey: $0.rawValue) == nil || defaults.bool(forKey: $0.rawValue)
+        })
+        eventCorrections = JSONValue(saved: defaults.data(forKey: "eventCorrections"))?.corrections ?? [:]
+        subjectNames = SubjectNaming(defaults.dictionary(forKey: "subjectNames") as? [String: String] ?? [:])
+        studyDaysOff = Set(defaults.array(forKey: "studyDaysOff") as? [Int] ?? [])
+        studyLog = JSONValue(saved: defaults.data(forKey: "studyLog"))?.studyLog ?? [:]
+        subjectProposalsClosed = defaults.bool(forKey: "subjectProposalsHidden")
+        timetableUsesModel = defaults.object(forKey: "timetableUsesModel") == nil || defaults.bool(forKey: "timetableUsesModel")
+        timetableShortNames = defaults.object(forKey: "timetableShortNames") == nil || defaults.bool(forKey: "timetableShortNames")
+    }
+
+    // MARK: Funzioni intelligenti
+
+    /// Le funzioni intelligenti, con le regole o con un modello, fanno parte di BCW+: senza sono spente, e la
+    /// scelta resta salvata.
+    func uses(_ feature: SmartFeature) -> Bool { PlusStore.shared.isUnlocked && smartFeatures.contains(feature) }
+
+    func setSmart(_ feature: SmartFeature, _ enabled: Bool) {
+        guard smartFeatures.contains(feature) != enabled else { return }
+        if enabled { smartFeatures.insert(feature) } else { smartFeatures.remove(feature) }
+        defaults.set(enabled, forKey: feature.rawValue)
+        syncedChanged()
+    }
+
+    /// `nil` toglie la correzione.
+    func setEventCorrection(_ correction: EventCorrection?, of event: Int) {
+        let correction = correction.flatMap { $0.isEmpty ? nil : $0 }
+        guard eventCorrections[event] != correction else { return }
+        var corrections = eventCorrections
+        corrections[event] = correction
+        eventCorrections = corrections.keepingRecent()
+    }
+
+    func clearEventCorrections() {
+        if !eventCorrections.isEmpty { eventCorrections = [:] }
+    }
+
+    func setSubjectNames(_ names: [String: String]) {
+        if names != subjectNames.names { subjectNames = SubjectNaming(names) }
+    }
+
+    /// Si propongono nomi più corti per le materie: con BCW+, finché non si accettano o si chiudono (a mano si
+    /// rinominano comunque).
+    var proposesSubjectNames: Bool { PlusStore.shared.isUnlocked && !subjectProposalsClosed }
+
+    /// Senza nemmeno un giorno per studiare non ci sarebbe un piano: l'ultimo resta.
+    func toggleStudyDayOff(_ weekday: Int) {
+        let days = studyDaysOff.symmetricDifference([weekday])
+        if days.count < 7 { studyDaysOff = days }
+    }
+
+    func toggleStudySession(_ test: Int, on day: LocalDay) {
+        let days = studyLog[test, default: []].symmetricDifference([day])
+        var log = studyLog
+        log[test] = days.isEmpty ? nil : days
+        studyLog = log.keepingRecent()
     }
 
     /// Vista della Dashboard nel layout desktop (iPad largo, iPhone in orizzontale) o mobile.
@@ -364,7 +449,7 @@ final class Preferences {
     /// Restano sul dispositivo blocco, promemoria, notifiche e attività in diretta (vogliono un
     /// permesso ciascuno) e le voci da sincronizzare. Le voci spente le toglie `CloudSync`.
     var syncedValues: [String: JSONValue] {
-        [
+        var values: [String: JSONValue] = [
             "averageMode": .string(averageMode.rawValue),
             "weightedAverage": .bool(weightedAverage),
             "targetAverage": .number(targetAverage),
@@ -382,7 +467,13 @@ final class Preferences {
             "showsTimetableTab": .bool(showsTimetableTab),
             "plusAvatarStyle": .string(plusAvatarStyle.rawValue),
             "absenceLimits": .object(absenceLimits.mapValues { .number(Double($0)) }),
+            "eventCorrections": JSONValue(corrections: eventCorrections),
+            "subjectNames": .object(subjectNames.names.mapValues { .string($0) }),
+            "studyDaysOff": .array(studyDaysOff.sorted().map { .number(Double($0)) }),
+            "studyLog": JSONValue(studyLog: studyLog),
         ]
+        for feature in SmartFeature.allCases { values[feature.rawValue] = .bool(smartFeatures.contains(feature)) }
+        return values
     }
 
     /// Applica le impostazioni arrivate dall'account BCW (i valori non validi si saltano).
@@ -433,6 +524,13 @@ final class Preferences {
             let value = object.compactMapValues { $0.number.flatMap { Int(exactly: $0) } }.filter { (0...366).contains($0.value) }
             if value.count == object.count, value != absenceLimits { absenceLimits = value }
         }
+        for feature in SmartFeature.allCases {
+            if let value = values[feature.rawValue]?.bool { setSmart(feature, value) }
+        }
+        if let value = values["eventCorrections"]?.corrections, value != eventCorrections { eventCorrections = value }
+        if let value = values["subjectNames"]?.subjectNames { setSubjectNames(value) }
+        if let value = values["studyDaysOff"]?.studyDaysOff, value != studyDaysOff { studyDaysOff = value }
+        if let value = values["studyLog"]?.studyLog, value != studyLog { studyLog = value }
     }
 
     func isCollapsed(_ section: DashboardSection) -> Bool { collapsedSections.contains(section.rawValue) }

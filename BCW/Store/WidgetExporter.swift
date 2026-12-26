@@ -221,7 +221,7 @@ final class WidgetExporter {
         let store = model.timetable
         var ids = Set(entries.filter { store.isManualTest($0, on: day) }.map(\.id))
         let tests = model.events(on: day).filter { $0.kind == .test }
-        for (id, events) in TimetableDayContent.match(tests, to: entries).matched
+        for (id, events) in TimetableEntry.match(tests, to: entries).matched
         where events.contains(where: { store.hiddenReason(for: $0, unmatched: false) == nil }) {
             ids.insert(id)
         }

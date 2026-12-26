@@ -78,7 +78,7 @@ struct HomeworksResponse: Decodable {
 
 extension AgendaEvent {
     /// Codice degli eventi che vengono dal modulo Compiti.
-    static let homeworkModuleCode = "NEWDC"
+    nonisolated static let homeworkModuleCode = "NEWDC"
 
     /// Id in BCW di un compito del modulo Compiti: il suo id con il segno meno, perché gli id dei
     /// compiti e quelli degli eventi dell'agenda sono numerati a parte e potrebbero coincidere (i compiti

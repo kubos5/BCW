@@ -534,6 +534,7 @@ struct M3ToggleStyle: ToggleStyle {
 private struct M3Switch: View {
     let configuration: ToggleStyle.Configuration
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.isDimmed) private var isDimmed
     @State private var pressed = false
 
     var body: some View {
@@ -575,7 +576,7 @@ private struct M3Switch: View {
                 .offset(x: on ? 10 : -10)
         }
         .frame(width: 52, height: 32)
-        .opacity(isEnabled ? 1 : 0.38)
+        .opacity(isEnabled || isDimmed ? 1 : 0.38)
         .animation(Motion.spatialFast, value: on)
         .animation(Motion.spatialFast, value: pressed)
     }

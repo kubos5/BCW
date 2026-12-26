@@ -2,7 +2,10 @@ import SwiftUI
 
 /// Sottopagine delle Impostazioni.
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case general, appearance, grades, dashboard, timetable, notifications, accounts
+    case general, appearance
+    /// Ciò che BCW ricava dai testi del registro, con le regole o con un modello (4.2).
+    case smart
+    case grades, dashboard, timetable, notifications, accounts
     /// BCW Companion su Apple Watch (4.2): solo sull'iPhone (`showsCompanion`).
     case companion
     /// Menu di debug: solo nella build GitHub (`showsDebug`).
@@ -26,6 +29,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         switch self {
         case .general: "Generale"
         case .appearance: "Aspetto"
+        case .smart: "Funzioni intelligenti"
         case .grades: "Voti"
         case .dashboard: "Dashboard"
         case .timetable: "Orario"
@@ -40,6 +44,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         switch self {
         case .general: "gear"
         case .appearance: "palette"
+        case .smart: "sparkles"
         case .grades: "graduationCap"
         case .dashboard: "dashboard"
         case .timetable: "timetable"
@@ -54,6 +59,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         switch self {
         case .general: Theme.secondaryInk
         case .appearance: Theme.tertiary
+        case .smart: Theme.subject(4)
         case .grades: Theme.subject(1)
         case .dashboard: Theme.primary
         case .timetable: Theme.subject(3)
@@ -76,6 +82,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
             OnboardingSettingsSection()
             LinksSettingsSection()
         case .appearance: AppearanceSettingsSection()
+        case .smart: SmartSettingsSection()
         case .grades: GradeSettingsSection()
         case .dashboard: DashboardSettingsSection()
         case .timetable: TimetableSettingsSection()
@@ -115,6 +122,7 @@ struct SettingsView: View {
                         ListGroup {
                             selectable(.general)
                             selectable(.appearance)
+                            selectable(.smart)
                         }
                         ListGroup {
                             selectable(.grades)
@@ -150,6 +158,7 @@ struct SettingsView: View {
                         ListGroup {
                             link(.general)
                             link(.appearance)
+                            link(.smart)
                         }
                         ListGroup {
                             link(.grades)
@@ -294,6 +303,19 @@ struct DashboardSettingsSection: View {
             SelectRow("Vista nel layout desktop", subtitle: desktop ? "In uso ora" : nil, selection: $preferences.dashboardModeDesktop,
                       options: DashboardMode.allCases.map { ($0, $0.title, $0.icon) })
             ToggleRow("Mostra \"Nei prossimi giorni\"", isOn: $preferences.showUpcomingDays)
+            // Lo stesso interruttore di Funzioni intelligenti.
+            if PlusStore.shared.isUnlocked {
+                ToggleRow("Riassunto della giornata", subtitle: "Verifiche, compiti, eventi e voti in poche frasi", isOn: model.isOn(.summary))
+            } else {
+                Button {
+                    PlusStore.shared.presentPaywall()
+                } label: {
+                    ListRow("Riassunto della giornata", subtitle: "Si sblocca con BCW+") {
+                        Icon("lock", size: 20).foregroundStyle(Theme.onSurfaceVariant)
+                    }
+                }
+                .buttonStyle(.listRow)
+            }
             SelectRow("Abbrevia il titolo", selection: $preferences.titleAbbreviation,
                       options: TitleAbbreviation.allCases.map { ($0, $0.title, nil) })
         }

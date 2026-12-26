@@ -6,4 +6,5 @@ xcuserdata/
 *.xcscmblueprint
 *.xccheckout
 .swiftpm/
+.build/
 .DS_Store

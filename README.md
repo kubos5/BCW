@@ -48,7 +48,7 @@ In alternativa è incluso un `project.yml` per [XcodeGen](https://github.com/yon
 Dalla stessa base di codice escono due build:
 
 - build GitHub (schema `BCW`, configurazioni Debug e Release): tutte le funzioni sono sbloccate e all'apertura l'app avvisa se su GitHub è uscita una versione più recente, con le note della release (gli avvisi si spengono in Impostazioni › Generale)
-- build App Store (schema `BCW App Store`, configurazioni Debug-AppStore e Release-AppStore, con la condizione di compilazione `APPSTORE`): orario, attività in diretta e widget si sbloccano con BCW+, un acquisto unico di 2,99 €; niente avvisi delle nuove versioni, perché l'App Store aggiorna da solo
+- build App Store (schema `BCW App Store`, configurazioni Debug-AppStore e Release-AppStore, con la condizione di compilazione `APPSTORE`): orario, funzioni intelligenti, attività in diretta e widget si sbloccano con BCW+, un acquisto unico di 2,99 €; niente avvisi delle nuove versioni, perché l'App Store aggiorna da solo
 
 In tutte e due, dopo un aggiornamento l'app mostra le note della release di quella versione (mai alla prima apertura).
 Per provare l'acquisto in Xcode si usa lo schema `BCW App Store`, che carica `Config/BCW.storekit`.
