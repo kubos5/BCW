@@ -236,8 +236,9 @@ enum ModelInstall: Equatable {
             return .arriving(title: "Scarico Gemma 4…", progress: progress > 0 ? progress : nil,
                              detail: "\(amount(progress)). Puoi uscire da BCW: il download continua.")
         case let .waiting(progress, needsWifi):
-            let title = needsWifi && isMetered ? "In attesa del Wi-Fi…" : progress > 0 ? "Riparte appena può…" : "Parte appena può…"
-            return .arriving(title: title, progress: progress, detail: amount(progress))
+            if needsWifi, isMetered { return .arriving(title: "In attesa del Wi-Fi…", progress: progress, detail: amount(progress)) }
+            return progress > 0 ? .arriving(title: "Riparte appena può…", progress: progress, detail: amount(progress))
+                : .arriving(title: "Parte appena può…", progress: nil, detail: amount(0))
         case .checking: return .arriving(title: "Controllo il file…", progress: nil, detail: "Ci vuole meno di un minuto.")
         case .ready: return .ready(title: "Gemma 4 è pronto", detail: "\(ModelSize.text(total + GemmaFiles.cacheBytes)) sull'\(ThisDevice.name)")
         }
