@@ -1739,3 +1739,8 @@ mancavano. Ramo `claude/project-thread-2z4qvs`, partito da `v4.2-ai`. Le funzion
   lezione si riempie il tratto dopo, anche dove iOS non ridisegna più e testo e tempo restano alla fase finita ("0:00").
   `QLPreviewController.canPreview` è falso per odt e ods. Nell'anteprima OpenDocument il margine in fondo sta in `DocumentPage`
   (`contentInset`): quello del `safeAreaInset` di "Apri con…" alla `WKWebView` non arriva.
+- `SubjectDetailView` legge voti e materie dal modello: passati da chi la apre restavano quelli di allora
+  (`navigationDestination` non li aggiorna) e, rinominando la materia da lì, titolo e righe tenevano il nome di prima.
+- Guardate anche sull'iPad Pro 13" in verticale (iOS 27.2, chiaro) Funzioni intelligenti e Modello, con e senza Liquid Glass,
+  e i passaggi 6 e 7 dell'introduzione larga. Con `-BCWGemma ready` il file del modello non c'è: dopo la prima domanda la
+  card dice "Gemma non parte su questo dispositivo", ed è normale.
