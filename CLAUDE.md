@@ -1464,11 +1464,17 @@ portate su richiesta dell'utente con le stesse chiavi. Solo scritto: non compila
   desktop parte dalla vista scelta finora; `CloudSync.upgradedSettings` copia `dashboardMode` in `dashboardModeDesktop` nei
   documenti del server che non ce l'hanno (versioni precedenti), così BCW-api non cambia. Menu "Vista e filtri" e
   introduzione cambiano la vista del layout in uso; Impostazioni › Dashboard le mostra tutte e due con "In uso ora".
-- Non portato: "Avanzamento" della notifica "Lezione in corso" (`liveActivityProgress`): l'attività in diretta di iOS ha sempre
-  avuto la barra della sola fase in corso, che è il nuovo valore di serie di Android; una barra di tutta la giornata divisa nei
-  colori delle materie nell'attività non si aggiorna da sola (le maschere sopra `ProgressView(timerInterval:)` restano ferme).
-  Anteprima dei documenti di Office, OpenDocument, RTF, CSV e iWork: su iOS c'è già Quick Look (tranne OpenDocument). Freccia
-  di "Obiettivo" a destra: iOS l'aveva già. Foto per il cerchio del tema: `ThemeReveal` cambia già subito se la foto manca.
+- "Avanzamento" (`liveActivityProgress`, Impostazioni › Orario › Attività in diretta › Barra; 4.2): di serie la barra segue la
+  sola fase in corso; con "Tutta la giornata" `ActivityDayBar` ha un tratto per lezione e pausa, nel colore della materia, e
+  ogni tratto è un `ProgressView(timerInterval:)` con i suoi orari, quindi va avanti da sé (una barra sola con maschere restava
+  ferma). Verificato sul simulatore (iOS 27.2) ad app chiusa: finita la lezione si riempie il tratto dopo, anche dove iOS non
+  ridisegna più e testo e tempo restano alla fase finita ("0:00").
+- Documenti OpenDocument (odt, ods, odp, odg; 4.2): Quick Look non li apre (`QLPreviewController.canPreview` falso per odt e
+  ods, iOS 27.2), quindi `filePreview` mostra una versione semplificata (`OpenDocument`, HTML in una `WKWebView` senza
+  JavaScript né rete). La pagina arriva fino in fondo al foglio, sotto "Apri con…": il margine in fondo sta in `DocumentPage`,
+  perché quello di `safeAreaInset` lì non arriva. Office, RTF, CSV e iWork li apre Quick Look.
+- Non portato: freccia di "Obiettivo" a destra: iOS l'aveva già. Foto per il cerchio del tema: `ThemeReveal` cambia già subito
+  se la foto manca.
   Build del Play Store e widget (4.1.1): solo Android.
 
 ## BCW Companion (Apple Watch, 4.2)
