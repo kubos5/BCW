@@ -52,6 +52,8 @@ final class DebugOverrides {
     var nowMinute: Int?
     var network = Network.normal
     var windowClass = WindowOverride.automatic
+    /// Stato di BCW Companion in Impostazioni › Companion (solo aspetto: niente parte per l'orologio).
+    var companion: CompanionStatus?
     /// Animazioni rallentate di 5 volte (velocità dei livelli delle finestre).
     var slowAnimations = false {
         didSet { applyAnimationSpeed() }
@@ -68,6 +70,10 @@ final class DebugOverrides {
         plus = defaults.string(forKey: Self.plusKey).flatMap(PlusState.init(rawValue:)) ?? .automatic
         widgetNowLesson = defaults.bool(forKey: Self.widgetNowLessonKey)
         demoParent = defaults.bool(forKey: Self.demoParentKey)
+        #if DEBUG
+        // `-BCWCompanionState connected|synced|…` (i nomi di `CompanionStatus`).
+        companion = defaults.string(forKey: "BCWCompanionState").flatMap(CompanionStatus.init(rawValue:))
+        #endif
     }
 
     /// L'app si comporta come la build dell'App Store.
@@ -76,7 +82,7 @@ final class DebugOverrides {
     /// Qualche prova è attiva (per l'avviso in cima al menu).
     var isActive: Bool {
         plus != .automatic || widgetNowLesson || nowMinute != nil || network != .normal
-            || windowClass != .automatic || slowAnimations || demoParent
+            || windowClass != .automatic || slowAnimations || demoParent || companion != nil
     }
 
     /// Toglie tutte le prove (la demo da genitore torna studente: chi chiama riapre la demo).
@@ -87,6 +93,7 @@ final class DebugOverrides {
         nowMinute = nil
         network = .normal
         windowClass = .automatic
+        companion = nil
         slowAnimations = false
     }
 

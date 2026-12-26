@@ -1310,7 +1310,7 @@ private struct OnboardingInterfacePage: View {
 }
 
 /// Una scelta tra due, in una card grande con un'anteprima stilizzata.
-private struct PreviewChoice<Preview: View>: View {
+struct PreviewChoice<Preview: View>: View {
     let title: String
     let subtitle: String
     let selected: Bool

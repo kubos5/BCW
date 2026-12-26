@@ -191,7 +191,7 @@ private struct FeatureTiles: View {
                 ForEach(0..<rows, id: \.self) { row in
                     HStack(spacing: 2) {
                         ForEach(0..<columns, id: \.self) { column in
-                            FeatureTile(feature: features[row * columns + column], shape: shape(row, column, rows: rows, columns: columns))
+                            FeatureTile(feature: features[row * columns + column], shape: .connectedTile(row: row, column: column, rows: rows, columns: columns))
                         }
                     }
                     // I riquadri di una riga sono alti come il più alto.
@@ -203,14 +203,6 @@ private struct FeatureTiles: View {
                 : "Gli esempi sono inventati.")
         }
         .widthAtLeast(560, isOn: $isWide)
-    }
-
-    /// Gli angoli ampi stanno solo ai quattro capi del gruppo.
-    private func shape(_ row: Int, _ column: Int, rows: Int, columns: Int) -> UnevenRoundedRectangle {
-        func corner(_ isEnd: Bool) -> CGFloat { isEnd ? Theme.radii.xl : Theme.radii.xs }
-        let top = row == 0, bottom = row == rows - 1, leading = column == 0, trailing = column == columns - 1
-        return UnevenRoundedRectangle(topLeadingRadius: corner(top && leading), bottomLeadingRadius: corner(bottom && leading),
-                                      bottomTrailingRadius: corner(bottom && trailing), topTrailingRadius: corner(top && trailing), style: .continuous)
     }
 }
 

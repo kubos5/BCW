@@ -127,6 +127,9 @@ targets:
         excludes: [LiveActivity/TimetableActivityViews.swift, "Widgets/**"]
       - path: BCW
         includes:
+          - Design/AccountTransferArt.swift
+          - Design/DeviceArt.swift
+          - Design/MorphShape.swift
           - Design/Motion.swift
           - Design/Typography.swift
           - Features/Timetable/DebugTimetable.swift

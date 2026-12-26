@@ -1572,11 +1572,8 @@ simulatore (vedi "Verificato" e "Da verificare" sotto). In futuro l'utente vuole
   ha controllato negli ultimi 45 minuti (`NewsNotifications.delivers`), così non arrivano due volte. I promemoria li fa
   l'orologio solo se BCW non è installata sull'iPhone. Il permesso si chiede accendendo una notifica sull'orologio o, se
   accese dall'iPhone, alla prima apertura.
-- iPhone: Impostazioni › Companion (sotto Account, solo sull'iPhone, `CompanionSettingsSection`): stato, "Invia gli
-  account all'Apple Watch", "Impostazioni uguali all'iPhone" e, se separate, aspetto, voti, orario e compiti
-  dell'orologio; sempre le notifiche dell'orologio. Lo stesso interruttore è in Account › Da sincronizzare. "Accedi con
-  l'iPhone" sull'orologio apre sull'iPhone il dialogo "Accedere su Apple Watch?" (`RootView`, mai sopra avvio,
-  introduzione o blocco; con BCW in secondo piano una notifica).
+- iPhone: Impostazioni › Companion (sotto Account, solo sull'iPhone): vedi "Impostazioni › Companion e accesso con
+  l'iPhone" sotto. "Impostazioni uguali all'iPhone" è anche in Account › Da sincronizzare.
 - Orologio: `NavigationStack` con le pagine in verticale (`TabView(.verticalPage)`): Adesso (`NowPage`, fasi di
   `TimetableActivityPlan` come l'attività in diretta), Orario (giorno per giorno, dettaglio con le verifiche), Compiti
   (`AgendaPage`), Voti, Altro (account, note, assenze, calendario, impostazioni). Icone: catalogo
@@ -1696,6 +1693,40 @@ simulatore (vedi "Verificato" e "Da verificare" sotto). In futuro l'utente vuole
   riga dice "Ancora N tocchi per il menu di debug") o dall'iPhone. Spegnendo l'interruttore sparisce tutta la sezione.
   L'iPhone resta com'era: lì l'interruttore sta in Impostazioni › Generale della build GitHub. Provato sul 40 mm: sezione nascosta, suggerimento al quarto tocco, sezione al settimo,
   sparita spegnendo l'interruttore.
+
+### Impostazioni › Companion e accesso con l'iPhone (dicembre 2026)
+Richiesta dell'utente, con due schizzi: in cima alla pagina una card con l'orologio disegnato a sinistra e il riassunto a
+destra, il resto con una gerarchia e non in un elenco; nel dialogo dell'accesso l'account che passa dall'iPhone
+all'orologio.
+- Disegni (`Design/DeviceArt.swift`, comuni ad app e orologio): `WatchArt` (anche `ghost`, la sagoma tratteggiata),
+  `PhoneArt`, `DeviceBadge`. Gli schermi sono scuri anche con il tema chiaro, quindi i loro colori sono sempre i ruoli
+  scuri (`DeviceArt.role`, `DeviceTone`); solo `muted`, sulla sagoma, segue il tema in uso.
+- `CompanionStatus` (stato, segno sullo schermo, titolo, testo): segno di spunta = collegata o sincronizzata; "?" = mai
+  aperta o senza notizie da 14 giorni; persona = manca l'accesso; X = non installata o collegamento assente; sagoma con "+" =
+  nessun Apple Watch; lucchetto = build dell'App Store senza BCW+. Le notizie vengono dall'orologio (`CompanionWatchInfo`:
+  account in uso, versione, ultimo aggiornamento, niente credenziali), l'ultima resta salvata; cambiando orologio si azzera.
+- Pagina (`CompanionSettingsView.swift`): `CompanionHero` con "Invia account" e "Sincronizza" (`syncNow`, chiede lo stato con
+  la richiesta "status": un contesto uguale a prima non partirebbe), "Uguali all'iPhone" o "Separate" (`PreviewChoice`
+  dell'introduzione; separate apre aspetto, voti e orario, e l'orologio in cima prende il suo colore), notifiche in riquadri
+  attaccati (`UnevenRoundedRectangle.connectedTile`, lo stesso delle funzioni intelligenti), dettagli in fondo. Senza BCW
+  Companion sull'orologio: come averla e che cosa fa.
+- Dialogo (`CompanionAccountsPopup`, con `m3Popup(isPresented:step:)`, un `m3Dialog` con un contenuto suo che resta aperto;
+  `step` fa ridimensionare insieme pannello e contenuto): si apre quando l'orologio chiede gli account (`accountPrompt ==
+  .requested`) o da "Invia account" (`.offered`), mai sopra avvio, introduzione o blocco; con BCW in secondo piano una
+  notifica. Dopo "Invia" dice com'è andata (`accountTransfer`): `delivered` quando l'orologio risponde `adopted`, `queued`
+  se non è raggiungibile o non risponde entro 10 s (arrivano all'apertura di BCW Companion).
+- `AccountTransferArt` (anche sull'orologio, `PhoneSignInCard`, mentre aspetta la conferma): una copia dell'account vola
+  lungo un arco cambiando forma, le iniziali restano sull'iPhone; i momenti li scandisce una `task`, niente
+  `TimelineView`. Con il movimento ridotto è un disegno fermo.
+- Prove: Impostazioni › Debug › BCW Companion › "Stato in Impostazioni › Companion", o `-BCWCompanionState
+  connected|synced|quiet|neverOpened|needsAccount|notInstalled|unpaired|locked|failed|loading` (solo DEBUG): stato e account
+  finti, e "Invia" fa solo l'animazione. `-BCWScript "3:companion=request;6:companion=send"` (anche `offer`, `close` o uno
+  stato). Sull'orologio `-BCWPhoneRequest YES` (solo DEBUG) mostra l'attesa.
+- Verificato con iPhone 17 e Apple Watch Ultra 4 simulati e abbinati (iOS e watchOS 27.0) e un account finto, con
+  l'orologio senza rete: richiesta dall'orologio, dialogo, "Invia", accesso sull'orologio, "Accesso riuscito" e card aggiornata;
+  colore separato scelto dall'iPhone e cambiato subito sull'orologio. Attesa guardata su Apple Watch SE 3 da 40 mm (la card
+  sta tutta nello schermo). Pagina e dialogo in chiaro e scuro, con e senza Liquid Glass, in verticale e in orizzontale.
+  Non provati: dispositivi veri, l'account BCW, un orologio non raggiungibile davvero (solo simulato).
 
 ## Funzioni intelligenti (4.2)
 Richiesta dell'utente (dicembre 2026): portare su iOS tutte le funzioni intelligenti di BCW per Android. Nate sul ramo `v4.2-ai`, ora in `v4.2`. La

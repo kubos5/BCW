@@ -702,7 +702,7 @@ private struct AccentPicker: View {
     }
 }
 
-private struct AccentSwatch: View {
+struct AccentSwatch: View {
     /// Primario, secondario, terziario; `nil` = arcobaleno (colore qualsiasi).
     let colors: [Color]?
     let selected: Bool
@@ -744,7 +744,7 @@ private struct AccentSwatch: View {
     }
 }
 
-private struct SwatchButtonStyle: ButtonStyle {
+struct SwatchButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect(configuration.isPressed ? 0.94 : 1)

@@ -84,6 +84,9 @@
 		BC0000000000000000000060 /* Exceptions for "BCW" folder in "BCWCompanion" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
+				Design/AccountTransferArt.swift,
+				Design/DeviceArt.swift,
+				Design/MorphShape.swift,
 				Design/Motion.swift,
 				Design/Typography.swift,
 				Features/Timetable/DebugTimetable.swift,
