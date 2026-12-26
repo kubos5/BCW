@@ -213,6 +213,11 @@ final class Preferences {
     var liveActivityTapAction: LiveActivityTapAction {
         didSet { defaults.set(liveActivityTapAction.rawValue, forKey: "liveActivityTapAction") }
     }
+    /// Cosa segue la barra dell'attività in diretta: di serie la fase in corso, altrimenti tutta la giornata
+    /// (4.2, come BCW per Android). Solo su questo dispositivo.
+    var liveActivityProgress: LiveActivityProgress {
+        didSet { defaults.set(liveActivityProgress.rawValue, forKey: "liveActivityProgress") }
+    }
     /// Tipi di novità per cui arriva una notifica (`NewsNotifications`).
     var newsNotifications: Set<NewsKind> {
         didSet { defaults.set(newsNotifications.map(\.rawValue), forKey: "newsNotifications") }
@@ -354,6 +359,9 @@ final class Preferences {
         subjectNames = SubjectNaming(defaults.dictionary(forKey: "subjectNames") as? [String: String] ?? [:])
         studyDaysOff = Set(defaults.array(forKey: "studyDaysOff") as? [Int] ?? [])
         studyLog = JSONValue(saved: defaults.data(forKey: "studyLog"))?.studyLog ?? [:]
+        #if os(iOS)
+        smartReadings = SmartReadings(JSONValue(saved: defaults.data(forKey: SmartReadings.key))) ?? SmartReadings()
+        #endif
         subjectProposalsClosed = defaults.bool(forKey: "subjectProposalsHidden")
         timetableUsesModel = defaults.object(forKey: "timetableUsesModel") == nil || defaults.bool(forKey: "timetableUsesModel")
         timetableShortNames = defaults.object(forKey: "timetableShortNames") == nil || defaults.bool(forKey: "timetableShortNames")

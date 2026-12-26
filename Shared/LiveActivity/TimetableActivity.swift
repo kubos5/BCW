@@ -36,6 +36,67 @@ nonisolated enum LiveActivityTapAction: String, Codable, Hashable, Sendable, Cas
     case event
 }
 
+// MARK: - Barra
+
+/// Cosa segue la barra dell'attività (Impostazioni › Orario › Attività in diretta, 4.2, come "Avanzamento"
+/// di BCW per Android, stessa chiave `liveActivityProgress`).
+nonisolated enum LiveActivityProgress: String, Codable, Hashable, Sendable, CaseIterable {
+    /// La fase in corso: la lezione, l'attesa o l'intervallo (come fino alla 4.1.2).
+    case lesson
+    /// Tutta la giornata, con un tratto per ogni lezione nel colore della materia.
+    case day
+}
+
+/// La giornata divisa in tratti, per la barra di `LiveActivityProgress.day`: solo durate e colori, perché
+/// ogni stato dell'attività deve restare sotto i 4 KB.
+nonisolated struct TimetableActivityDay: Codable, Hashable, Sendable {
+    struct Segment: Codable, Hashable, Sendable {
+        /// Durata in secondi.
+        var length: Int
+        /// Il colore della materia; `nil` negli intervalli e nelle ore libere.
+        var tint: WidgetSnapshot.Tint?
+    }
+
+    /// Oltre, gli intervalli e le ore libere si uniscono alla lezione dopo (come su Android).
+    static let limit = 15
+
+    /// Inizio della prima lezione.
+    var start: Date
+    var segments: [Segment]
+
+    /// I tratti di una giornata: dalla prima lezione, lezioni e pause in ordine.
+    init(phases: [TimetableActivityPhase]) {
+        let stops = phases.drop { $0.kind != .lesson }.filter { $0.kind == .lesson || $0.kind == .pause }
+        let merges = stops.count > Self.limit
+        var segments: [Segment] = []
+        var carried = 0
+        for stop in stops {
+            let length = max(1, Int(stop.end.timeIntervalSince(stop.start).rounded()))
+            if merges, stop.kind == .pause {
+                carried += length
+                continue
+            }
+            segments.append(Segment(length: length + carried, tint: stop.kind == .lesson ? stop.lesson?.tint : nil))
+            carried = 0
+        }
+        if carried > 0 { segments.append(Segment(length: carried)) }
+        start = stops.first?.start ?? .distantPast
+        self.segments = segments
+    }
+
+    var end: Date { start.addingTimeInterval(TimeInterval(segments.reduce(0) { $0 + $1.length })) }
+
+    /// Inizio e fine di ogni tratto.
+    var intervals: [ClosedRange<Date>] {
+        var cursor = start
+        return segments.map { segment in
+            let from = cursor
+            cursor = from.addingTimeInterval(TimeInterval(segment.length))
+            return from...cursor
+        }
+    }
+}
+
 // MARK: - Attributi e stato
 
 #if os(iOS)
@@ -75,6 +136,9 @@ nonisolated struct TimetableActivityState: Codable, Hashable, Sendable {
     var timerStep: Int?
     /// Cosa fa il tocco (`nil`: l'Orario sul giorno, come negli stati della 4.0.1).
     var tapAction: LiveActivityTapAction?
+    /// La giornata nella barra al posto della fase in corso (`LiveActivityProgress.day`; `nil`: la fase,
+    /// come negli stati della 4.1.2).
+    var day: TimetableActivityDay?
 
     /// La fase da mostrare: quella in corso al momento del disegno, anche se il contenuto non è ancora
     /// scaduto (iOS lo segna scaduto non prima di 120 s dall'ultimo aggiornamento: un disegno più tardi
@@ -382,14 +446,16 @@ nonisolated struct TimetableActivityPlan {
     /// Contenuto dell'attività a un certo istante: la fase in corso e le successive, scaduto alla
     /// fine della fase in corso. `nil` dopo l'ultima lezione.
     func content(at date: Date, theme: TimetableActivityTheme, compactTime: Bool = true,
-                 tapAction: LiveActivityTapAction = .timetable) -> ActivityContent<TimetableActivityState>? {
+                 tapAction: LiveActivityTapAction = .timetable,
+                 progress: LiveActivityProgress = .lesson) -> ActivityContent<TimetableActivityState>? {
         guard date < end else { return nil }
         let index = phaseIndex(at: date)
         let shown = Array(phases[index...].prefix(Self.carried))
         return ActivityContent(state: TimetableActivityState(phases: shown, lessonCount: lessons.count, theme: theme,
                                                              compactTime: compactTime,
                                                              timerStep: phases[index].timerStep(at: date),
-                                                             tapAction: tapAction),
+                                                             tapAction: tapAction,
+                                                             day: progress == .day ? TimetableActivityDay(phases: phases) : nil),
                                staleDate: phases[index].end)
     }
 

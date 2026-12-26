@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// Impostazioni › Orario › Attività in diretta (richiesta dell'utente, 4.1): avvio automatico, formato
-/// del tempo nella Dynamic Island e cosa fa un tocco sull'attività. Tutto solo su questo dispositivo.
+/// del tempo nella Dynamic Island, cosa segue la barra (4.2) e cosa fa un tocco sull'attività. Tutto solo su
+/// questo dispositivo.
 /// Con la scheda Orario nascosta l'attività è spenta (`LiveActivityManager`) e qui non si accende; la
 /// scelta resta e torna riaccendendo la scheda.
 struct LiveActivitySettingsView: View {
@@ -35,6 +36,11 @@ struct LiveActivitySettingsView: View {
                             ToggleRow("Ora estesa", subtitle: "Come 1:23:45", icon: "timer",
                                       isOn: $preferences.liveActivityExtendedTime)
                         }
+                    }
+
+                    ListGroup("Barra", footer: "Di serie la barra segue solo la lezione in corso, o l'attesa e l'intervallo. Con tutta la giornata ogni lezione ha un tratto nel colore della materia.") {
+                        SelectRow("Avanzamento", icon: "timeline", selection: $preferences.liveActivityProgress,
+                                  options: [(.lesson, "Lezione in corso", nil), (.day, "Tutta la giornata", nil)])
                     }
 
                     ListGroup("Tocco", footer: "«Mostra l'evento» apre la lezione in corso o la prossima, o l'intervallo; a lezioni finite il giorno.") {

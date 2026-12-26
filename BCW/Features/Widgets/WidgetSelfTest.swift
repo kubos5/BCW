@@ -191,6 +191,20 @@ enum WidgetSelfTest {
             if let state = lesson?.state, let data = try? JSONEncoder().encode(state) {
                 check(data.count < 4096, "stato dell'attività troppo grande: \(data.count) byte")
             }
+            // Barra di tutta la giornata: un tratto per lezione e pausa, dalla prima lezione alla fine.
+            check(lesson?.state.day == nil, "di serie la barra segue la fase in corso")
+            if let state = plan.content(at: at(0, 9, 30), theme: theme, progress: .day)?.state, let day = state.day {
+                let stops = plan.phases.filter { $0.kind == .lesson || $0.kind == .pause }
+                check(day.start == plan.firstStart && day.end == plan.end && day.segments.count == stops.count,
+                      "barra della giornata dalla prima lezione alla fine")
+                check(zip(day.intervals, stops).allSatisfy { $0.lowerBound == $1.start && $0.upperBound == $1.end },
+                      "tratti della giornata sugli orari delle lezioni")
+                check(zip(day.segments, stops).allSatisfy { ($0.tint == nil) == ($1.kind == .pause) },
+                      "pause senza il colore di una materia")
+                if let data = try? JSONEncoder().encode(state) {
+                    check(data.count < 4096, "stato con la giornata troppo grande: \(data.count) byte")
+                }
+            }
             check(plan.nextPhaseStart(after: at(0, 9, 30)) == at(0, 10), "prossimo passaggio di fase (aggiornamento in background)")
             check(plan.content(at: at(0, 9, 30), theme: theme)?.state.compactTime == true, "compatto di serie")
 
