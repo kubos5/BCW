@@ -227,10 +227,16 @@ final class ClassevivaClient {
         try await ensureToken()
         guard let studentId else { throw APIError.notAuthenticated }
         let path = "/students/\(studentId)/\(studentPath)"
-        var result = try await transport.send(method, path: path, body: body, token: token)
+        let used = token
+        var result = try await transport.send(method, path: path, body: body, token: used)
         if result.status == 401 || result.status == 403 {
-            token = nil
-            try await login()
+            // Token rifiutato: si rinnova una volta sola. L'aggiornamento manda molte richieste insieme e prima ognuna
+            // azzerava il token e rifaceva l'accesso, anche quello appena rinnovato da un'altra; ora chi trova il
+            // rinnovo già fatto riprova con il token nuovo e chi lo trova in corso lo aspetta (`login`).
+            if token == nil || token == used {
+                token = nil
+                try await login()
+            }
             result = try await transport.send(method, path: path, body: body, token: token)
         }
         guard (200..<300).contains(result.status) else {
