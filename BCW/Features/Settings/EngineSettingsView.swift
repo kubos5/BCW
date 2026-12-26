@@ -369,7 +369,7 @@ private struct StatusCell<Buttons: View>: View {
                         .foregroundStyle(Theme.ink)
                     if let detail {
                         Text(detail)
-                            .font(.m3(14).monospacedDigit())
+                            .font(.m3(14))
                             .foregroundStyle(Theme.onSurfaceVariant)
                     }
                 }
