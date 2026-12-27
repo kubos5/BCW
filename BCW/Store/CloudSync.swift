@@ -306,9 +306,10 @@ final class CloudSync {
 
     // MARK: Orario
 
+    /// Solo gli account abbinati: quelli con SPID o CIE restano sul dispositivo, orario compreso.
     private func isCloudAccount(_ id: String) -> Bool {
-        guard let model, model.cloud != nil else { return false }
-        return model.accounts.contains { $0.id == id }
+        guard let model else { return false }
+        return model.accounts.contains { $0.id == id && model.isLinked($0) }
     }
 
     private var syncsTimetable: Bool { model?.preferences.syncs(.timetable) ?? true }

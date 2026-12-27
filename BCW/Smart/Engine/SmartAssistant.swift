@@ -363,10 +363,11 @@ final class SmartAssistant {
 
     // MARK: Risposte condivise
 
-    /// Con l'account BCW le risposte viaggiano tra i dispositivi, se la voce di "Da sincronizzare" è accesa.
+    /// Con l'account BCW le risposte viaggiano tra i dispositivi, se la voce di "Da sincronizzare" è accesa. Non
+    /// quelle di un account con SPID o CIE, che resta su questo dispositivo.
     var shares: Bool {
         guard let owner else { return false }
-        return owner.isCloud && !owner.isDemo && owner.preferences.syncs(.smart)
+        return owner.isActiveLinked && !owner.isDemo && owner.preferences.syncs(.smart)
     }
 
     /// Le risposte degli altri dispositivi: valgono dove il modello di questo non c'è o non ha ancora risposto.

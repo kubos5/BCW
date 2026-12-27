@@ -38,7 +38,7 @@ struct AccountSwitcherSheet: View {
             .sheetChrome("Account", leading: .close { dismiss() })
             // Dentro il foglio (sotto il suo `overlayHost`): fuori, il dialogo finirebbe dietro il foglio.
             .m3Dialog("Vuoi uscire dall'account BCW \(model.cloud?.user.username ?? "")?", isPresented: $confirmingSignOut,
-                      message: "Gli account Classeviva abbinati e i loro dati verranno rimossi da questo dispositivo. Restano nel tuo account BCW: li ritroverai accedendo di nuovo.") {
+                      message: model.cloudSignOutMessage) {
                 [.cancel(), DialogAction(title: "Esci", style: .destructive) { Task { await model.cloudSignOut() } }]
             }
             .m3Dialog("Vuoi uscire dalla demo?", isPresented: $confirmingDemoExit, message: model.demoExitMessage) {

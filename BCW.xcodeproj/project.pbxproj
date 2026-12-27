@@ -545,7 +545,7 @@
 		BC000000000000000000000E /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-arancio AppIcon-oro AppIcon-verde AppIcon-petrolio AppIcon-blu AppIcon-indaco AppIcon-viola AppIcon-rosa AppIcon-ardesia";
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-mattone AppIcon-arancio AppIcon-oro AppIcon-verde AppIcon-petrolio AppIcon-blu AppIcon-indaco AppIcon-rosa AppIcon-ardesia";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = Config/BCW.entitlements;
 				CODE_SIGN_STYLE = Automatic;
@@ -597,7 +597,7 @@
 		BC000000000000000000000F /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-arancio AppIcon-oro AppIcon-verde AppIcon-petrolio AppIcon-blu AppIcon-indaco AppIcon-viola AppIcon-rosa AppIcon-ardesia";
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-mattone AppIcon-arancio AppIcon-oro AppIcon-verde AppIcon-petrolio AppIcon-blu AppIcon-indaco AppIcon-rosa AppIcon-ardesia";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = Config/BCW.entitlements;
 				CODE_SIGN_STYLE = Automatic;
@@ -1041,7 +1041,7 @@
 		BC00000000000000000000A3 /* Debug-AppStore */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-arancio AppIcon-oro AppIcon-verde AppIcon-petrolio AppIcon-blu AppIcon-indaco AppIcon-viola AppIcon-rosa AppIcon-ardesia";
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-mattone AppIcon-arancio AppIcon-oro AppIcon-verde AppIcon-petrolio AppIcon-blu AppIcon-indaco AppIcon-rosa AppIcon-ardesia";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = Config/BCW.entitlements;
 				CODE_SIGN_STYLE = Automatic;
@@ -1093,7 +1093,7 @@
 		BC00000000000000000000A4 /* Release-AppStore */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-arancio AppIcon-oro AppIcon-verde AppIcon-petrolio AppIcon-blu AppIcon-indaco AppIcon-viola AppIcon-rosa AppIcon-ardesia";
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-mattone AppIcon-arancio AppIcon-oro AppIcon-verde AppIcon-petrolio AppIcon-blu AppIcon-indaco AppIcon-rosa AppIcon-ardesia";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = Config/BCW.entitlements;
 				CODE_SIGN_STYLE = Automatic;

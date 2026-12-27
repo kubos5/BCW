@@ -859,7 +859,7 @@ struct AccountContent: View {
             ClassevivaLinksSection()
             CloudAccountSection()
 
-            if model.isCloud && !model.isDemo {
+            if !model.isDemo, model.isActiveLinked {
                 if let account = model.activeAccount {
                     ListGroup(footer: "\(account.name) non sarà più disponibile con l'account BCW \(model.cloud?.user.username ?? "") e il suo orario verrà eliminato dal server.") {
                         ButtonRow("Scollega da BCW", icon: "minusCircle", destructive: true) {
@@ -877,7 +877,14 @@ struct AccountContent: View {
         }
         .m3Dialog(signOutTitle, isPresented: $confirmSignOut,
                   message: model.isDemo ? model.demoExitMessage : "Le credenziali di questo account verranno rimosse da questo dispositivo.") {
-            [.cancel(), DialogAction(title: "Esci", style: .destructive) { model.signOut() }]
+            [.cancel(), DialogAction(title: "Esci", style: .destructive) {
+                // Con l'account BCW `signOut` uscirebbe da quello: qui si toglie solo l'account con SPID o CIE.
+                if model.isCloud, !model.isDemo, let id = model.activeAccountID {
+                    model.removeAccount(id)
+                } else {
+                    model.signOut()
+                }
+            }]
         }
         .sheet(isPresented: $addingAccount) {
             AddAccountSheet { addingAccount = false }
@@ -916,7 +923,7 @@ struct AccountContent: View {
 }
 
 /// Foglio per aggiungere un account (la schermata di accesso, con Annulla). Con l'account BCW
-/// l'account viene abbinato sul server.
+/// l'account viene abbinato sul server, tranne con SPID o CIE: quello resta su questo dispositivo.
 struct AddAccountSheet: View {
     @Environment(AppModel.self) private var model
     let dismiss: () -> Void
@@ -924,14 +931,14 @@ struct AddAccountSheet: View {
     var body: some View {
         NavigationStack {
             LoginView(isAddingAccount: true)
-                .sheetChrome(model.isCloud ? "Abbina account" : "Aggiungi account", leading: .cancel(action: dismiss))
+                .sheetChrome("Aggiungi account", leading: .cancel(action: dismiss))
         }
         .m3Sheet()
     }
 }
 
 /// Sezione "Account" della pagina Account: account salvati (o, con l'account BCW, quelli
-/// abbinati), aggiunta di un account e demo. È anche il contenuto del popup per cambiare
+/// abbinati e quelli con SPID o CIE), aggiunta di un account e demo. È anche il contenuto del popup per cambiare
 /// account (`AccountSwitcherSheet`).
 struct AccountsSection: View {
     @Environment(AppModel.self) private var model
@@ -943,10 +950,14 @@ struct AccountsSection: View {
 
     var body: some View {
         let cloud = model.isCloud
-        let removeLabel = cloud ? "Scollega" : "Rimuovi"
+        // Un account con SPID o CIE non è abbinato: si toglie da questo dispositivo, non dal server.
+        let unlinks = removing.map(model.isLinked) ?? false
+        let removalLabel = unlinks ? "Scollega" : "Rimuovi"
         ListGroup(showsHeader ? (cloud ? "Account Classeviva abbinati" : "Account") : nil, footer: footer) {
             ForEach(model.accounts) { account in
                 let isActive = !model.isDemo && account.id == model.activeAccountID
+                let linked = model.isLinked(account)
+                let removeLabel = linked ? "Scollega" : "Rimuovi"
                 HStack(spacing: 0) {
                     Button {
                         withAnimation { model.switchAccount(to: account.id) }
@@ -954,17 +965,17 @@ struct AccountsSection: View {
                         AccountRow(account: account, isActive: isActive)
                     }
                     .buttonStyle(.listRow)
-                    IconButton(cloud ? "minusCircle" : "trash", label: removeLabel) { removing = account }
+                    IconButton(linked ? "minusCircle" : "trash", label: removeLabel) { removing = account }
                         .padding(.trailing, 8)
-                        .help(cloud ? "Scollega l'account dal tuo account BCW" : "Rimuovi l'account e le sue credenziali da questo dispositivo")
+                        .help(linked ? "Scollega l'account dal tuo account BCW" : "Rimuovi l'account e le sue credenziali da questo dispositivo")
                 }
                 .contextMenu {
                     Button(role: .destructive) { removing = account } label: {
-                        Label(removeLabel, icon: cloud ? "minusCircle" : "trash")
+                        Label(removeLabel, icon: linked ? "minusCircle" : "trash")
                     }
                 }
             }
-            ButtonRow(cloud ? "Abbina un account Classeviva" : "Aggiungi account", icon: "userPlus", action: addAccount)
+            ButtonRow(cloud ? "Aggiungi un account Classeviva" : "Aggiungi account", icon: "userPlus", action: addAccount)
             if !model.isDemo {
                 // Uscendo dalla demo si torna a questo account.
                 ButtonRow("Prova la demo", icon: "sparkles") {
@@ -972,15 +983,15 @@ struct AccountsSection: View {
                 }
             }
         }
-        .m3Dialog("\(removeLabel) \(removing?.name ?? "l'account")?",
+        .m3Dialog("\(removalLabel) \(removing?.name ?? "l'account")?",
                   isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-                  message: cloud
+                  message: unlinks
                   ? "\(removing?.name ?? "L'account") non sarà più disponibile con l'account BCW \(model.cloud?.user.username ?? ""), su nessun dispositivo, e il suo orario verrà eliminato dal server. Il registro su Classeviva non cambia."
                   : "Le credenziali di questo account verranno rimosse da questo dispositivo.") {
             let account = removing
-            return [.cancel(), DialogAction(title: removeLabel, style: .destructive) {
+            return [.cancel(), DialogAction(title: removalLabel, style: .destructive) {
                 guard let account else { return }
-                if cloud {
+                if unlinks {
                     Task {
                         do {
                             try await model.unlinkAccount(account.id)
@@ -1006,7 +1017,8 @@ struct AccountsSection: View {
             return "Stai usando la demo: tocca un account per uscire e tornare ai tuoi dati."
         }
         if model.isCloud {
-            let base = "Gli account Classeviva abbinati all'account BCW \(model.cloud?.user.username ?? ""): li ritrovi accedendo con l'account BCW su qualsiasi dispositivo."
+            var base = "Gli account Classeviva abbinati all'account BCW \(model.cloud?.user.username ?? ""): li ritrovi accedendo con l'account BCW su qualsiasi dispositivo."
+            if model.accounts.contains(where: \.usesIdentity) { base += " Quelli con SPID o CIE restano solo su questo \(ThisDevice.name)." }
             return model.accounts.count > 1 ? "\(base) \(tap)" : base
         }
         return model.accounts.count > 1

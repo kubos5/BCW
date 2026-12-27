@@ -44,7 +44,7 @@ enum AppIconColor: String, CaseIterable, Identifiable {
         case .petrolio: "#1f7a80"
         case .blu: "#2f6db5"
         case .indaco: "#5b5bb0"
-        case .viola: "#8a4fb0"
+        case .viola: "#6750a4"
         case .rosa: "#b8456f"
         case .ardesia: "#5f6b7a"
         case .theme: nil
@@ -75,8 +75,8 @@ enum AppIconColor: String, CaseIterable, Identifiable {
             nearestCache[hex] = color
             return color
         }
-        guard let target = ColorEngine.shared.hueChroma(hex) else { return .mattone }
-        var best = AppIconColor.mattone
+        guard let target = ColorEngine.shared.hueChroma(hex) else { return .viola }
+        var best = AppIconColor.viola
         if target.chroma < 16 {
             best = .ardesia
         } else {
@@ -97,10 +97,10 @@ enum AppIconColor: String, CaseIterable, Identifiable {
     }
 
     /// Chiave del risultato salvato. Quelle delle versioni precedenti (`appIconNearestTint` con sei
-    /// colori, `appIconNearest` con dieci, `appIconThemeTint` con Grafite) davano colori che ora non
-    /// sono più i più vicini.
-    private static let nearestKey = "appIconThemeColor"
-    static let oldNearestKeys = ["appIconNearestTint", "appIconNearest", "appIconThemeTint"]
+    /// colori, `appIconNearest` con dieci, `appIconThemeTint` con Grafite, `appIconThemeColor` con il viola
+    /// di prima della 4.2) davano colori che ora non sono più i più vicini.
+    private static let nearestKey = "appIconThemeColor42"
+    static let oldNearestKeys = ["appIconNearestTint", "appIconNearest", "appIconThemeTint", "appIconThemeColor"]
     private static var nearestCache: [String: AppIconColor] = [:]
 }
 
@@ -108,8 +108,8 @@ enum AppIconColor: String, CaseIterable, Identifiable {
 struct AppIconChoice: Hashable {
     var color: AppIconColor
 
-    /// Icona principale (`AppIcon.icon`).
-    static let primary = AppIconChoice(color: .mattone)
+    /// Icona principale (`AppIcon.icon`): dalla 4.2 il viola, il colore di serie.
+    static let primary = AppIconChoice(color: .viola)
 
     /// Nome dell'icona alternativa (`AppIcons/<nome>.icon`, `nil` = icona principale). Gli stessi
     /// nomi vanno in `ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES` (progetto e `project.yml`).
@@ -177,8 +177,8 @@ enum AppIconPalette {
                              dark: AppIconScheme(background: 0x3E5373, text: 0xE2E5EF, bar: 0x769DD6)),
         .indaco: AppIconSchemes(light: AppIconScheme(background: 0xC2C1F9, text: 0x32313B, bar: 0x5555A9),
                                 dark: AppIconScheme(background: 0x4F4F74, text: 0xE7E4F0, bar: 0x9595D8)),
-        .viola: AppIconSchemes(light: AppIconScheme(background: 0xECC7FE, text: 0x373039, bar: 0x7E44A4),
-                               dark: AppIconScheme(background: 0x604A6D, text: 0xEDE2EE, bar: 0xB889D5)),
+        .viola: AppIconSchemes(light: AppIconScheme(background: 0xD4C3FD, text: 0x34313A, bar: 0x6750A4),
+                               dark: AppIconScheme(background: 0x574D72, text: 0xEAE3EF, bar: 0xA391D4)),
         .rosa: AppIconSchemes(light: AppIconScheme(background: 0xFAAFC4, text: 0x3C2F32, bar: 0xA4355F),
                               dark: AppIconScheme(background: 0x734552, text: 0xF6E0E4, bar: 0xE17C9C)),
         .ardesia: AppIconSchemes(light: AppIconScheme(background: 0xADD2FE, text: 0x2E333A, bar: 0x535F6E),
@@ -195,7 +195,7 @@ enum AppIconPalette {
     static let tintedBar: CGFloat = 0.6
 
     static func scheme(for color: AppIconColor, dark: Bool) -> AppIconScheme {
-        let schemes = color.palette ?? schemes[.mattone]!
+        let schemes = color.palette ?? schemes[.viola]!
         return dark ? schemes.dark : schemes.light
     }
 

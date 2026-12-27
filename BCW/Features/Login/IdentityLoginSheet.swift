@@ -61,13 +61,13 @@ struct IdentityLoginButton: View {
     }
 }
 
-/// Accedendo a un account BCW con account con SPID o CIE sul dispositivo: che fine fanno.
+/// Accedendo a un account BCW con account con SPID o CIE sul dispositivo: che cosa succede loro.
 struct IdentityCloudNote: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         if !model.isCloud, model.accounts.contains(where: \.usesIdentity) {
-            Text("Gli account in cui entri con SPID o CIE non si possono ancora abbinare: li ritrovi su questo \(WindowClass.isPad ? "iPad" : "iPhone") uscendo dall'account BCW.")
+            Text("Gli account in cui entri con SPID o CIE non si possono ancora abbinare: restano su questo \(ThisDevice.name), accanto a quelli abbinati.")
                 .font(.m3(12))
                 .foregroundStyle(Theme.secondaryInk)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -165,7 +165,9 @@ private struct IdentityLoginSheet: View {
                     point("globe", "Si apre il sito di Classeviva, che ti manda da SPID o CIE. BCW non vede e non salva i loro codici.")
                     point("users", "Se hai più figli, ripeti l'accesso per ognuno: sul sito scegli un profilo alla volta.")
                     point("refresh", "Circa ogni 30 giorni Classeviva può chiederti di rifarlo.")
-                    point("cloud", "L'account resta su questo \(WindowClass.isPad ? "iPad" : "iPhone"): per ora non si abbina a un account BCW e non va su Apple Watch.")
+                    point("cloud", model.isCloud
+                          ? "L'account resta su questo \(ThisDevice.name), accanto a quelli abbinati: per ora non si abbina all'account BCW, quindi non lo ritrovi sugli altri dispositivi né su Apple Watch."
+                          : "L'account resta su questo \(ThisDevice.name): per ora non si abbina a un account BCW e non va su Apple Watch.")
                 }
             }
             .padding(.horizontal, 20)

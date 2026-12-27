@@ -571,7 +571,7 @@ final class CompanionLink {
         var payload = CompanionPayload()
         let active = model.isDemo ? nil : model.activeAccount
         payload.accounts = CompanionAccounts(local: Self.sendableAccounts, cloud: model.cloud,
-                                             cloudAccounts: model.isCloud ? model.accounts : [],
+                                             cloudAccounts: model.accounts.filter(model.isLinked),
                                              active: active?.usesIdentity == true ? nil : active?.credentials)
         send(payload, message: true)
         // Con gli account anche gli orari salvati sul dispositivo.

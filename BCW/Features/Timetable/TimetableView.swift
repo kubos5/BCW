@@ -970,6 +970,39 @@ enum TimetableSelfTest {
             failures.append("simulatore: voti di prova non decodificati")
         }
 
+        // Viola di serie (4.2, come `Release42Test` di Android): chi ha ancora Mattone ci passa una volta sola.
+        let suite = "BCW-SELFTEST-colore"
+        func accent(after stored: String?) -> (first: String?, brickChosenLater: String?) {
+            guard let defaults = UserDefaults(suiteName: suite) else { return (nil, nil) }
+            defaults.removePersistentDomain(forName: suite)
+            defer { defaults.removePersistentDomain(forName: suite) }
+            defaults.set(stored, forKey: "accentColor")
+            ThemeStore.adoptNewDefaultAccent(in: defaults)
+            let first = defaults.string(forKey: "accentColor")
+            defaults.set("#a23e2f", forKey: "accentColor")
+            ThemeStore.adoptNewDefaultAccent(in: defaults)
+            return (first, defaults.string(forKey: "accentColor"))
+        }
+        for old in ["#a23e2f", "#A23E2F"] { check(accent(after: old).first == defaultAccent, "da Mattone al viola (\(old))") }
+        for other in ["#2f7d55", "#8a4fb0", "#123456"] { check(accent(after: other).first == other, "il colore \(other) resta") }
+        check(accent(after: nil).first == nil && accent(after: nil).brickChosenLater == "#a23e2f"
+            && accent(after: "#a23e2f").brickChosenLater == "#a23e2f", "Mattone scelto dopo resta")
+
+        // Icona dell'app: una per ogni colore proposto, la principale è quella di serie, i colori sono quelli del tema.
+        check(AppIconColor.nearest(to: defaultAccent) == .viola && AppIconChoice(color: .viola).assetName == nil, "icona di serie")
+        check(Set(accentPresets.map { AppIconColor.nearest(to: $0.hex) }).count == accentPresets.count, "un'icona per ogni colore proposto")
+        for color in AppIconColor.presets {
+            guard let accent = color.themeAccent, let icon = color.palette,
+                  let theme = ColorEngine.shared.build(signature: "\(accent)|tonalSpot|standard") else {
+                check(false, "icona \(color.rawValue) senza colori")
+                continue
+            }
+            for (colors, roles) in [(icon.light, theme.light), (icon.dark, theme.dark)] {
+                check([colors.background, colors.text, colors.bar] == ["primary-container", "on-surface", "brand"].map(roles.color),
+                      "colori dell'icona \(color.rawValue)")
+            }
+        }
+
         // Viste Lista e Calendario: un intervallo tra due eventi uguali di seguito li separa.
         let first = TimetableEntry(weekday: 1, start: 8 * 60, end: 9 * 60, title: "Matematica")
         let second = TimetableEntry(weekday: 1, start: 9 * 60, end: 10 * 60, title: "Matematica")

@@ -67,7 +67,7 @@ struct CompanionSettingsSection: View {
 
     private var appearance: some View {
         ListGroup("Aspetto") {
-            WatchAccentPicker(selection: stringBinding("accentColor", default: phoneValue("accentColor")?.string ?? accentPresets[0].hex))
+            WatchAccentPicker(selection: stringBinding("accentColor", default: phoneValue("accentColor")?.string ?? defaultAccent))
             SelectRow("Stile dei colori", icon: "colorStyle", selection: enumBinding("colorStyle", default: ColorStyle.tonalSpot),
                       options: ColorStyle.allCases.map { ($0, $0.title, nil) })
             SelectRow("Contrasto", icon: "contrast", selection: enumBinding("contrast", default: ContrastLevel.standard),

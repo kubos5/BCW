@@ -177,7 +177,7 @@ extension CompanionLink {
         guard let model else { return [] }
         var result: [CompanionTransferAccount] = []
         if let cloud = model.cloud {
-            let count = model.accounts.count
+            let count = model.accounts.filter(model.isLinked).count
             result.append(.init(id: "cloud", name: cloud.user.username,
                                 detail: "Account BCW con \(count) account Classeviva"))
         }
@@ -189,7 +189,10 @@ extension CompanionLink {
 
     /// Le iniziali che volano dall'iPhone all'orologio.
     var transferInitials: String? {
-        if let model, model.isCloud, let active = model.activeAccount { return active.initials }
+        if let model, model.isCloud {
+            let linked = model.accounts.filter(model.isLinked)
+            if let account = linked.first(where: { $0.id == model.activeAccountID }) ?? linked.first { return account.initials }
+        }
         return transferAccounts.first(where: { $0.initials != nil })?.initials ?? model.map { String($0.displayName.prefix(1)) }
     }
 }

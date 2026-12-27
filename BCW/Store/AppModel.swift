@@ -162,7 +162,6 @@ final class AppModel {
     /// La sessione dell'account BCW è arrivata dall'iPhone (solo su Apple Watch).
     private static let sharedCloudSessionKey = "companionSharedCloudSession"
     static let gradePaths = ["grades", "grades2324", "grades2"]
-    private static let identityNeedsLocal = "Gli account con SPID o CIE non si possono ancora abbinare a un account BCW."
 
     init() {
         cloudSync.model = self
@@ -186,12 +185,30 @@ final class AppModel {
     /// Account attivo salvato: separato per gli account del dispositivo e per l'account BCW.
     private var activeKey: String { cloud == nil ? Self.activeAccountKey : Self.activeCloudAccountKey }
 
+    /// Con l'account BCW gli account abbinati hanno il loro elenco nel Portachiavi; quelli con SPID o CIE
+    /// restano tra gli account del dispositivo, insieme a quelli con la password, che sono da parte finché non
+    /// si esce da BCW.
     private func saveAccounts() {
-        if cloud == nil {
+        guard cloud != nil else {
             Keychain.saveAccounts(accounts)
-        } else {
-            Keychain.saveCloudAccounts(accounts)
+            return
         }
+        Keychain.saveCloudAccounts(accounts.filter { !$0.usesIdentity })
+        let stored = Keychain.loadAccounts()
+        var next = stored
+        for account in accounts where account.usesIdentity {
+            if let index = next.firstIndex(where: { $0.id == account.id }) {
+                next[index] = account
+            } else {
+                next.append(account)
+            }
+        }
+        if next != stored { Keychain.saveAccounts(next) }
+    }
+
+    /// Gli account con SPID o CIE, che si vedono con e senza l'account BCW.
+    private func onDeviceAccounts() -> [SavedAccount] {
+        Keychain.loadAccounts().filter(\.usesIdentity)
     }
 
     // MARK: Sessione
@@ -233,7 +250,7 @@ final class AppModel {
             widgets.start(model: self)
         }
         cloud = Keychain.loadCloudSession()
-        accounts = cloud == nil ? Keychain.loadAccounts() : Keychain.loadCloudAccounts()
+        accounts = cloud == nil ? Keychain.loadAccounts() : Keychain.loadCloudAccounts() + onDeviceAccounts()
         // Con l'account BCW gli account abbinati arrivano dal server: intanto si usano quelli salvati.
         if cloud != nil { Task { await refreshCloud(force: true) } }
         // Cache delle versioni precedenti: ora ogni account (e la demo) ha la sua.
@@ -281,19 +298,17 @@ final class AppModel {
     /// Un accesso con SPID o CIE riuscito e già salvato, da aprire (`enter`) quando la pagina di Classeviva
     /// si è chiusa.
     struct IdentitySignIn {
-        fileprivate let accountID: String
+        let accountID: String
         fileprivate let session: ClassevivaClient
     }
 
     /// Accede con SPID o CIE: `pa` è il token che la pagina di Classeviva dà alla fine dell'accesso
-    /// (`IdentityLoginFlow`). Entra in un solo profilo, quello scelto sul sito. Senza una password l'account
-    /// resta solo su questo dispositivo: BCW-api non può verificarlo né usarlo altrove.
+    /// (`IdentityLoginFlow`). Entra in un solo profilo, quello scelto sul sito. L'account resta solo su questo
+    /// dispositivo, anche con l'account BCW (`SavedAccount.usesIdentity`).
     func signInWithIdentity(_ pa: String) async throws -> IdentitySignIn {
-        guard cloud == nil else { throw APIError.unavailable(Self.identityNeedsLocal) }
         let probe = ClassevivaClient(transport: makeTransport(), cacheNamespace: "login", credentials: nil)
         let response = try await probe.login(identityToken: pa)
         guard let stored = probe.credentials else { throw APIError.notAuthenticated }
-        guard cloud == nil else { throw APIError.unavailable(Self.identityNeedsLocal) }
         let account = upsertLocalAccount(stored, response: response)
         saveAccounts()
         return IdentitySignIn(accountID: account.id, session: probe)
@@ -306,14 +321,16 @@ final class AppModel {
     }
 
     /// Aggiunge o aggiorna un account del dispositivo. Passando da password a SPID o CIE (o viceversa) lo
-    /// stesso profilo resta lo stesso account, con il suo orario.
+    /// stesso profilo resta lo stesso account, con il suo orario. Con l'account BCW si cerca tra gli account del
+    /// dispositivo, non tra quelli abbinati: un profilo abbinato con la password resta com'è.
     private func upsertLocalAccount(_ credentials: Credentials, response: LoginResponse) -> SavedAccount {
         let name = [response.firstName, response.lastName].compactMap { $0 }.joined(separator: " ").nameCased
-        let index = accounts.firstIndex { $0.matches(credentials) }
-            ?? accounts.firstIndex {
+        let local = cloud == nil ? accounts : Keychain.loadAccounts()
+        let existing = local.first { $0.matches(credentials) }
+            ?? local.first {
                 ($0.usesIdentity || credentials.identity != nil) && $0.credentials.isSameProfile(as: credentials)
             }
-        guard let index else {
+        guard var account = existing else {
             let account = SavedAccount(credentials: credentials, name: name.isEmpty ? credentials.username : name)
             accounts.append(account)
             return account
@@ -321,25 +338,27 @@ final class AppModel {
         var stored = credentials
         // Con SPID o CIE non c'è un nome utente: resta quello di prima, da cui BCW Companion riconosce
         // l'account (`CompanionLink.profileKey`).
-        if credentials.identity != nil { stored.username = accounts[index].credentials.username }
-        accounts[index].credentials = stored
-        if !name.isEmpty { accounts[index].name = name }
-        return accounts[index]
+        if credentials.identity != nil { stored.username = account.credentials.username }
+        account.credentials = stored
+        if !name.isEmpty { account.name = name }
+        if let index = accounts.firstIndex(where: { $0.id == account.id }) {
+            accounts[index] = account
+        } else {
+            accounts.append(account)
+        }
+        return account
     }
 
     /// Classeviva ha rinnovato un accesso con SPID o CIE: quello vecchio può non valere più, quindi si salva
     /// subito.
     private func identityRenewed(_ identity: DigitalIdentity, account id: String, from source: ClassevivaClient?) {
-        // Con l'account BCW gli account del dispositivo sono da parte, ma il rinnovo può essere partito prima.
-        var list = cloud == nil ? accounts : Keychain.loadAccounts()
         // Nel frattempo l'utente può aver rifatto l'accesso: vale quello.
-        guard let index = list.firstIndex(where: { $0.id == id }), list[index].credentials.identity?.pa == identity.pa else { return }
-        list[index].credentials.identity = identity
-        Keychain.saveAccounts(list)
-        guard cloud == nil else { return }
-        accounts = list
+        guard let index = accounts.firstIndex(where: { $0.id == id }),
+              accounts[index].credentials.identity?.pa == identity.pa else { return }
+        accounts[index].credentials.identity = identity
+        saveAccounts()
         // Un'altra sessione dello stesso account (es. riaperto mentre il rinnovo era in corso).
-        if client !== source, activeAccountID == id, !isDemo { client?.credentials = list[index].credentials }
+        if client !== source, activeAccountID == id, !isDemo { client?.credentials = accounts[index].credentials }
     }
 
     /// Passa all'account appena aggiunto (o aggiornato) con la sessione usata per verificarlo.
@@ -405,7 +424,7 @@ final class AppModel {
         loginName = account.name
         timetable.load(owner: account.id)
         loadNoticeReminders(owner: account.id)
-        if cloud != nil { cloudSync.pullTimetable(account.id) }
+        cloudSync.pullTimetable(account.id)
         let client = ClassevivaClient(transport: makeTransport(), cacheNamespace: "live-\(account.id)",
                                       credentials: account.credentials)
         client.onIdentityRenewed = { [weak self, weak client] identity in
@@ -530,7 +549,11 @@ final class AppModel {
         if cloud != nil {
             // L'orario di un account abbinato è sul server: dal dispositivo se ne va con l'account.
             TimetableStore.removeData(owner: account.id)
-            cloudSync.forgetTimetable(account.id)
+            if account.usesIdentity {
+                Keychain.saveAccounts(Keychain.loadAccounts().filter { $0.id != id })
+            } else {
+                cloudSync.forgetTimetable(account.id)
+            }
         }
         accounts.removeAll { $0.id == id }
         saveAccounts()
@@ -591,8 +614,8 @@ final class AppModel {
         if !name.isEmpty { accounts[index].name = name }
         accounts[index].school = school
         saveAccounts()
-        if let cloud {
-            let account = accounts[index]
+        let account = accounts[index]
+        if let cloud, isLinked(account) {
             Task { try? await BCWAPI.updateAccount(token: cloud.token, id: account.id, name: account.name, school: account.school) }
         }
     }
@@ -654,6 +677,18 @@ final class AppModel {
 
     var isCloud: Bool { cloud != nil }
 
+    /// L'account è abbinato all'account BCW, che ne sincronizza l'orario (quelli con SPID o CIE non lo sono mai).
+    func isLinked(_ account: SavedAccount) -> Bool { cloud != nil && !account.usesIdentity }
+
+    /// L'account attivo è abbinato all'account BCW.
+    var isActiveLinked: Bool { activeAccount.map(isLinked) ?? false }
+
+    /// Spiegazione per la conferma di uscita dall'account BCW.
+    var cloudSignOutMessage: String {
+        let base = "Gli account Classeviva abbinati e i loro dati verranno rimossi da questo dispositivo. Restano nel tuo account BCW: li ritroverai accedendo di nuovo."
+        return accounts.contains(where: \.usesIdentity) ? "\(base) Quelli con SPID o CIE restano qui." : base
+    }
+
     /// Accede all'account BCW (o lo crea con `register`) e passa agli account Classeviva abbinati.
     /// Gli account del dispositivo non ancora abbinati finiscono in `localAccountsToLink`.
     func cloudSignIn(username: String, password: String, register: Bool) async throws {
@@ -661,8 +696,7 @@ final class AppModel {
                                               password: password, register: register)
         let remote = try await BCWAPI.accounts(token: session.token).compactMap(\.savedAccount)
         let local = cloud == nil ? Keychain.loadAccounts() : []
-        // Senza password (SPID o CIE) un account non si può abbinare: resta su questo dispositivo e torna
-        // uscendo dall'account BCW.
+        // Senza password (SPID o CIE) un account non si può abbinare: resta qui insieme a quelli abbinati.
         let candidates = local.filter { account in
             !account.usesIdentity && !remote.contains { $0.isSameProfile(as: account) }
         }
@@ -673,9 +707,10 @@ final class AppModel {
             self.cloudSync.reset()
             self.cloud = session
             Keychain.saveCloudSession(session)
-            self.accounts = remote
+            let onDevice = self.onDeviceAccounts()
+            self.accounts = remote + onDevice
             self.saveAccounts()
-            if let first = remote.first {
+            if let first = remote.first ?? onDevice.first(where: { $0.id == self.activeAccountID }) ?? onDevice.first {
                 self.activate(first)
             } else {
                 self.endSession()
@@ -758,7 +793,8 @@ final class AppModel {
     /// Allinea gli account abbinati a quelli del server (aggiunti o tolti da un altro dispositivo).
     private func applyRemoteAccounts(_ list: [SavedAccount]) {
         let active = isDemo ? nil : activeAccount
-        let removed = accounts.filter { account in !list.contains { $0.id == account.id } }
+        // Quelli con SPID o CIE non sono sul server: restano com'erano.
+        let removed = accounts.filter { account in !account.usesIdentity && !list.contains { $0.id == account.id } }
         var next: [SavedAccount] = []
         for remote in list {
             if var existing = accounts.first(where: { $0.id == remote.id }) {
@@ -770,6 +806,7 @@ final class AppModel {
                 next.append(remote)
             }
         }
+        next += accounts.filter(\.usesIdentity)
         if next != accounts {
             accounts = next
             saveAccounts()
@@ -780,7 +817,8 @@ final class AppModel {
             cloudSync.forgetTimetable(account.id)
         }
         // Password cambiata da un altro dispositivo: il prossimo accesso usa quella nuova.
-        if let active, let fresh = next.first(where: { $0.id == active.id }), fresh.credentials != active.credentials {
+        if let active, !active.usesIdentity, let fresh = next.first(where: { $0.id == active.id }),
+           fresh.credentials != active.credentials {
             client?.credentials = fresh.credentials
         }
         guard !isDemo else { return }
@@ -795,9 +833,10 @@ final class AppModel {
         }
     }
 
-    /// Scollega un account Classeviva dall'account BCW (con il suo orario sul server).
+    /// Scollega un account Classeviva dall'account BCW (con il suo orario sul server). Uno con SPID o CIE, che
+    /// non è abbinato, si toglie dal dispositivo e basta.
     func unlinkAccount(_ id: String) async throws {
-        guard let cloud else {
+        guard let cloud, !accounts.contains(where: { $0.id == id && $0.usesIdentity }) else {
             removeAccount(id)
             return
         }
@@ -813,7 +852,7 @@ final class AppModel {
     }
 
     /// Esce dall'account BCW: gli account abbinati, le loro cache e i loro orari spariscono dal
-    /// dispositivo (restano sul server) e tornano quelli salvati sul dispositivo.
+    /// dispositivo (restano sul server) e tornano quelli salvati sul dispositivo. Quelli con SPID o CIE restano.
     func cloudSignOut() async {
         guard let session = cloud else { return }
         // Le ultime modifiche in attesa partono prima di uscire (al massimo 3 secondi).
@@ -833,12 +872,13 @@ final class AppModel {
 
     private func leaveCloud(notice: String? = nil) {
         guard let session = cloud else { return }
-        let cloudAccounts = accounts
+        let cloudAccounts = accounts.filter { !$0.usesIdentity }
         cloudNotice = notice
         lastCloudUsername = session.user.username
         localAccountsToLink = []
         changeSession {
             guard self.cloud != nil else { return }
+            let current = self.activeAccountID
             if self.isDemo { self.leaveDemo() } else { self.resetData() }
             for account in cloudAccounts {
                 self.removeCaches(owner: account.id)
@@ -856,7 +896,9 @@ final class AppModel {
             #endif
             self.accounts = Keychain.loadAccounts()
             let storedID = UserDefaults.standard.string(forKey: Self.activeAccountKey)
-            if let next = self.accounts.first(where: { $0.id == storedID }) ?? self.accounts.first {
+            // Da un account con SPID o CIE, che c'era già, si resta lì.
+            if let next = self.accounts.first(where: { $0.id == current })
+                ?? self.accounts.first(where: { $0.id == storedID }) ?? self.accounts.first {
                 self.activate(next)
             } else {
                 self.endSession()

@@ -768,6 +768,13 @@ Nome: **BCW** = Better ClasseViVa (W al posto di VV). Ispirata a https://github.
   I colori si generano come sul web: JavaScriptCore esegue `Resources/Scripts/material-color-utilities.js` e
   `bcw-theme.js` (`BCWTheme.build`/`swatch`), risultato in cache in UserDefaults (`themeCache`). In `init` non
   configurare le barre di sistema (ricorsione su `ThemeStore.shared` → crash all'avvio).
+- Colore di serie (richiesta dell'utente, 4.2, come su Android): viola `#6750a4` (`defaultAccent`, "Viola (BCW)"), quello degli
+  screenshot della pagina di BCW; ha preso il posto del vecchio Viola (`#8a4fb0`) e l'ordine dell'elenco non cambia. I suoi ruoli
+  stanno in `ThemeDefaults` (cambiandolo si ricalcolano con `bcw-theme.js`) e in `WatchThemes.json`. Chi aggiorna con Mattone
+  (`#a23e2f`, il colore di serie di prima) passa al viola una volta sola per dispositivo (`accentColorDefaults42`,
+  `ThemeStore.adoptNewDefaultAccent`, prove nell'autotest dell'orario), anche se l'aveva scelto; scelto dopo, resta. Con l'account
+  BCW il cambio arriva agli altri dispositivi; entrando per la prima volta in un account fermo a Mattone vince il server.
+  Verificato sul simulatore aggiornando dalla build di prima: Mattone diventa viola, e rimesso a mano resta dopo il riavvio.
 - Font: `Resources/Fonts/GoogleSansFlex.ttf` (assi wght, opsz, ROND via CoreText), `Font.m3(size, weight:)`,
   `Font.m3(role)`, `Font.numeral`. Icone: Material Symbols Rounded come SVG template `m.<nome>` in
   `Assets.xcassets/Material` (`Icon`, `Image.m`, `Label(_:icon:)`). Forme: `MaterialShape`/`Shaped`, `LoadingIndicator`.
@@ -878,21 +885,22 @@ Nome: **BCW** = Better ClasseViVa (W al posto di VV). Ispirata a https://github.
 - 10 colori (`AppIconColor`, `AppIconPalette.schemes`), uno per colore d'accento proposto, con i ruoli di Material 3 del
   suo tema (Tonal Spot, contrasto standard, calcolati con `bcw-theme.js`; se cambiano i temi vanno ricalcolati, anche con
   `jsc` di JavaScriptCore sui due script, togliendo l'`export` come fa `ColorEngine`) come il logo dell'introduzione:
-  sfondo `primary-container`, scritta `on-surface`, barra `brand` (es. Mattone #FAAA9D/#3E2F2C/#A23E2F); con le icone
-  scure lo sfondo scuro di iOS (`automatic`, scelta dell'utente) con scritta e barra del tema scuro (#F9E0DC/#E28070). Con le icone colorate scritta bianca e barra grigia 0,6 (con 0,3 spariva quasi).
+  sfondo `primary-container`, scritta `on-surface`, barra `brand` (es. Viola #D4C3FD/#34313A/#6750A4); con le icone
+  scure lo sfondo scuro di iOS (`automatic`, scelta dell'utente) con scritta e barra del tema scuro (#EAE3EF/#A391D4). L'autotest
+  dell'orario controlla che siano quelli dei temi. Con le icone colorate scritta bianca e barra grigia 0,6 (con 0,3 spariva quasi).
   Grafite (3.2.1) è tolta: non corrisponde a un tema; un valore salvato sconosciuto torna al tema. Valori di `fill` accettati da actool:
   `automatic`, `system-dark` e i dizionari `solid`, `linear-gradient`, `automatic-gradient`, `orientation`; un valore
   sconosciuto fa fallire la compilazione.
-- Nomi: `AppIcon-<colore>` (`AppIconChoice.assetName`). Mattone è `AppIcon.icon` e si applica con
-  `setAlternateIconName(nil)`; le altre 9 stanno in `Resources/AppIcons/` (cartella sincronizzata, Xcode passa le
+- Nomi: `AppIcon-<colore>` (`AppIconChoice.assetName`). Dalla 4.2 Viola, il colore di serie, è `AppIcon.icon` e si applica con
+  `setAlternateIconName(nil)` (prima era Mattone, ora tra le alternative); le altre 9 stanno in `Resources/AppIcons/` (cartella sincronizzata, Xcode passa le
   `.icon` ad actool da sole) e i loro nomi vanno in `ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES` (pbxproj del target
   BCW, Debug e Release, e `project.yml`): senza, actool non le mette nell'Info.plist.
 - Tema dell'app (di serie): `AppIconColor.nearest(to:)` dà a ogni colore d'accento proposto il suo colore
-  (`themeAccent`, Mattone (BCW) → Mattone … Ardesia → Ardesia); per un colore scelto a mano Ardesia se è quasi grigio
+  (`themeAccent`, Mattone → Mattone … Viola (BCW) → Viola … Ardesia → Ardesia); per un colore scelto a mano Ardesia se è quasi grigio
   (croma HCT sotto 16), altrimenti il colore con la tonalità HCT (del suo accento) più vicina, senza Ardesia. Solo la
   tonalità: con la distanza nel piano tonalità-croma un azzurro finiva sul grigio. Il risultato per i colori a mano
-  resta in UserDefaults (`appIconThemeColor`; le chiavi vecchie `appIconNearestTint`, `appIconNearest` e
-  `appIconThemeTint` si tolgono all'avvio): calcolarlo carica JavaScriptCore, che all'avvio con un accento qualsiasi altrimenti non serve.
+  resta in UserDefaults (`appIconThemeColor42`; le chiavi vecchie `appIconNearestTint`, `appIconNearest`,
+  `appIconThemeTint` e `appIconThemeColor` si tolgono all'avvio): calcolarlo carica JavaScriptCore, che all'avvio con un accento qualsiasi altrimenti non serve.
 - Valori vecchi: i nomi dei colori della 3.1 (oro, petrolio, indaco, rosa, ardesia) sono di nuovo colori; all'avvio si
   tolgono `appIconAppearance` (3.2), `appIconShape` e `appIconDarkBackground` (3.1); un colore sconosciuto torna al
   tema. Chi aveva "Sempre scuro" passa all'icona normale (iOS mostra un avviso al primo avvio).
@@ -941,7 +949,9 @@ Nome: **BCW** = Better ClasseViVa (W al posto di VV). Ispirata a https://github.
   barra lastre separate); con "Tema dell'app" provando quattro accenti in Aspetto l'icona cambia una volta sola. Le 11
   della 3.2.1 controllate con `ictool` (Default e Dark) e cambiando icona dalla pagina. Le 10 della 3.3 (logo) controllate
   con `ictool` (Default, Dark, TintedDark), sulla Home del simulatore (iOS 27.2, icone chiare) e cambiando icona con
-  `-BCWIconTest blu` (l'avviso di iOS mostra la nuova icona); non provate sull'iPhone.
+  `-BCWIconTest blu` (l'avviso di iOS mostra la nuova icona); non provate sull'iPhone. Con la 4.2 (Viola principale, Mattone
+  tra le alternative): scelta di Mattone dalla pagina e dall'accento, ritorno al Viola, e aggiornamento da una build con
+  `AppIcon-viola` tra le alternative (iOS torna da sé alla principale, senza avviso).
 - Limiti verificati: con le icone colorate e trasparenti iOS tinge sempre l'icona: non si può forzare. Sul simulatore di
   iOS 26.3 l'avviso del cambio non si apre ("couldn't load upcall bundle principal class"): l'icona cambia ma
   `setAlternateIconName` risponde con un errore di I/O (il controllore lo riconosce da `alternateIconName`) e i cambi
@@ -1061,7 +1071,7 @@ Nome: **BCW** = Better ClasseViVa (W al posto di VV). Ispirata a https://github.
 - Impostazioni › Generale › Su GitHub ha tutti i collegamenti in tutte e due le build (scelta dell'utente: prima la
   build dell'App Store non aveva BCW per iOS, per le linee guida 3.1.1 di Apple).
 - Immagine promozionale dell'acquisto in app (App Store Connect, 1024 × 1024): `Config/AppStore/BCWPlus-1024.png`, il
-  marchio di BCW+ con il "+" nella forma sotto la scritta, nei colori di Mattone chiaro. Si rigenera con
+  marchio di BCW+ con il "+" nella forma sotto la scritta, nei colori del tema chiaro in uso. Si rigenera con
   `-BCWGeneratePlusImage <percorso.png>` (solo DEBUG, `PlusPromoImage`). La conferma di pagamento di iOS mostra
   l'icona dell'app e non si può cambiare dal codice.
 - Pagina dell'App Store (richiesta dell'utente, novembre 2026): tutto in `Config/AppStore/`. Testi (nome, sottotitolo,
@@ -1080,7 +1090,7 @@ Nome: **BCW** = Better ClasseViVa (W al posto di VV). Ispirata a https://github.
   Home con i widget e schermata di blocco con l'attività in diretta disegnate dalle viste vere. Si rigenerano così:
   catture della demo a 1320 × 2868 (iPhone 18 Pro Max) e 2064 × 2752 (iPad Pro 13") in `<cartella>/raw` con
   `simctl io … screenshot` (barra di stato con `simctl status_bar … override`, `-demoMode YES -BCWOnboarding NO
-  -BCWVariant appStore -BCWPlus unlocked -appIconColor mattone`: senza l'icona fissa, cambiando accento compare l'avviso
+  -BCWVariant appStore -BCWPlus unlocked -appIconColor viola`: senza l'icona fissa, cambiando accento compare l'avviso
   del cambio d'icona; aspettare 15–20 s, i Voti della demo arrivano tardi), poi
   `simctl launch … -BCWGenerateStoreAssets <cartella>` (`-BCWStoreAssetsOnly <testo>` per una parte). Nomi delle
   catture in `StoreSlide.phone`/`pad`. Per widget e attività `FrozenClock` (`Shared/FrozenClock.swift`, solo DEBUG)
@@ -1497,24 +1507,32 @@ provato da lui su Android). Nato sul ramo `v4.2-spid-cie`, ora in `v4.2`. Solo C
   spiegazione. L'account si salva dentro il foglio (`signInWithIdentity`), ma si apre (`enter`) a foglio chiuso: aprirlo
   cambia l'interfaccia sotto. Rientrando con SPID in un account che aveva la password resta lo stesso account, con orario e
   nome utente di prima (`CompanionLink.profileKey`).
-- Limiti: gli account con SPID o CIE stanno solo sul dispositivo. Non si abbinano all'account BCW (il server non può
-  verificarli: con l'account BCW il pulsante non c'è, e tornano uscendo) e non vanno su Apple Watch (due dispositivi si
-  toglierebbero la credenziale a vicenda). Niente anni precedenti né sessione del sito per i compiti (vogliono la password).
+- Con l'account BCW (richiesta dell'utente, 26 dicembre 2026, come su Android): un account con SPID o CIE si aggiunge anche lì e
+  sta nell'elenco accanto a quelli abbinati, ma solo su questo dispositivo, perché il server non può verificarlo
+  (`SavedAccount.usesIdentity`). `saveAccounts` lo tiene in `classeviva.accounts` con gli account del dispositivo (quelli con la
+  password restano da parte), non in `bcw.accounts`; l'elenco del server non lo toglie, il suo orario non si sincronizza e
+  uscendo da BCW resta, aperto se era quello in uso. Dove conta se un account è sul server usare `isLinked(_:)` o
+  `isActiveLinked`, non `isCloud`: per uno non abbinato c'è "Esci da questo account" al posto di "Scollega".
+- Limiti: gli account con SPID o CIE non vanno su Apple Watch (due dispositivi si toglierebbero la credenziale a vicenda). Niente anni precedenti né sessione del sito per i compiti (vogliono la password).
 - Avviso in cima a Dashboard e Voti (`RefreshBanner`, su Apple Watch in Altro): `AppModel.refreshMessage`, cioè `lastError`
   (rete, accesso) o le sezioni non aggiornate con il motivo (`RegisterSection.failureMessage`, `failures`), per esempio
   "Classeviva non ha aggiornato le assenze: «…». Il resto è aggiornato.". Prima si vedeva solo la risposta del server.
   Con l'accesso SPID o CIE scaduto (`identityExpired`) c'è "Accedi di nuovo", che apre il foglio da `RootView`
   (`IdentityLoginPresenter`).
 - Prove (solo DEBUG, `IdentityLoginTests.swift`): `-BCWIdentitySelfTest YES` (scambio, rinnovo, account salvati, navigazione,
-  CieID, testi dell'avviso; `BCW-SELFTEST PASS/FAIL`); `-BCWIdentityFake YES|expired|sections` con
-  `-BCWKeychainService prova`: Classeviva finto e una pagina di prova al posto del sito (con `expired` i rinnovi sono
-  rifiutati, con `sections` assenze e note non si aggiornano).
+  CieID, testi dell'avviso; `BCW-SELFTEST PASS/FAIL`), con `-BCWIdentityFake YES -BCWKeychainService autotest` anche gli
+  account insieme all'account BCW; `-BCWIdentityFake YES|expired|sections` con `-BCWKeychainService prova`: Classeviva finto, server
+  BCW finto (`BCWTestServer`: entra chiunque e trova un account abbinato) e una pagina di prova al posto del sito (con `expired`
+  i rinnovi sono rifiutati, con `sections` assenze e note non si aggiornano).
 - Verificato (dicembre 2026, Xcode 27.0): compilano `BCW`, `BCW App Store` e `BCWCompanion` (gli ultimi due solo compilati);
   autotest dell'accesso, dell'orario e dei widget PASS. Sull'iPhone 17 simulato (iOS 27.2): pulsante, spiegazione e sito vero
   di Classeviva fino a `eid.istruzione.it`, che chiede la scuola (nessun accesso fatto); con la pagina di prova domanda del
   sito, avvisi di CieID e dell'app del gestore mancanti, accesso, riga "SPID o CIE (beta)" in Account, accesso scaduto con
   "Accedi di nuovo" (l'account resta uno solo), sezioni non aggiornate, introduzione, Liquid Glass con tema scuro. Sull'iPad
   Pro 13" simulato accesso, spiegazione e pagina di prova.
+- Account con SPID o CIE insieme all'account BCW, verificato sull'iPhone 17 simulato (iOS 27.2) con i server finti: accesso
+  all'account BCW, "Aggiungi un account Classeviva" con SPID, elenco (trattino per quello abbinato, cestino per l'altro),
+  conferma di "Esci da BCW" e, dopo, l'account con SPID ancora aperto. Autotest PASS. Non provato con un account BCW vero.
 - Da verificare: un accesso vero con SPID e con CIE, andata e ritorno da CieID, scelta del gestore e la sua app, il rinnovo
   vero e l'accesso da rifare dopo circa 30 giorni, iPhone e iPad veri. Sull'iPad simulato, con il Mac molto carico, la pagina
   è rimasta bianca una volta finché non si è toccato "Ricomincia" (non nelle tre aperture dopo): causa non trovata.
