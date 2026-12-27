@@ -1,7 +1,7 @@
 import Network
 import SwiftUI
 
-/// "Da ricordare" in una comunicazione aperta (4.2): le date trovate da BCW, ognuna con la frase da cui viene e la
+/// "Da ricordare" in una comunicazione aperta (5.0): le date trovate da BCW, ognuna con la frase da cui viene e la
 /// campanella che la mette nella Dashboard e nel promemoria della sera prima. `readAttachments`: gli allegati non sono
 /// stati letti da soli (rete cellulare) e si possono leggere toccando.
 struct NoticeDatesGroup: View {

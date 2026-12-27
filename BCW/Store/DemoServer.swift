@@ -315,7 +315,7 @@ final class DemoTransport: Transport {
         return result
     }
 
-    /// Come scrivono davvero i docenti, per le funzioni intelligenti (`SmartAgenda`, 4.2): eventi segnati male, una
+    /// Come scrivono davvero i docenti, per le funzioni intelligenti (`SmartAgenda`, 5.0): eventi segnati male, una
     /// verifica spostata e una senza materia nei prossimi giorni di scuola. Non negli anni passati.
     private func smartAgenda(from: Date, to: Date) -> [[String: Any]] {
         let days = Array(schoolDays(from: referenceDate.adding(days: 1), to: referenceDate.adding(days: 40)).prefix(8))
@@ -497,7 +497,7 @@ final class DemoTransport: Transport {
         return day.longDay.lowercased()
     }
 
-    /// Circolari con scadenze vere, per provare "Da ricordare" (`NoticeReader`, 4.2).
+    /// Circolari con scadenze vere, per provare "Da ricordare" (`NoticeReader`, 5.0).
     private func smartNotice(_ index: Int) -> String? {
         switch index {
         case 0: "Si comunica che \(schoolDay(in: 16)) le classi terze parteciperanno all'uscita didattica al Museo della Scienza e della Tecnologia.\n\n"

@@ -100,7 +100,7 @@ final class AppModel {
     var grades: [Grade] { derivedGrades.value }
     var subjects: [Subject] { derivedSubjects.value }
     var lessonsByDay: [String: [Lesson]] { derivedLessons.value }
-    /// L'agenda come la mostra BCW (`SmartAgenda`, 4.2): verifiche segnate come eventi e viceversa, materie
+    /// L'agenda come la mostra BCW (`SmartAgenda`, 5.0): verifiche segnate come eventi e viceversa, materie
     /// ricavate, prove spostate, correzioni dell'utente. Con "Riconosci verifiche e compiti" spento è quella del
     /// registro.
     var agenda: [AgendaEvent] { derivedAgenda.value }

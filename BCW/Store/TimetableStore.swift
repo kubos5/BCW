@@ -805,7 +805,7 @@ struct TimetableDraft {
     /// Da quando a quando.
     var from: Date
     var to: Date
-    /// Con "Il modello guarda…" (4.2): `true` se le ore le ha decise lui, `false` se non ha risposto; `nil` senza.
+    /// Con "Il modello guarda…" (5.0): `true` se le ore le ha decise lui, `false` se non ha risposto; `nil` senza.
     var byModel: Bool?
 
     /// Chi l'ha ricavata, sotto i numeri dell'anteprima.

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Le impostazioni della generazione, nel foglio e nell'introduzione (disposizione della 4.2, richiesta dell'utente: non
+/// Le impostazioni della generazione, nel foglio e nell'introduzione (disposizione della 5.0, richiesta dell'utente: non
 /// più un elenco di opzioni una sotto l'altra). Prima, in grande, le due cose che servono sempre: quando comincia la
 /// prima ora e quanto dura. Attaccata sotto c'è la giornata che ne esce, dove si toccano i passaggi tra le ore per
 /// mettere gli intervalli. Il resto, che va quasi sempre bene com'è, sta in una frase con le scelte da toccare.

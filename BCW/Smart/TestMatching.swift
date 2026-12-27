@@ -17,7 +17,7 @@ extension TimetableEntry {
     }
 
     /// Collega le verifiche agli eventi della stessa materia: alla lezione scritta nel testo ("alla terza ora", dalla
-    /// 4.2), a quella in corso all'ora della verifica o alla prima della giornata. Senza una materia vale solo l'ora
+    /// 5.0), a quella in corso all'ora della verifica o alla prima della giornata. Senza una materia vale solo l'ora
     /// scritta, se indica una lezione sola.
     static func match(_ tests: [AgendaEvent], to entries: [TimetableEntry]) -> (matched: [UUID: [AgendaEvent]], unmatched: [AgendaEvent]) {
         var matched: [UUID: [AgendaEvent]] = [:]

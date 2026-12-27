@@ -1,7 +1,7 @@
 import Charts
 import SwiftUI
 
-// La previsione della media (4.2, richiesta dell'utente): il grafico dell'andamento continua con una linea tratteggiata
+// La previsione della media (5.0, richiesta dell'utente): il grafico dell'andamento continua con una linea tratteggiata
 // in un ventaglio, sotto c'è il collegamento alla pagina con i dati usati. Il calcolo è di `AverageForecast`.
 
 extension Forecast {

@@ -29,7 +29,7 @@ struct AttendanceCard: View {
     }
 }
 
-/// Le assenze dell'anno (4.1.2; in Assenze e ritardi dalla 4.2, richiesta dell'utente, come Android): i giorni di assenza finora, la parte dei
+/// Le assenze dell'anno (4.1.2; in Assenze e ritardi dalla 5.0, richiesta dell'utente, come Android): i giorni di assenza finora, la parte dei
 /// giorni di lezione in classe e da assente in una barra divisa e quante assenze restano prima del limite
 /// della scuola (di serie un quarto dei giorni di lezione; si cambia con la matita).
 private struct AttendanceSummary: View {

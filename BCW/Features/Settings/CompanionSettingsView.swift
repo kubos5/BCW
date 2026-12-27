@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Impostazioni › Companion: BCW Companion su Apple Watch (richiesta dell'utente, 4.2). Stato del
+/// Impostazioni › Companion: BCW Companion su Apple Watch (richiesta dell'utente, 5.0). Stato del
 /// collegamento, account da inviare all'orologio, impostazioni uguali all'iPhone o separate e, se separate,
 /// quelle dell'orologio; sempre le notifiche dell'orologio, che sono solo sue.
 ///

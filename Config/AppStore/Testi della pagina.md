@@ -21,10 +21,10 @@ Copyright
 
     2026 kubos5
 
-## Versione 4.2
+## Versione 5.0
 
 Le funzioni intelligenti (qui sotto, tra quelle di BCW+ e nelle note per la revisione) valgono dalla
-4.2: finché sull'App Store c'è una versione precedente vanno tolte.
+5.0: finché sull'App Store c'è una versione precedente vanno tolte.
 
 Testo promozionale (170 caratteri, 139; si cambia senza una nuova revisione)
 
@@ -137,7 +137,7 @@ Note per la revisione dell'acquisto
 
 ## Immagini
 
-Rifatte per la 4.2 nello stile della landing page (bcw.kubos5.com), con il colore `#6750A4`: catture nuove, niente viene dalle
+Rifatte per la 5.0 nello stile della landing page (bcw.kubos5.com), con il colore `#6750A4`: catture nuove, niente viene dalle
 immagini della 4.0. Solo titolo e immagine, con le cornici ufficiali di Apple e gli angoli di iOS.
 
 - `iPhone 6,9 pollici`: 10 screenshot 1320 × 2868 (il massimo per App Store Connect).

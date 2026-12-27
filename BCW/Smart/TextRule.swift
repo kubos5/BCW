@@ -1,6 +1,6 @@
 import Foundation
 
-// Le funzioni intelligenti (dalla 4.2) sono le stesse di BCW per Android: le regole qui dentro vanno tenute
+// Le funzioni intelligenti (dalla 5.0) sono le stesse di BCW per Android: le regole qui dentro vanno tenute
 // uguali a `data/smart` di BCW-android, prove comprese.
 
 /// Una parte di testo trovata da una regola. Le posizioni contano le unità UTF-16, come `NSString`.

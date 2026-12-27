@@ -1,7 +1,7 @@
 #if !APPSTORE
 import SwiftUI
 
-// Impostazioni › Debug › Modello (richiesta dell'utente, 4.2): che cosa si chiede al modello, con quali parametri e che
+// Impostazioni › Debug › Modello (richiesta dell'utente, 5.0): che cosa si chiede al modello, con quali parametri e che
 // cosa vede, da leggere, cambiare e provare. Le modifiche stanno in `SmartDebug` e valgono subito; ciò che BCW ha già
 // letto si rifà con "Rileggi tutto". Come il resto del menu di debug, nella build dell'App Store non viene compilato.
 

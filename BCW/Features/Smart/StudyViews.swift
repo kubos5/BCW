@@ -3,7 +3,7 @@ import SwiftUI
 /// Quanti argomenti si vedono prima di "Mostra tutti".
 private let few = 6
 
-/// "Cosa studiare" per una verifica (4.2): gli argomenti fatti dopo l'ultima verifica della materia, i compiti, il
+/// "Cosa studiare" per una verifica (5.0): gli argomenti fatti dopo l'ultima verifica della materia, i compiti, il
 /// materiale dei docenti e qualche ricerca pronta di video, esercizi e appunti.
 struct StudyView: View {
     @Environment(AppModel.self) private var model

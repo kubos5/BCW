@@ -38,7 +38,7 @@ nonisolated enum LiveActivityTapAction: String, Codable, Hashable, Sendable, Cas
 
 // MARK: - Barra
 
-/// Cosa segue la barra dell'attività (Impostazioni › Orario › Attività in diretta, 4.2, come "Avanzamento"
+/// Cosa segue la barra dell'attività (Impostazioni › Orario › Attività in diretta, 5.0, come "Avanzamento"
 /// di BCW per Android, stessa chiave `liveActivityProgress`).
 nonisolated enum LiveActivityProgress: String, Codable, Hashable, Sendable, CaseIterable {
     /// La fase in corso: la lezione, l'attesa o l'intervallo (come fino alla 4.1.2).

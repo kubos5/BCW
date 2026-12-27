@@ -14,9 +14,9 @@ struct AgendaEvent: Decodable, Identifiable, Hashable {
     let homeworkId: Int?
     /// File e link del docente di un compito del modulo Compiti (sono sul sito di Classeviva).
     let attachments: Int
-    /// Il tipo che dice il registro, o quello letto da BCW (`SmartAgenda`, dalla 4.2).
+    /// Il tipo che dice il registro, o quello letto da BCW (`SmartAgenda`, dalla 5.0).
     var kind = Kind.event
-    /// Come BCW ha letto l'evento, se è diverso da com'è sul registro (dalla 4.2): tipo, materia ricavata,
+    /// Come BCW ha letto l'evento, se è diverso da com'è sul registro (dalla 5.0): tipo, materia ricavata,
     /// spostamenti e domande. `nil` negli eventi che restano com'erano.
     var smart: SmartInfo?
     /// Un promemoria preso da una circolare della Bacheca: non è un evento del registro.
@@ -57,7 +57,7 @@ struct AgendaEvent: Decodable, Identifiable, Hashable {
         attachments = 0
     }
 
-    /// La data di una circolare che l'utente vuole ricordare, come evento dell'agenda (4.2).
+    /// La data di una circolare che l'utente vuole ricordare, come evento dell'agenda (5.0).
     init(notice: NoticeReminder) {
         let date = notice.date
         id = notice.id

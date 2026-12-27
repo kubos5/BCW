@@ -4,7 +4,7 @@ import FoundationXML
 #endif
 
 /// Anteprima semplificata dei documenti OpenDocument (LibreOffice, OpenOffice: odt, ods, odp, odg), gli unici
-/// file di testo, tabelle e diapositive che Quick Look non apre (4.2, come `OfficeDocument` di BCW per Android).
+/// file di testo, tabelle e diapositive che Quick Look non apre (5.0, come `OfficeDocument` di BCW per Android).
 /// Si legge solo il contenuto (testo con grassetto e corsivo, titoli, elenchi, tabelle, immagini, fogli e
 /// diapositive), non l'impaginazione, e se ne fa una pagina HTML. Niente esce dal telefono.
 ///

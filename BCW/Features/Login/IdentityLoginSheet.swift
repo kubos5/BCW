@@ -2,7 +2,7 @@ import SwiftUI
 import WebKit
 
 extension View {
-    /// "Entra con SPID o CIE" (4.2): il foglio con la pagina di Classeviva. L'account è già salvato quando
+    /// "Entra con SPID o CIE" (5.0): il foglio con la pagina di Classeviva. L'account è già salvato quando
     /// `signedIn` viene chiamato, a foglio chiuso: aprirlo (`AppModel.enter`) può cambiare tutta l'interfaccia
     /// sotto. `explains`: prima una breve spiegazione (non quando si rifà un accesso scaduto).
     func identityLogin(isPresented: Binding<Bool>, explains: Bool = true,

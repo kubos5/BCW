@@ -7,7 +7,7 @@ struct Credentials: Codable, Equatable {
     var password: String
     /// Profilo scelto (per gli account genitore con più figli).
     var ident: String?
-    /// L'accesso con SPID o CIE, che non ha una password (4.2).
+    /// L'accesso con SPID o CIE, che non ha una password (5.0).
     var identity: DigitalIdentity?
 
     /// Stesso profilo Classeviva (l'ident è unico), anche con nomi utente diversi.

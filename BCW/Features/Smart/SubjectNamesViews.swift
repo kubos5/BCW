@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// In cima a Materie: i nomi più corti che BCW propone, da guardare prima di usarli (4.2).
+/// In cima a Materie: i nomi più corti che BCW propone, da guardare prima di usarli (5.0).
 struct SubjectNamesCard: View {
     let names: [String]
     let hide: () -> Void

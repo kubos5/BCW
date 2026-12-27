@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Ricerca globale su compiti, voti, lezioni, comunicazioni, materiale e note. Capisce le frasi (`SmartQuery`, 4.2): ciò
+/// Ricerca globale su compiti, voti, lezioni, comunicazioni, materiale e note. Capisce le frasi (`SmartQuery`, 5.0): ciò
 /// che ha capito sta nei chip in cima ai risultati, che si tolgono con un tocco.
 struct SearchView: View {
     static let prompt = "Compiti, voti, altro…"

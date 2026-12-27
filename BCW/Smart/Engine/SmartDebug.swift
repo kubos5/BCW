@@ -8,7 +8,7 @@ enum SmartDebug {
     static func record(_ task: SmartTask?, engine: String, prompt: String, answer: String?, error: String?, duration: TimeInterval) {}
 }
 #else
-/// Impostazioni › Debug › Modello (richiesta dell'utente, 4.2): le domande al modello, i parametri e ciò che vede si
+/// Impostazioni › Debug › Modello (richiesta dell'utente, 5.0): le domande al modello, i parametri e ciò che vede si
 /// cambiano da qui e restano salvati, come le altre prove, finché non si tolgono. Le ultime domande con la loro risposta
 /// restano solo in memoria e solo se il menu di debug si vede: dentro ci sono i testi del registro.
 enum SmartDebug {

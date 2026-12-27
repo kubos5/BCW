@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Impostazioni › Orario › Attività in diretta (richiesta dell'utente, 4.1): avvio automatico, formato
-/// del tempo nella Dynamic Island, cosa segue la barra (4.2) e cosa fa un tocco sull'attività. Tutto solo su
+/// del tempo nella Dynamic Island, cosa segue la barra (5.0) e cosa fa un tocco sull'attività. Tutto solo su
 /// questo dispositivo.
 /// Con la scheda Orario nascosta l'attività è spenta (`LiveActivityManager`) e qui non si accende; la
 /// scelta resta e torna riaccendendo la scheda.
