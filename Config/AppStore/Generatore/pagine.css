@@ -1,0 +1,48 @@
+/* Le composizioni: misure in punti sulla base di ogni formato (la pagina si ingrandisce da sé). */
+body { overflow: hidden; }
+.art { --pad: 28px; }
+.center { left: 0; right: 0; text-align: center; }
+.sub { color: var(--muted); text-wrap: balance; }
+
+/* iPhone (base 440) */
+.iphone h2 { top: 66px; font-size: 50px; letter-spacing: -.005em; }
+.iphone .sub { top: 192px; padding: 0 44px; font-size: 21px; line-height: 1.4; }
+.iphone .group { top: 214px; left: 50%; transform: translateX(-50%); }
+.iphone .stage { left: 20px; right: 20px; top: 284px; bottom: -60px; overflow: hidden; }
+.iphone .stage > .phone { position: absolute; left: 50%; top: 32px; transform: translateX(-50%); }
+
+/* Schermata di blocco e Home, disegnate con lo sfondo di luce e i widget veri */
+.phone .screen.live { container-type: inline-size; --pt: calc(100cqw / 440); background: var(--bg); }
+.live .wall { position: absolute; inset: 0; width: 100%; height: 100%; }
+.live .bar { position: absolute; top: 2.4%; left: 0; right: 0; height: calc(var(--pt) * 24); color: #fff;
+  font: 600 calc(var(--pt) * 17)/calc(var(--pt) * 24) system-ui, -apple-system, sans-serif; }
+.live .bar b { position: absolute; left: calc(var(--pt) * 66); font-weight: 600; }
+.live .bar svg { position: absolute; right: calc(var(--pt) * 40); top: calc(var(--pt) * 5); height: calc(var(--pt) * 14); width: auto; }
+.live .clock { position: absolute; top: 10.2%; left: 0; right: 0; text-align: center; color: rgb(255 255 255 / .92); font-family: system-ui, -apple-system, sans-serif; }
+.live .clock small { display: block; font-size: calc(var(--pt) * 22); font-weight: 600; line-height: 1.2; }
+.live .clock b { display: block; font-size: calc(var(--pt) * 104); font-weight: 600; line-height: 1.02; letter-spacing: -.02em; }
+.widget { position: absolute; }
+.widget img { width: 100%; }
+.shadow { box-shadow: 0 24px 70px rgb(0 0 0 / .5); }
+
+.swatches { display: flex; justify-content: center; gap: 12px; }
+
+/* Apple Watch (base 208) */
+.awatch h2 { font-size: 19.5px; top: 14px; white-space: nowrap; }
+
+/* iPad (base 1376, orizzontale) */
+.ipad h2 { font-size: 92px; top: 58px; }
+.ipad .sub { top: 262px; padding: 0 300px; font-size: 26px; line-height: 1.4; }
+.ipad .tablet { left: 50%; top: 316px; transform: translateX(-50%); }
+.ipad-bar { position: absolute; z-index: 1; inset: 0 0 auto; height: 3.05%; background: var(--bar); color: #fff;
+  font: 600 calc(var(--w) * .0112)/calc(var(--w) * .0232) system-ui, -apple-system, sans-serif; }
+.ipad-bar b { margin: 0 calc(var(--w) * .0105) 0 calc(var(--w) * .0185); font-weight: 600; }
+.ipad-bar svg { position: absolute; right: calc(var(--w) * .018); top: calc(var(--w) * .0072); height: calc(var(--w) * .0092); }
+
+.logo { display: block; }
+
+.device { box-shadow: 0 0 0 1px rgb(255 255 255 / .07); }
+
+/* Il browser, come la finestra della landing page */
+.window { overflow: hidden; border: 7px solid #0c0a0e; border-radius: 32px; background: #0c0a0e; box-shadow: 0 0 0 1px rgb(255 255 255 / .07); }
+.window img { width: 100%; border-radius: 25px; }

@@ -137,30 +137,30 @@ Note per la revisione dell'acquisto
 
 ## Immagini
 
-- `iPhone 6,9 pollici`: 8 screenshot 1320 × 2868 (iPhone 18 Pro Max, 17 Pro Max, Air…).
-- `iPhone 6,3 pollici`: gli stessi a 1206 × 2622 (iPhone con Dynamic Island di misura media: la misura
-  obbligatoria).
-- `iPad 13 pollici`: 5 screenshot 2064 × 2752 (obbligatori, BCW gira anche sull'iPad).
-- `Header e ricerca`: gli asset creativi di iOS e iPadOS 27 (facoltativi), da caricare in App Store
-  Connect › versione › Informazioni sulla pagina del prodotto › Header e risultati della ricerca (o
-  nella Libreria degli asset). `header-3840x1646.png` è il banner in cima alla pagina (21:9): il
-  colore dell'icona e il logo grande (come quello di Duolingo), con forme di Material attorno;
-  `risultati-ricerca-3840x2560.png` l'immagine nei risultati della ricerca (3:2). Da caricare tutti e
-  due. `universale-5244x2950.png` (16:9, logo con frase e telefoni) è un'alternativa che vale per
-  tutti e due insieme ("Usa l'asset dell'header nei risultati della ricerca"): non serve se si
-  caricano gli altri due. L'essenziale sta nella zona sicura di Apple,
-  il resto si vede solo sugli schermi larghi; controllare con l'anteprima di App Store Connect. Senza
-  l'immagine per la ricerca l'App Store mostra screenshot ed eventi.
-- `Evento in-app`: scheda 1920 × 1080 e pagina dei dettagli 1080 × 1920, per un evento facoltativo
-  (per esempio "Aggiornamento importante" per BCW 4.0). In basso niente testo: lì l'App Store scrive
-  nome e descrizione dell'evento.
-- `Icona/AppIcon-1024.png` e `AppIcon-1024-scura.png`: l'icona chiara e scura con il vetro di iOS e gli
-  angoli trasparenti, per siti e social (esportate con `ictool`). In App Store Connect l'icona arriva
-  dalla build (`AppIcon.icon`), non si carica a parte.
-- `Revisione/BCWPlus-revisione.png`: la schermata di acquisto, da caricare come screenshot per la
-  revisione dell'acquisto in app (non compare sull'App Store).
-- Video di anteprima: facoltativi (15–30 secondi, 886 × 1920 per iPhone, 1200 × 1600 per iPad), non
-  fatti.
+Rifatte per la 4.2 nello stile della landing page (bcw.kubos5.com), con il colore `#6750A4`: catture nuove, niente viene dalle
+immagini della 4.0.
 
-Tutte le immagini sono PNG senza canale alfa. Si rigenerano con `-BCWGenerateStoreAssets` (vedi
-CLAUDE.md).
+- `iPhone 6,9 pollici`: 10 screenshot 1320 × 2868 (il massimo per App Store Connect).
+- `iPhone 6,3 pollici`: gli stessi a 1206 × 2622 (la misura obbligatoria).
+- `iPad 13 pollici`: 6 screenshot 2752 × 2064, in orizzontale (obbligatori, BCW gira anche sull'iPad).
+- `Apple Watch 46 mm`: 5 screenshot 416 × 496 di BCW Companion (obbligatori con un'app per l'orologio; una misura vale per tutti).
+- `Header e ricerca`: gli asset creativi di iOS e iPadOS 27 (facoltativi), da caricare in App Store Connect › versione ›
+  Informazioni sulla pagina del prodotto › Header e risultati della ricerca (o nella Libreria degli asset).
+  `header-3840x1646.png` è il banner in cima alla pagina, `risultati-ricerca-3840x2560.png` l'immagine nei risultati della
+  ricerca: da caricare tutti e due. `universale-5244x2950.png` vale per tutti e due insieme ("Usa l'asset dell'header nei risultati
+  della ricerca") e non serve se si caricano gli altri. Logo e titoli stanno nella zona sicura di Apple; controllare con
+  l'anteprima di App Store Connect.
+- `Evento in-app`: scheda 1920 × 1080 e pagina dei dettagli 1080 × 1920, per un evento facoltativo su BCW Companion. In basso
+  niente testo: lì l'App Store scrive nome e descrizione dell'evento.
+- `BCWPlus-1024.png`: l'immagine dell'acquisto in app.
+- `Icona`: `AppIcon-1024.png` e `AppIcon-1024-arrotondata.png` (angoli trasparenti) per siti e social; `AppIcon-viola.icon` è la
+  stessa icona per Icon Composer, pronta per quando il viola sarà il colore di serie anche su iOS. L'app usa ancora
+  `AppIcon.icon` (Mattone), ed è quella che arriva in App Store Connect con la build.
+- `Revisione/BCWPlus-revisione.png`: la schermata di acquisto, da caricare come screenshot per la revisione dell'acquisto in app
+  (non compare sull'App Store).
+- `Repository`: banner dei README di BCW e BCW-web (1920 × 480) e anteprime social di GitHub (1280 × 640, da caricare in
+  Settings › General › Social preview).
+- `Web`: icone e logo per BCW-web, negli stessi percorsi (`icons/`, `logo/`).
+- Video di anteprima: facoltativi (15–30 secondi, 886 × 1920 per iPhone, 1200 × 1600 per iPad), non fatti.
+
+Tutte le immagini da caricare sono PNG senza canale alfa. Si rigenerano con `Generatore` (vedi `Generatore/LEGGIMI.md`).

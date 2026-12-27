@@ -1,0 +1,78 @@
+/* Lo stile della landing page (BCW-lp, assets/css/site.css) per le immagini di BCW. */
+@font-face {
+  font-family: 'Google Sans Flex';
+  src: url('assets/GoogleSansFlex-latin-wdth-wght-ROND.woff2') format('woff2');
+  font-weight: 400 900; font-stretch: 100% 125%;
+}
+:root {
+  --bg: #1e1a20; --surface: #211f26; --surface-high: #2b2930; --surface-highest: #36343b;
+  --ink: #fff; --text: #e6e0e9; --muted: #cac4d0; --outline: #49454f;
+  --primary: #d0bcff; --button: #eaddff; --on-button: #4a4458; --tonal: #4a4458; --on-tonal: #e8def8;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); }
+body { color: var(--text); font: 400 18px/1.5 'Google Sans Flex', sans-serif; -webkit-font-smoothing: antialiased; }
+h1, h2, h3, p, figure { margin: 0; }
+img, svg, canvas { display: block; }
+
+.art { position: relative; overflow: hidden; width: 100vw; height: 100vh; background: var(--bg); }
+.art > .light { position: absolute; inset: 0; width: 100%; height: 100%; }
+.art > :not(.light) { position: absolute; }
+
+h1, h2, .big {
+  color: var(--ink); font-weight: 820; font-stretch: 110%; font-variation-settings: 'ROND' 50; line-height: 1.07;
+}
+h3 { color: var(--ink); font-weight: 750; font-stretch: 106%; font-variation-settings: 'ROND' 50; line-height: 1.15; }
+.accent { color: var(--primary); }
+.muted { color: var(--muted); }
+.brand {
+  color: var(--ink); font-weight: 900; font-stretch: 112%; font-variation-settings: 'ROND' 100;
+  letter-spacing: -.02em; line-height: 1;
+}
+
+/* Gruppo di pulsanti collegati: quello scelto diventa una pillola. */
+.group { display: flex; gap: 3px; }
+.group span {
+  display: grid; place-items: center; min-height: 40px; padding: 0 14px; border-radius: 9px;
+  background: var(--surface-high); color: var(--muted); font-size: 15px; font-weight: 600;
+}
+.group span:first-child { border-radius: 20px 9px 9px 20px; }
+.group span:last-child { border-radius: 9px 20px 20px 9px; }
+.group span.on { border-radius: 20px; background: var(--button); color: var(--on-button); }
+
+/* Dispositivi: la cornice scura della landing page, con gli angoli dello schermo dentro. */
+.device { --w: 320px; --edge: calc(var(--w) * .0225); position: relative; width: var(--w); background: #0c0a0e; }
+.device .screen { position: relative; overflow: hidden; }
+.device img { width: 100%; }
+.phone { padding: var(--edge); border-radius: calc(var(--w) * .158); }
+.phone .screen { border-radius: calc(var(--w) * .1355); aspect-ratio: 1320 / 2868; }
+.phone .screen::after {
+  content: ''; position: absolute; top: 1.47%; left: 50%; width: 28.6%; height: 3.87%; margin-left: -14.3%;
+  border-radius: 99px; background: #000;
+}
+.phone.bare .screen::after { content: none; }
+.tablet { padding: calc(var(--w) * .0085); border-radius: calc(var(--w) * .0305); }
+.tablet .screen { border-radius: calc(var(--w) * .022); }
+.watch { padding: calc(var(--w) * .062); border-radius: calc(var(--w) * .30); }
+.watch .screen { border-radius: calc(var(--w) * .235); aspect-ratio: 416 / 496; background: #000; }
+.watch::before {
+  content: ''; position: absolute; top: 24%; right: calc(var(--w) * -.036); width: calc(var(--w) * .055); height: 17%;
+  border-radius: calc(var(--w) * .022); background: #2b2930;
+}
+.watch::after {
+  content: ''; position: absolute; top: 53%; right: calc(var(--w) * -.012); width: calc(var(--w) * .03); height: 21%;
+  border-radius: calc(var(--w) * .012); background: #211f26;
+}
+
+/* Cursore espressivo di «E se prendessi…». */
+.slider { position: relative; height: 72px; --at: .8889; }
+.slider i { position: absolute; }
+.slider .done { left: 0; top: 8px; bottom: 8px; width: calc(100% * var(--at) - 10px); border-radius: 18px 4px 4px 18px; background: var(--button); }
+.slider .rest { right: 0; top: 8px; bottom: 8px; width: calc(100% * (1 - var(--at)) - 10px); border-radius: 4px 18px 18px 4px; background: var(--tonal); }
+.slider .handle { top: 0; bottom: 0; left: calc(100% * var(--at) - 3px); width: 6px; border-radius: 3px; background: var(--button); }
+
+.panel { border-radius: 48px; background: var(--surface-high); }
+.tonal { border-radius: 48px; background: var(--tonal); color: var(--on-tonal); }
+.swatch { display: grid; place-items: center; width: 60px; height: 60px; border-radius: 30px; }
+.swatch.on { border-radius: 18px; }
+.swatch svg { width: 28px; height: 28px; }

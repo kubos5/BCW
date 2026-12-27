@@ -1,0 +1,426 @@
+[
+ {
+  "file": "iPhone 6,9 pollici/01-dashboard.png",
+  "id": "iphone-registro",
+  "size": [
+   1320,
+   2868
+  ],
+  "scale": 3
+ },
+ {
+  "file": "iPhone 6,3 pollici/01-dashboard.png",
+  "id": "iphone-registro",
+  "size": [
+   1206,
+   2622
+  ],
+  "scale": 3
+ },
+ {
+  "file": "iPhone 6,9 pollici/02-voti.png",
+  "id": "iphone-voti",
+  "size": [
+   1320,
+   2868
+  ],
+  "scale": 3
+ },
+ {
+  "file": "iPhone 6,3 pollici/02-voti.png",
+  "id": "iphone-voti",
+  "size": [
+   1206,
+   2622
+  ],
+  "scale": 3
+ },
+ {
+  "file": "iPhone 6,9 pollici/03-e-se-prendessi.png",
+  "id": "iphone-prendessi",
+  "size": [
+   1320,
+   2868
+  ],
+  "scale": 3
+ },
+ {
+  "file": "iPhone 6,3 pollici/03-e-se-prendessi.png",
+  "id": "iphone-prendessi",
+  "size": [
+   1206,
+   2622
+  ],
+  "scale": 3
+ },
+ {
+  "file": "iPhone 6,9 pollici/04-orario.png",
+  "id": "iphone-orario",
+  "size": [
+   1320,
+   2868
+  ],
+  "scale": 3
+ },
+ {
+  "file": "iPhone 6,3 pollici/04-orario.png",
+  "id": "iphone-orario",
+  "size": [
+   1206,
+   2622
+  ],
+  "scale": 3
+ },
+ {
+  "file": "iPhone 6,9 pollici/05-attivita-in-diretta.png",
+  "id": "iphone-diretta",
+  "size": [
+   1320,
+   2868
+  ],
+  "scale": 3
+ },
+ {
+  "file": "iPhone 6,3 pollici/05-attivita-in-diretta.png",
+  "id": "iphone-diretta",
+  "size": [
+   1206,
+   2622
+  ],
+  "scale": 3
+ },
+ {
+  "file": "iPhone 6,9 pollici/06-widget.png",
+  "id": "iphone-widget",
+  "size": [
+   1320,
+   2868
+  ],
+  "scale": 3
+ },
+ {
+  "file": "iPhone 6,3 pollici/06-widget.png",
+  "id": "iphone-widget",
+  "size": [
+   1206,
+   2622
+  ],
+  "scale": 3
+ },
+ {
+  "file": "iPhone 6,9 pollici/07-cosa-studiare.png",
+  "id": "iphone-studiare",
+  "size": [
+   1320,
+   2868
+  ],
+  "scale": 3
+ },
+ {
+  "file": "iPhone 6,3 pollici/07-cosa-studiare.png",
+  "id": "iphone-studiare",
+  "size": [
+   1206,
+   2622
+  ],
+  "scale": 3
+ },
+ {
+  "file": "iPhone 6,9 pollici/08-bacheca.png",
+  "id": "iphone-bacheca",
+  "size": [
+   1320,
+   2868
+  ],
+  "scale": 3
+ },
+ {
+  "file": "iPhone 6,3 pollici/08-bacheca.png",
+  "id": "iphone-bacheca",
+  "size": [
+   1206,
+   2622
+  ],
+  "scale": 3
+ },
+ {
+  "file": "iPhone 6,9 pollici/09-colore.png",
+  "id": "iphone-colore",
+  "size": [
+   1320,
+   2868
+  ],
+  "scale": 3
+ },
+ {
+  "file": "iPhone 6,3 pollici/09-colore.png",
+  "id": "iphone-colore",
+  "size": [
+   1206,
+   2622
+  ],
+  "scale": 3
+ },
+ {
+  "file": "iPhone 6,9 pollici/10-apple-watch.png",
+  "id": "iphone-polso",
+  "size": [
+   1320,
+   2868
+  ],
+  "scale": 3
+ },
+ {
+  "file": "iPhone 6,3 pollici/10-apple-watch.png",
+  "id": "iphone-polso",
+  "size": [
+   1206,
+   2622
+  ],
+  "scale": 3
+ },
+ {
+  "file": "iPad 13 pollici/01-dashboard.png",
+  "id": "ipad-registro",
+  "size": [
+   2752,
+   2064
+  ],
+  "scale": 2
+ },
+ {
+  "file": "iPad 13 pollici/02-orario.png",
+  "id": "ipad-orario",
+  "size": [
+   2752,
+   2064
+  ],
+  "scale": 2
+ },
+ {
+  "file": "iPad 13 pollici/03-voti.png",
+  "id": "ipad-voti",
+  "size": [
+   2752,
+   2064
+  ],
+  "scale": 2
+ },
+ {
+  "file": "iPad 13 pollici/04-piano-di-studio.png",
+  "id": "ipad-studiare",
+  "size": [
+   2752,
+   2064
+  ],
+  "scale": 2
+ },
+ {
+  "file": "iPad 13 pollici/05-bacheca.png",
+  "id": "ipad-bacheca",
+  "size": [
+   2752,
+   2064
+  ],
+  "scale": 2
+ },
+ {
+  "file": "iPad 13 pollici/06-colore.png",
+  "id": "ipad-colore",
+  "size": [
+   2752,
+   2064
+  ],
+  "scale": 2
+ },
+ {
+  "file": "Icona/AppIcon-1024.png",
+  "id": "icona",
+  "size": [
+   1024,
+   1024
+  ],
+  "scale": 1
+ },
+ {
+  "file": "Icona/AppIcon-1024-arrotondata.png",
+  "id": "icona-tonda",
+  "size": [
+   1024,
+   1024
+  ],
+  "scale": 1,
+  "alpha": true
+ },
+ {
+  "file": "BCWPlus-1024.png",
+  "id": "plus",
+  "size": [
+   1024,
+   1024
+  ],
+  "scale": 1
+ },
+ {
+  "file": "Header e ricerca/header-3840x1646.png",
+  "id": "header",
+  "size": [
+   3840,
+   1646
+  ],
+  "scale": 2
+ },
+ {
+  "file": "Header e ricerca/risultati-ricerca-3840x2560.png",
+  "id": "ricerca",
+  "size": [
+   3840,
+   2560
+  ],
+  "scale": 2
+ },
+ {
+  "file": "Header e ricerca/universale-5244x2950.png",
+  "id": "universale",
+  "size": [
+   5244,
+   2950
+  ],
+  "scale": 2
+ },
+ {
+  "file": "Evento in-app/scheda-1920x1080.png",
+  "id": "evento-scheda",
+  "size": [
+   1920,
+   1080
+  ],
+  "scale": 1
+ },
+ {
+  "file": "Evento in-app/dettagli-1080x1920.png",
+  "id": "evento-dettagli",
+  "size": [
+   1080,
+   1920
+  ],
+  "scale": 1
+ },
+ {
+  "file": "Repository/banner-ios-1920x480.png",
+  "id": "banner-ios",
+  "size": [
+   1920,
+   480
+  ],
+  "scale": 1
+ },
+ {
+  "file": "Repository/banner-web-1920x480.png",
+  "id": "banner-web",
+  "size": [
+   1920,
+   480
+  ],
+  "scale": 1
+ },
+ {
+  "file": "Repository/anteprima-github-ios-1280x640.png",
+  "id": "social-ios",
+  "size": [
+   1280,
+   640
+  ],
+  "scale": 1
+ },
+ {
+  "file": "Repository/anteprima-github-web-1280x640.png",
+  "id": "social-web",
+  "size": [
+   1280,
+   640
+  ],
+  "scale": 1
+ },
+ {
+  "file": "Apple Watch 46 mm/01-adesso.png",
+  "id": "watch-adesso",
+  "size": [
+   416,
+   496
+  ],
+  "scale": 2
+ },
+ {
+  "file": "Apple Watch 46 mm/02-orario.png",
+  "id": "watch-orario",
+  "size": [
+   416,
+   496
+  ],
+  "scale": 2
+ },
+ {
+  "file": "Apple Watch 46 mm/03-compiti.png",
+  "id": "watch-compiti",
+  "size": [
+   416,
+   496
+  ],
+  "scale": 2
+ },
+ {
+  "file": "Apple Watch 46 mm/04-voti.png",
+  "id": "watch-voti",
+  "size": [
+   416,
+   496
+  ],
+  "scale": 2
+ },
+ {
+  "file": "Apple Watch 46 mm/05-anno.png",
+  "id": "watch-anno",
+  "size": [
+   416,
+   496
+  ],
+  "scale": 2
+ },
+ {
+  "file": "Revisione/BCWPlus-revisione.png",
+  "id": "revisione",
+  "size": [
+   1320,
+   2868
+  ],
+  "scale": 3
+ },
+ {
+  "file": "Web/icons/icon-512.png",
+  "id": "icona",
+  "size": [
+   512,
+   512
+  ],
+  "scale": 1
+ },
+ {
+  "file": "Web/icons/icon-192.png",
+  "id": "icona",
+  "size": [
+   192,
+   192
+  ],
+  "scale": 1
+ },
+ {
+  "file": "Web/icons/apple-touch-icon.png",
+  "id": "icona",
+  "size": [
+   180,
+   180
+  ],
+  "scale": 1
+ }
+]

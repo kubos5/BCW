@@ -1088,6 +1088,12 @@ Nome: **BCW** = Better ClasseViVa (W al posto di VV). Ispirata a https://github.
   `ProgressView(timerInterval:)` (in Release sono le stesse chiamate di prima). `pauseTime` non basta (il testo si
   ferma solo quando l'ora vera l'ha superata) e `ImageRenderer` non disegna la barra di UIKit (`UIProgressView`: al
   suo posto un rettangolo giallo con un segno di divieto).
+- Immagini della 4.2 (richiesta dell'utente, dicembre 2026: rifare tutti gli asset nello stile della landing page, senza basarsi su
+  quelli di prima, con il colore `#6750A4`): si compongono con `Config/AppStore/Generatore` (HTML e CSS in Chrome, comandi e
+  modo di rifare le catture nel suo `LEGGIMI.md`), non più con `-BCWGenerateStoreAssets`, che disegna ancora le immagini della 4.0
+  descritte qui sopra. Titoli brevi, su due righe con una virgola, come sulla landing; niente prezzi, indirizzi o "Classeviva" nelle
+  immagini. Quando il viola sarà di serie su iOS vanno cambiati anche l'icona (`Icona/AppIcon-viola.icon` è pronta) e
+  `WatchThemes.json`.
 - Testi: BCW è femminile ("Questa è BCW", "un'app non ufficiale … non è affiliata"). Versione e build in Impostazioni ›
   Generale, codici dell'account in carattere monospazio (`Font.mono`, `ValueRow(monospaced:)`).
 
