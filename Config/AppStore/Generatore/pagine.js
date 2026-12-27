@@ -26,7 +26,7 @@ const homeScreen = (w) => `<div class="device phone" style="--w:${w}px"><div cla
   ${widget('widget-adesso.png', 26, 276, 183.5, 183.5, 27)}${widget('widget-media.png', 230.5, 276, 183.5, 183.5, 27)}
   ${widget('widget-agenda-l.png', 26, 480, 388, 404.6, 27)}</div></div>`;
 const lockScreen = (w) => `<div class="device phone" style="--w:${w}px"><div class="screen live"><canvas class="wall" data-light='{"time":6,"scroll":0.35}'></canvas>
-  <div class="clock"><small>Mercoledì 3 febbraio</small><b>9:20</b></div></div></div>`;
+  <div class="clock"><small>Mercoledì 3 febbraio</small><b>9:41</b></div></div></div>`;
 
 /** La stessa schermata in cinque colori, a fasce oblique. */
 const BANDS = ['verde', 'blu', 'viola', 'rosa', 'arancio'];

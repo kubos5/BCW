@@ -18,7 +18,9 @@ Stanno in `catture/` e vengono tutte dalla demo, con il colore `#6750A4`, il tem
 - iPhone e iPad: `strumenti/cattura.sh ios <udid> dashboard.png 8`, con gli argomenti della pagina (`-BCWTab grades`,
   `-BCWOpenPage bacheca`, `-BCWTab timetable -BCWTimetableDemo YES`; vedi CLAUDE.md). iPhone 18 Pro Max e iPad Pro 13" girato in
   orizzontale. La barra di stato dell'iPhone si imposta con `simctl status_bar … override`; quella dell'iPad la disegna il generatore.
-- Widget e attività in diretta: ritagliati dalla galleria dell'app (`-BCWWidgetGallery YES`).
+- Widget e attività in diretta: ritagliati dalla galleria dell'app (`-BCWWidgetGallery YES`). Nella galleria l'attività
+  comincia sempre da 20 minuti: per vederla alle 09:41 con la lezione dalle 09:00 l'app parte alle 09:20 e l'ora salta avanti dopo
+  qualche secondo (`FAKE_JUMP` e `FAKE_JUMP_AFTER` di `orologio.c`).
 - Apple Watch: `strumenti/cattura.sh watch <udid> adesso.png 9`, con Apple Watch da 46 mm. `WatchThemes.json` non ha ancora
   `#6750A4`: per le catture il tema è stato aggiunto a una copia dell'app già compilata. L'ora in alto la scrive watchOS e non si può
   cambiare: la riscrive `strumenti/ora-watch.swift` (`swiftc`, poi `ora-watch <in> <out> 09:41`).
