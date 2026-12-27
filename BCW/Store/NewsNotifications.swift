@@ -205,7 +205,7 @@ enum NewsNotifications {
         if !fresh.isEmpty { UserDefaults.standard.set(Array((stored + fresh).suffix(maxSeen)), forKey: key) }
     }
 
-    /// Passando alla 4.2 BCW riconosce come verifiche eventi che c'erano già: la prima volta si ricordano senza
+    /// Passando alla 5.0 BCW riconosce come verifiche eventi che c'erano già: la prima volta si ricordano senza
     /// notificarli (una volta per account).
     @MainActor
     private static func markFirstReading(model: AppModel, owner: String) {
@@ -248,7 +248,7 @@ enum NewsNotifications {
         let today = Date().startOfDay
         return model.agenda.filter { $0.begin >= today }.compactMap { event in
             let subject = SubjectNames.inSentence(event.title)
-            // L'avviso di una verifica spostata o annullata (dalla 4.2 non conta più come una verifica).
+            // L'avviso di una verifica spostata o annullata (dalla 5.0 non conta più come una verifica).
             if case let .notice(cancelled, to)? = event.smart?.change {
                 let what = cancelled ? "annullata" : to.map { SmartText.elided("spostata al \($0.shortDay)") } ?? "rinviata"
                 return Item(id: event.id, title: "Verifica di \(subject) \(what)", body: event.notes,

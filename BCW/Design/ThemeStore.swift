@@ -4,7 +4,7 @@ import JavaScriptCore
 // MARK: - Opzioni dell'aspetto (Impostazioni › Aspetto, come nella versione web)
 
 /// Colori d'accento proposti, nell'ordine della versione web. Quello di serie è il viola, che ha preso il
-/// posto di quello di prima (`#8a4fb0`) e resta al suo posto nell'elenco (richiesta dell'utente, 4.2).
+/// posto di quello di prima (`#8a4fb0`) e resta al suo posto nell'elenco (richiesta dell'utente, 5.0).
 let accentPresets: [(hex: String, name: String)] = [
     ("#a23e2f", "Mattone"),
     ("#c0661b", "Arancio"),
@@ -18,7 +18,7 @@ let accentPresets: [(hex: String, name: String)] = [
     ("#5f6b7a", "Ardesia"),
 ]
 
-/// Il colore di serie dalla 4.2, quello degli screenshot della pagina di BCW (richiesta dell'utente).
+/// Il colore di serie dalla 5.0, quello degli screenshot della pagina di BCW (richiesta dell'utente).
 let defaultAccent = "#6750a4"
 
 /// Stili degli schemi dinamici di Material 3.
@@ -382,7 +382,7 @@ final class ThemeStore {
         regenerate(configuringBars: false)
     }
 
-    /// Dalla 4.2 il colore di serie è il viola: chi ha ancora Mattone, quello di prima, ci passa una volta sola
+    /// Dalla 5.0 il colore di serie è il viola: chi ha ancora Mattone, quello di prima, ci passa una volta sola
     /// (`accentColorDefaults42`, come `averageModeDefaults412`), anche se l'aveva scelto, come su Android; gli
     /// altri colori restano. Su un'installazione nuova il passaggio è già fatto, quindi Mattone scelto
     /// nell'introduzione resta. Con l'account BCW la sincronizzazione lo vede come una modifica fatta qui. Prima

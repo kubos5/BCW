@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Impostazioni › Companion: BCW Companion su Apple Watch (richiesta dell'utente, 4.2; dallo schizzo
+/// Impostazioni › Companion: BCW Companion su Apple Watch (richiesta dell'utente, 5.0; dallo schizzo
 /// dell'utente la card in cima). Dall'alto, in ordine d'importanza: come sta (`CompanionHero`, l'orologio
 /// disegnato e un riassunto), le impostazioni uguali all'iPhone o separate, le notifiche dell'orologio, che
 /// sono solo sue, e in fondo i dettagli. Senza BCW Companion sull'orologio, come averla e che cosa fa.

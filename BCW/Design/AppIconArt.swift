@@ -98,7 +98,7 @@ enum AppIconColor: String, CaseIterable, Identifiable {
 
     /// Chiave del risultato salvato. Quelle delle versioni precedenti (`appIconNearestTint` con sei
     /// colori, `appIconNearest` con dieci, `appIconThemeTint` con Grafite, `appIconThemeColor` con il viola
-    /// di prima della 4.2) davano colori che ora non sono più i più vicini.
+    /// di prima della 5.0) davano colori che ora non sono più i più vicini.
     private static let nearestKey = "appIconThemeColor42"
     static let oldNearestKeys = ["appIconNearestTint", "appIconNearest", "appIconThemeTint", "appIconThemeColor"]
     private static var nearestCache: [String: AppIconColor] = [:]
@@ -108,7 +108,7 @@ enum AppIconColor: String, CaseIterable, Identifiable {
 struct AppIconChoice: Hashable {
     var color: AppIconColor
 
-    /// Icona principale (`AppIcon.icon`): dalla 4.2 il viola, il colore di serie.
+    /// Icona principale (`AppIcon.icon`): dalla 5.0 il viola, il colore di serie.
     static let primary = AppIconChoice(color: .viola)
 
     /// Nome dell'icona alternativa (`AppIcons/<nome>.icon`, `nil` = icona principale). Gli stessi

@@ -251,7 +251,7 @@ Nome: **BCW** = Better ClasseViVa (W al posto di VV). Ispirata a https://github.
   homeworkDone, homeworkMarkedDone, teacherFiles, teacherLinks…}]}`, https://github.com/open-viva/endpoints#compiti).
   È documentato per l'API del sito (`rest/w1`, stessi percorsi di `rest/v1` ma con il cookie PHPSESSID), non per
   quella dell'app. `ClassevivaClient.homework()` prova in ordine `rest/v1` con il token (`homeworks/index`, poi `homeworks`,
-  4.2), `rest/w1` con il token e `rest/w1` con la sessione del sito (`ClassevivaWebSession`: accesso a `auth-p7/app/default/AuthApi4.php?a=aLoginPwd`
+  5.0), `rest/w1` con il token e `rest/w1` con la sessione del sito (`ClassevivaWebSession`: accesso a `auth-p7/app/default/AuthApi4.php?a=aLoginPwd`
   con le credenziali salvate, `aLoginSam` con l'ident per più profili; cookie solo in memoria, una sessione per
   client) e ricorda la prima che risponde (`BCW-HOMEWORK route=…` nella console in DEBUG; `-BCWHomeworkRoute
   app|appList|siteToken|siteSession` ne prova una sola). Ogni compito diventa un `AgendaEvent(homework:)` di tipo compito
@@ -768,7 +768,7 @@ Nome: **BCW** = Better ClasseViVa (W al posto di VV). Ispirata a https://github.
   I colori si generano come sul web: JavaScriptCore esegue `Resources/Scripts/material-color-utilities.js` e
   `bcw-theme.js` (`BCWTheme.build`/`swatch`), risultato in cache in UserDefaults (`themeCache`). In `init` non
   configurare le barre di sistema (ricorsione su `ThemeStore.shared` → crash all'avvio).
-- Colore di serie (richiesta dell'utente, 4.2, come su Android): viola `#6750a4` (`defaultAccent`, "Viola (BCW)"), quello degli
+- Colore di serie (richiesta dell'utente, 5.0, come su Android): viola `#6750a4` (`defaultAccent`, "Viola (BCW)"), quello degli
   screenshot della pagina di BCW; ha preso il posto del vecchio Viola (`#8a4fb0`) e l'ordine dell'elenco non cambia. I suoi ruoli
   stanno in `ThemeDefaults` (cambiandolo si ricalcolano con `bcw-theme.js`) e in `WatchThemes.json`. Chi aggiorna con Mattone
   (`#a23e2f`, il colore di serie di prima) passa al viola una volta sola per dispositivo (`accentColorDefaults42`,
@@ -891,7 +891,7 @@ Nome: **BCW** = Better ClasseViVa (W al posto di VV). Ispirata a https://github.
   Grafite (3.2.1) è tolta: non corrisponde a un tema; un valore salvato sconosciuto torna al tema. Valori di `fill` accettati da actool:
   `automatic`, `system-dark` e i dizionari `solid`, `linear-gradient`, `automatic-gradient`, `orientation`; un valore
   sconosciuto fa fallire la compilazione.
-- Nomi: `AppIcon-<colore>` (`AppIconChoice.assetName`). Dalla 4.2 Viola, il colore di serie, è `AppIcon.icon` e si applica con
+- Nomi: `AppIcon-<colore>` (`AppIconChoice.assetName`). Dalla 5.0 Viola, il colore di serie, è `AppIcon.icon` e si applica con
   `setAlternateIconName(nil)` (prima era Mattone, ora tra le alternative); le altre 9 stanno in `Resources/AppIcons/` (cartella sincronizzata, Xcode passa le
   `.icon` ad actool da sole) e i loro nomi vanno in `ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES` (pbxproj del target
   BCW, Debug e Release, e `project.yml`): senza, actool non le mette nell'Info.plist.
@@ -949,7 +949,7 @@ Nome: **BCW** = Better ClasseViVa (W al posto di VV). Ispirata a https://github.
   barra lastre separate); con "Tema dell'app" provando quattro accenti in Aspetto l'icona cambia una volta sola. Le 11
   della 3.2.1 controllate con `ictool` (Default e Dark) e cambiando icona dalla pagina. Le 10 della 3.3 (logo) controllate
   con `ictool` (Default, Dark, TintedDark), sulla Home del simulatore (iOS 27.2, icone chiare) e cambiando icona con
-  `-BCWIconTest blu` (l'avviso di iOS mostra la nuova icona); non provate sull'iPhone. Con la 4.2 (Viola principale, Mattone
+  `-BCWIconTest blu` (l'avviso di iOS mostra la nuova icona); non provate sull'iPhone. Con la 5.0 (Viola principale, Mattone
   tra le alternative): scelta di Mattone dalla pagina e dall'accento, ritorno al Viola, e aggiornamento da una build con
   `AppIcon-viola` tra le alternative (iOS torna da sé alla principale, senza avviso).
 - Limiti verificati: con le icone colorate e trasparenti iOS tinge sempre l'icona: non si può forzare. Sul simulatore di
@@ -978,7 +978,7 @@ Nome: **BCW** = Better ClasseViVa (W al posto di VV). Ispirata a https://github.
   simulatore (non ha il blocco dei dati): da provare sul telefono riavviandolo.
   `Features/Onboarding/Onboarding.swift` (stato, `isFirstRun`: nessun `onboardingCompleted`, niente account nel
   Portachiavi né demo, quindi chi aggiorna l'app non la vede) e `OnboardingView.swift` (passaggi `OnboardingStep`, dalla
-  4.2: 0 accoglienza, 1 colori, 2 interfaccia, 3 vista della Dashboard, 4 funzioni, 5 notifiche, 6 funzioni
+  5.0: 0 accoglienza, 1 colori, 2 interfaccia, 3 vista della Dashboard, 4 funzioni, 5 notifiche, 6 funzioni
   intelligenti, 7 modello, 8 Classeviva, 9 account BCW, 10 orario, 11 fine). Sta in
   `RootView` sopra tutto ma sotto `overlayHost`, quindi i dialoghi (abbinare gli account) ci vanno sopra.
 - Le scelte a due (Material 3 o Liquid Glass, Lista o Calendario) sono card grandi con un'anteprima stilizzata
@@ -1147,7 +1147,7 @@ Nome: **BCW** = Better ClasseViVa (W al posto di VV). Ispirata a https://github.
 
 ## Convenzioni
 - Versioni: ogni volta che cambia il numero di versione (`MARKETING_VERSION`, es. 4.0.1 → 4.1) va incrementato anche
-  il numero di build (`CURRENT_PROJECT_VERSION`, in tutte le configurazioni di app ed estensione). Con la 4.2 è 5.
+  il numero di build (`CURRENT_PROJECT_VERSION`, in tutte le configurazioni di app ed estensione). Con la 5.0 è 6.
 - Testi UI e commenti in italiano. Stile: liste segmentate, `StatusChip`, `FilterChip`, `StatTile` (anche in griglie
   collegate con `corners`), `GradeBadge`, `AverageRing`,
   `Pill` (stati su una riga, con versione abbreviata).
@@ -1475,13 +1475,13 @@ portate su richiesta dell'utente con le stesse chiavi. Solo scritto: non compila
   documenti del server che non ce l'hanno (versioni precedenti), così BCW-api non cambia. Menu "Vista e filtri" e
   introduzione cambiano la vista del layout in uso; Impostazioni › Dashboard le mostra tutte e due con "In uso ora".
 - Non portato: anteprima dei documenti di Office, RTF, CSV e iWork: su iOS c'è già Quick Look (OpenDocument e "Avanzamento"
-  dell'attività in diretta sono arrivati con la 4.2, vedi "Altre novità di Android (4.2)"). Freccia di "Obiettivo" a destra: iOS l'aveva già. Foto per il cerchio del tema: `ThemeReveal` cambia già subito se la foto manca.
+  dell'attività in diretta sono arrivati con la 5.0, vedi "Altre novità di Android (5.0)"). Freccia di "Obiettivo" a destra: iOS l'aveva già. Foto per il cerchio del tema: `ThemeReveal` cambia già subito se la foto manca.
   Build del Play Store e widget (4.1.1): solo Android.
 
-## Accesso con SPID e CIE e avviso delle sezioni (4.2)
+## Accesso con SPID e CIE e avviso delle sezioni (5.0)
 Richiesta dell'utente (dicembre 2026), portati da BCW per Android (rami `v4.2-spid-cie` di BCW-android e di BCW; l'accesso
-provato da lui su Android). Nato sul ramo `v4.2-spid-cie`, ora in `v4.2`. Solo Classeviva: didUP, Nuvola e Axios sono fuori dalla
-4.2. In beta (etichetta sul pulsante).
+provato da lui su Android). Nato sul ramo `v4.2-spid-cie`, ora in `v5.0`. Solo Classeviva: didUP, Nuvola e Axios sono fuori dalla
+5.0. In beta (etichetta sul pulsante).
 - Protocollo (come l'app ufficiale; non documentato): la pagina `web.spaggiari.eu/home/app/default/login_spid.php?mob=on`
   manda da SPID o CIE e finisce su `…/mspidauth.php`, dove si sceglie il profilo e compare il token (elemento con id o nome
   `spid-patoken`), oppure apre `eu.spaggiari.classevivastudente://spid-callback?spidToken=…` ("+" è un più). Dura circa un
@@ -1538,11 +1538,14 @@ provato da lui su Android). Nato sul ramo `v4.2-spid-cie`, ora in `v4.2`. Solo C
   vero e l'accesso da rifare dopo circa 30 giorni, iPhone e iPad veri. Sull'iPad simulato, con il Mac molto carico, la pagina
   è rimasta bianca una volta finché non si è toccato "Ricomincia" (non nelle tre aperture dopo): causa non trovata.
 
-## BCW Companion (Apple Watch, 4.2)
-Il ramo `v4.2` contiene tutto ciò che esce con la 4.2 (scelta dell'utente, 26 dicembre 2026): novità della 4.1.2, BCW
-Companion, funzioni intelligenti, accesso con SPID e CIE e gli altri ritocchi. Le correzioni per la 4.2 vanno lì.
-Richiesta dell'utente (dicembre 2026). Ramo `v4.2` (prima `v4.2-companion` e `claude/project-thread-ldmsph`), partito dalla 4.1.2:
-è la 4.2 (versione 4.2, build 5, scelta dell'utente). Sul Mac dell'utente sta nella cartella del progetto, non in un
+## BCW Companion (Apple Watch, 5.0)
+Il ramo `v5.0` contiene tutto ciò che esce con la 5.0 (scelta dell'utente, 26 dicembre 2026): novità della 4.1.2, BCW
+Companion, funzioni intelligenti, accesso con SPID e CIE e gli altri ritocchi. Le correzioni per la 5.0 vanno lì.
+Fino al 27 dicembre 2026 la 5.0 si chiamava 4.2: il numero è cambiato perché ha molte novità insieme (scelta
+dell'utente) e i rami `v4.2…` ora sono `v5.0…`. Le chiavi salvate `accentColorDefaults42` e `appIconThemeColor42` tengono
+il nome di prima: cambiandolo, il passaggio al viola si ripeterebbe dove è già stato fatto.
+Richiesta dell'utente (dicembre 2026). Ramo `v5.0` (prima `v4.2`, `v4.2-companion` e `claude/project-thread-ldmsph`), partito dalla 4.1.2:
+è la 5.0 (versione 5.0, build 6, scelta dell'utente). Sul Mac dell'utente sta nella cartella del progetto, non in un
 worktree (richiesta dell'utente, 21 dicembre 2026). Scritto senza Xcode; **compila** (Xcode 27.0, dicembre 2026), provato con la demo sul
 simulatore (vedi "Verificato" e "Da verificare" sotto). In futuro l'utente vuole rifarla anche per Wear OS.
 - Nome: "BCW Companion" quando si parla dell'app per l'orologio. Funzioni scelte dall'utente: orario completo in sola
@@ -1747,8 +1750,8 @@ di "Accedi con l'iPhone" resta quella di prima.
   Liquid Glass, in verticale e in orizzontale.
   Non provati: dispositivi veri, l'account BCW, un orologio non raggiungibile davvero (solo simulato).
 
-## Funzioni intelligenti (4.2)
-Richiesta dell'utente (dicembre 2026): portare su iOS tutte le funzioni intelligenti di BCW per Android. Nate sul ramo `v4.2-ai`, ora in `v4.2`. La
+## Funzioni intelligenti (5.0)
+Richiesta dell'utente (dicembre 2026): portare su iOS tutte le funzioni intelligenti di BCW per Android. Nate sul ramo `v4.2-ai`, ora in `v5.0`. La
 sezione 3.7 di `AGENTS.md` di BCW-android spiega principi, prove dei modelli e come è fatto Gemma alleggerito: valgono anche
 qui, e regole, domande ai modelli e chiavi sincronizzate vanno tenute uguali. Qui c'è solo ciò che è diverso o serve a
 lavorare su iOS.
@@ -1789,7 +1792,7 @@ lavorare su iOS.
   (`EngineError.paused`, non è un errore da mostrare); restano le regole, ciò che è già stato letto e il servizio online. Nel
   codice `engine` è il motore scelto anche in pausa (`hasAnswers`), `generator` quello a cui si può chiedere (`canWrite`).
   Prova: `-BCWLowPower YES` (solo DEBUG).
-- Impostazioni › Funzioni intelligenti (`SmartSettingsSection`, come Android 4.2): in alto la card di chi legge il registro, che
+- Impostazioni › Funzioni intelligenti (`SmartSettingsSection`, come Android 5.0): in alto la card di chi legge il registro, che
   apre la pagina "Modello" (`SmartModelView`: Solo regole, Sull'iPhone, Servizio online), poi le funzioni con un esempio
   (`FeatureTile`, testi in `SmartPreviews.swift`, gli stessi dell'introduzione) e le correzioni; senza BCW+ l'invito.
 - Download di Gemma (`DeviceModelStatus`): con la dimensione sconosciuta, in attesa del Wi-Fi o durante il controllo la barra è
@@ -1820,9 +1823,9 @@ lavorare su iOS.
 - Prove delle schermate (solo DEBUG): `-BCWAppleModel unsupported|turnedOff|preparing|ready` e `-BCWGemma
   missing|waiting|downloading|checking|ready|failed` fingono lo stato dei modelli.
 
-## Altre novità di Android (4.2)
-Richiesta dell'utente (26 dicembre 2026): portare su iOS tutte le novità di BCW per Android (4.1.1, 4.1.2, 4.2) che
-mancavano. Ora in `v4.2`. Le funzioni intelligenti stanno nella sezione qui sopra.
+## Altre novità di Android (5.0)
+Richiesta dell'utente (26 dicembre 2026): portare su iOS tutte le novità di BCW per Android (4.1.1, 4.1.2, 5.0) che
+mancavano. Ora in `v5.0`. Le funzioni intelligenti stanno nella sezione qui sopra.
 - Attività in diretta › Avanzamento (`Preferences.liveActivityProgress`, `LiveActivityProgress`, solo su questo dispositivo): di
   serie la fase in corso, altrimenti tutta la giornata. La giornata (`TimetableActivityDay` nello stato: solo durate e colori,
   al massimo 15 tratti; lo stato resta sotto i 4 KB, provato nell'autotest dei widget) è una fila di
@@ -1837,7 +1840,7 @@ mancavano. Ora in `v4.2`. Le funzioni intelligenti stanno nella sezione qui sopr
   token nuovo.
 - Non portato perché riguarda solo Android: Gemini Nano e AICore, build e acquisti del Play Store, firma, aggiornamenti
   dell'app da GitHub, revisione dei widget, gesto indietro predittivo, lettura dei PDF (su iOS c'è PDFKit). Restano fuori dalla
-  4.2, per scelta dell'utente, BCW Companion per Wear OS e gli altri registri.
+  5.0, per scelta dell'utente, BCW Companion per Wear OS e gli altri registri.
 - Verificato sul simulatore (iPhone 17, iOS 27.2, con la demo): con la barra di tutta la giornata e l'app chiusa, finita una
   lezione si riempie il tratto dopo, anche dove iOS non ridisegna più e testo e tempo restano alla fase finita ("0:00").
   `QLPreviewController.canPreview` è falso per odt e ods. Nell'anteprima OpenDocument il margine in fondo sta in `DocumentPage`

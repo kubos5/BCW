@@ -13,7 +13,7 @@ struct CompanionAccountsPresenter: ViewModifier {
     }
 }
 
-/// "Accedere su Apple Watch?" (dallo schizzo dell'utente, 4.2): l'account vola dall'iPhone all'Apple Watch
+/// "Accedere su Apple Watch?" (dallo schizzo dell'utente, 5.0): l'account vola dall'iPhone all'Apple Watch
 /// (`AccountTransferArt`), sotto che cosa parte e la conferma. Dopo "Invia" resta aperto: l'account arriva
 /// sull'orologio e, quando BCW Companion risponde, diventa il segno di spunta.
 private struct CompanionAccountsPopup: View {

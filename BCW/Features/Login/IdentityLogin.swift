@@ -3,7 +3,7 @@ import Observation
 import UIKit
 import WebKit
 
-/// L'accesso a Classeviva con SPID o CIE (4.2, in beta), cioè la pagina del sito di Classeviva che apre l'app
+/// L'accesso a Classeviva con SPID o CIE (5.0, in beta), cioè la pagina del sito di Classeviva che apre l'app
 /// ufficiale. Qui ci sono solo le regole della navigazione, le stesse di BCW per Android (`IdentityLogin.kt`);
 /// la pagina la apre `IdentityLoginFlow`. BCW legge soltanto il token che Classeviva scrive nell'ultima
 /// pagina, mai quelle di SPID, CIE o del Ministero.

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Pagine che si aprono da righe e menu presenti in più schede (4.2): "Cosa studiare" di una verifica e la
+/// Pagine che si aprono da righe e menu presenti in più schede (5.0): "Cosa studiare" di una verifica e la
 /// comunicazione di un promemoria si raggiungono dalla Dashboard, dall'Agenda, dalla ricerca e da Tu. Si aprono sopra
 /// la pagina in vista, nella sua stessa pila.
 enum PageRoute: Hashable {

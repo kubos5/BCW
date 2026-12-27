@@ -19,7 +19,7 @@ extension AppModel {
     /// libero (`TimetableStore.applyDraft`, richiesta dell'utente). Prima, dalla scheda Orario, le lezioni
     /// venivano spostate all'ora o alla mezz'ora più vicina.
     ///
-    /// Dalla 4.2 supplenze e attività di tutti diventano la materia del docente di quell'ora (`EffectiveSubjects`), i
+    /// Dalla 5.0 supplenze e attività di tutti diventano la materia del docente di quell'ora (`EffectiveSubjects`), i
     /// nomi lunghi delle materie si accorciano (`SubjectNames`) e, con un modello che scrive, le ore le decide lui
     /// (`TimetableEvidence`).
     func makeTimetableDraft(settings: GenerationSettings) async throws -> TimetableDraft {

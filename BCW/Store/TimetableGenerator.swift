@@ -12,8 +12,8 @@ import Foundation
 /// - se due materie occupano stabilmente la stessa ora (es. compresenze, gruppi divisi)
 ///   entrano entrambe e l'orario le mostra affiancate;
 /// - prima di contare, supplenze e attività di tutti tornano alla materia del docente di quell'ora
-///   (`EffectiveSubjects`, 4.2);
-/// - dove l'utente lo chiede, un modello sceglie tra le materie viste a quell'ora (`choices`, 4.2);
+///   (`EffectiveSubjects`, 5.0);
+/// - dove l'utente lo chiede, un modello sceglie tra le materie viste a quell'ora (`choices`, 5.0);
 /// - l'orario delle ore si ricava da inizio della prima ora e durata di un'ora.
 enum TimetableGenerator {
     struct Result {

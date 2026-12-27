@@ -83,7 +83,7 @@ struct SmartQuery: Equatable {
     var isCorrected: Bool { !corrections.isEmpty }
     var hasFilters: Bool { !kinds.isEmpty || !subjects.isEmpty || from != nil || to != nil || grades != nil }
 
-    /// La ricerca di prima della 4.2: il testo così com'è.
+    /// La ricerca di prima della 5.0: il testo così com'è.
     static func plain(_ query: String) -> SmartQuery {
         let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
         return SmartQuery(text: " \(query) ", phrase: query)

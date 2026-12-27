@@ -141,7 +141,7 @@ enum CompanionStatus: String, CaseIterable, Identifiable {
 extension CompanionWatchInfo {
     /// Per le prove con uno stato simulato (menu di debug, solo aspetto).
     static func sample(_ status: CompanionStatus) -> CompanionWatchInfo {
-        var info = CompanionWatchInfo(version: "4.2", build: "5")
+        var info = CompanionWatchInfo(version: "5.0", build: "6")
         guard status != .needsAccount else { return info }
         info.accountName = "Giulia Esposito"
         info.accountInitials = "GE"

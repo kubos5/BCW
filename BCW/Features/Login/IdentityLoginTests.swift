@@ -266,10 +266,10 @@ enum IdentityLoginTests {
         let account = SavedAccount(credentials: credentials, name: "Prova")
         let copy = (try? JSONEncoder().encode(account)).flatMap { try? JSONDecoder().decode(SavedAccount.self, from: $0) }
         check(copy?.credentials == credentials && copy?.id == account.id && copy?.usesIdentity == true, "account con SPID salvato")
-        // Gli account salvati prima della 4.2.
+        // Gli account salvati prima della 5.0.
         let old = Data(#"{"username":"prova","password":"segreta","ident":null}"#.utf8)
         let decoded = try? JSONDecoder().decode(Credentials.self, from: old)
-        check(decoded?.password == "segreta" && decoded?.identity == nil, "account di prima della 4.2")
+        check(decoded?.password == "segreta" && decoded?.identity == nil, "account di prima della 5.0")
     }
 
     private static func clearAccounts() {

@@ -395,7 +395,7 @@ struct StatusLine: View {
 /// su tutto il grafico, e le molle sovrapposte si accumulavano finché non si fermavano
 /// (scatti sempre più forti trascinando, segnalati dall'utente, 4.1).
 ///
-/// Dopo l'ultimo voto il grafico continua con la previsione (4.2): toccandola la si legge, e sotto si apre la
+/// Dopo l'ultimo voto il grafico continua con la previsione (5.0): toccandola la si legge, e sotto si apre la
 /// pagina con i dettagli.
 private struct TrendCard: View {
     @Environment(\.pageRouter) private var router

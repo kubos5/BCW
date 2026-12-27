@@ -220,7 +220,7 @@ final class Preferences {
         didSet { defaults.set(liveActivityTapAction.rawValue, forKey: "liveActivityTapAction") }
     }
     /// Cosa segue la barra dell'attività in diretta: di serie la fase in corso, altrimenti tutta la giornata
-    /// (4.2, come BCW per Android). Solo su questo dispositivo.
+    /// (5.0, come BCW per Android). Solo su questo dispositivo.
     var liveActivityProgress: LiveActivityProgress {
         didSet { defaults.set(liveActivityProgress.rawValue, forKey: "liveActivityProgress") }
     }
@@ -256,7 +256,7 @@ final class Preferences {
     var absenceLimits: [String: Int] {
         didSet { defaults.set(absenceLimits, forKey: "absenceLimits"); syncedChanged() }
     }
-    /// Funzioni intelligenti accese (4.2, Impostazioni › Funzioni intelligenti), tutte di serie. Si sincronizzano
+    /// Funzioni intelligenti accese (5.0, Impostazioni › Funzioni intelligenti), tutte di serie. Si sincronizzano
     /// una per una. Per sapere se una funzione c'è davvero, cioè anche con BCW+: `uses(_:)`.
     private(set) var smartFeatures: Set<SmartFeature>
     /// Correzioni dell'utente agli eventi dell'agenda (id dell'evento → tipo, giorno, materia o "com'è sul

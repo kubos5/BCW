@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Disegni di Apple Watch e iPhone in stile Material 3 Expressive (4.2, dagli schizzi dell'utente): in cima a
+// Disegni di Apple Watch e iPhone in stile Material 3 Expressive (5.0, dagli schizzi dell'utente): in cima a
 // Impostazioni › Companion e nel dialogo "Accedere su Apple Watch?". Solo per l'app per iPhone.
 
 /// Colori dei due dispositivi: sempre quelli del tema scuro, come i loro schermi, anche in tema chiaro.

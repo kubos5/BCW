@@ -19,7 +19,7 @@ enum RegisterSection: CaseIterable {
         }
     }
 
-    /// L'avviso per le sezioni non aggiornate (4.2, come BCW per Android): dice quali sono e perché. Prima si
+    /// L'avviso per le sezioni non aggiornate (5.0, come BCW per Android): dice quali sono e perché. Prima si
     /// vedeva solo la risposta del server (es. "Anno Scolastico non valido: 0") e sembrava che non funzionasse
     /// niente. Con `finished` l'aggiornamento è finito e si può dire che il resto è a posto.
     static func failureMessage(_ failures: [RegisterSection: String], finished: Bool) -> String? {

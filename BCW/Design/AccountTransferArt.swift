@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// L'animazione dell'accesso con l'iPhone (4.2, dallo schizzo dell'utente): una copia dell'account (le sue
+/// L'animazione dell'accesso con l'iPhone (5.0, dallo schizzo dell'utente): una copia dell'account (le sue
 /// iniziali, che sull'iPhone restano) si stacca dall'iPhone, a sinistra, vola lungo un arco cambiando forma e
 /// si posa sull'Apple Watch, a destra, dove diventa il segno di spunta. Solo nel dialogo dell'iPhone
 /// (`CompanionAccountsPopup`).

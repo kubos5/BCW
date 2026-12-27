@@ -21,10 +21,10 @@ Copyright
 
     2026 kubos5
 
-## Versione 4.2
+## Versione 5.0
 
 Le funzioni intelligenti (qui sotto, tra quelle di BCW+ e nelle note per la revisione) valgono dalla
-4.2: finché sull'App Store c'è una versione precedente vanno tolte.
+5.0: finché sull'App Store c'è una versione precedente vanno tolte.
 
 Testo promozionale (170 caratteri, 139; si cambia senza una nuova revisione)
 

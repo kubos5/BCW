@@ -970,7 +970,7 @@ enum TimetableSelfTest {
             failures.append("simulatore: voti di prova non decodificati")
         }
 
-        // Viola di serie (4.2, come `Release42Test` di Android): chi ha ancora Mattone ci passa una volta sola.
+        // Viola di serie (5.0, come `Release50Test` di Android): chi ha ancora Mattone ci passa una volta sola.
         let suite = "BCW-SELFTEST-colore"
         func accent(after stored: String?) -> (first: String?, brickChosenLater: String?) {
             guard let defaults = UserDefaults(suiteName: suite) else { return (nil, nil) }

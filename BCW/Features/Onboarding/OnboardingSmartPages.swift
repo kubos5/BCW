@@ -1,6 +1,6 @@
 import SwiftUI
 
-// L'introduzione delle funzioni intelligenti (4.2): dopo le notifiche e prima dell'accesso, così il download di un
+// L'introduzione delle funzioni intelligenti (5.0): dopo le notifiche e prima dell'accesso, così il download di un
 // modello comincia presto.
 
 /// Ciò che BCW fa da sola leggendo il registro: un esempio che cambia con gli interruttori, e le funzioni una per una.

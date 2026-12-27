@@ -3,10 +3,10 @@ import SwiftUI
 /// Sottopagine delle Impostazioni.
 enum SettingsPane: String, CaseIterable, Identifiable {
     case general, appearance
-    /// Ciò che BCW ricava dai testi del registro, con le regole o con un modello (4.2).
+    /// Ciò che BCW ricava dai testi del registro, con le regole o con un modello (5.0).
     case smart
     case grades, dashboard, timetable, notifications, accounts
-    /// BCW Companion su Apple Watch (4.2): solo sull'iPhone (`showsCompanion`).
+    /// BCW Companion su Apple Watch (5.0): solo sull'iPhone (`showsCompanion`).
     case companion
     /// Menu di debug: solo nella build GitHub (`showsDebug`).
     case debug

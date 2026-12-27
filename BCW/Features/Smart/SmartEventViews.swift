@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Gli eventi letti da BCW (4.2): l'icona accanto al titolo, le domande, le correzioni e ciò che si trova sotto una
+// Gli eventi letti da BCW (5.0): l'icona accanto al titolo, le domande, le correzioni e ciò che si trova sotto una
 // verifica. Tutto dipende da `AgendaEvent.smart`, che senza la funzione (o senza BCW+) non c'è.
 
 extension AppModel {
