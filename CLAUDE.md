@@ -1532,7 +1532,8 @@ provato da lui su Android). Nato sul ramo `v4.2-spid-cie`, ora in `v4.2`. Solo C
   Pro 13" simulato accesso, spiegazione e pagina di prova.
 - Account con SPID o CIE insieme all'account BCW, verificato sull'iPhone 17 simulato (iOS 27.2) con i server finti: accesso
   all'account BCW, "Aggiungi un account Classeviva" con SPID, elenco (trattino per quello abbinato, cestino per l'altro),
-  conferma di "Esci da BCW" e, dopo, l'account con SPID ancora aperto. Autotest PASS. Non provato con un account BCW vero.
+  conferma di "Esci da BCW" e, dopo, l'account con SPID ancora aperto. Autotest PASS. Sull'iPad Pro 13" simulato accesso, menu
+  dell'avatar e foglio "Aggiungi account" con il pulsante di SPID e CIE. Non provato con un account BCW vero.
 - Da verificare: un accesso vero con SPID e con CIE, andata e ritorno da CieID, scelta del gestore e la sua app, il rinnovo
   vero e l'accesso da rifare dopo circa 30 giorni, iPhone e iPad veri. Sull'iPad simulato, con il Mac molto carico, la pagina
   è rimasta bianca una volta finché non si è toccato "Ricomincia" (non nelle tre aperture dopo): causa non trovata.
