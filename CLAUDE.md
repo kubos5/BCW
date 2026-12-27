@@ -1092,7 +1092,10 @@ Nome: **BCW** = Better ClasseViVa (W al posto di VV). Ispirata a https://github.
   quelli di prima, con il colore `#6750A4`): si compongono con `Config/AppStore/Generatore` (HTML e CSS in Chrome, comandi e
   modo di rifare le catture nel suo `LEGGIMI.md`), non più con `-BCWGenerateStoreAssets`, che disegna ancora le immagini della 4.0
   descritte qui sopra. Titoli brevi, su due righe con una virgola, come sulla landing; niente prezzi, indirizzi o "Classeviva" nelle
-  immagini. Quando il viola sarà di serie su iOS vanno cambiati anche l'icona (`Icona/AppIcon-viola.icon` è pronta) e
+  immagini. Seconda richiesta: solo titolo e immagine (niente
+  selettori, riquadri o sottotitoli), dispositivi con le cornici ufficiali di Apple (la licenza vieta di pubblicarne i file: non sono nel
+  repository, vedi `LEGGIMI.md`), supercerchi solo nelle immagini di iOS, Dynamic Island, widget e Dock con le misure vere di iOS.
+  Quando il viola sarà di serie su iOS vanno cambiati anche l'icona (`Icona/AppIcon-viola.icon` è pronta) e
   `WatchThemes.json`.
 - Testi: BCW è femminile ("Questa è BCW", "un'app non ufficiale … non è affiliata"). Versione e build in Impostazioni ›
   Generale, codici dell'account in carattere monospazio (`Font.mono`, `ValueRow(monospaced:)`).

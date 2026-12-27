@@ -1,7 +1,7 @@
 # Generatore delle immagini
 
 Compone tutte le immagini di `Config/AppStore` con lo stile della landing page (bcw.kubos5.com): sfondo scuro con la luce viola,
-titoli in Google Sans Flex, gruppo di pulsanti, pannelli, telefono, tablet e orologio disegnati in CSS.
+titoli in Google Sans Flex, sotto il dispositivo con la sua cornice vera.
 
 ```bash
 node Config/AppStore/Generatore/render.mjs Config/AppStore
@@ -9,6 +9,25 @@ node Config/AppStore/Generatore/render.mjs Config/AppStore
 
 Con un secondo argomento compone solo le immagini il cui nome lo contiene (per esempio `"iPad"` o `"6,9 pollici/02"`). Servono
 Node 22 e Google Chrome. L'elenco dei file, con le misure, è in `immagini.json`; testi e composizioni sono in `pagine.js`.
+
+## Cornici
+
+iPhone, iPad e Apple Watch usano le cornici ufficiali di Apple (Apple Design Resources › Product Bezels,
+https://developer.apple.com/design/resources/). La licenza permette di usarle nelle immagini, non di ridistribuire i file: non
+sono nel repository (`cornici/` è ignorata da git) e vanno scaricate da lì, copiando questi PNG in `cornici/`:
+
+- `iphone.png`: Bezel-iPhone-18.dmg, `iPhone 18 Pro Max - Silver - Portrait.png`
+- `ipad.png`: Bezel-iPad-Pro-(M5).dmg, `iPad Pro (M5) 13" - Silver - Landscape.png`
+- `watch.png`: Bezel-Apple-Watch-Series-11-2025.dmg, `Apple Watch S11 - 46mm - Aluminum Silver + Sport Band Purple Fog.png`
+
+La posizione dello schermo in ogni file è in `base.css`: con un'altra cornice va misurata di nuovo. Niente ombre o riflessi
+aggiunti alle cornici (regole di Apple).
+
+## Angoli
+
+Nelle immagini di iOS gli angoli sono supercerchi come quelli di iOS (`corner-shape: superellipse()` con la classe `apple`); in
+quelle della versione web restano normali. Isola espansa, attività sulla schermata di blocco, widget e Dock hanno misure e raggi
+presi dal simulatore dell'iPhone 18 Pro Max (sono in `pagine.js`).
 
 ## Catture
 
@@ -21,6 +40,7 @@ Stanno in `catture/` e vengono tutte dalla demo, con il colore `#6750A4`, il tem
 - Widget e attività in diretta: ritagliati dalla galleria dell'app (`-BCWWidgetGallery YES`). Nella galleria l'attività
   comincia sempre da 20 minuti: per vederla alle 09:41 con la lezione dalle 09:00 l'app parte alle 09:20 e l'ora salta avanti dopo
   qualche secondo (`FAKE_JUMP` e `FAKE_JUMP_AFTER` di `orologio.c`).
+- Icone del Dock: ritagliate dalla Home del simulatore.
 - Apple Watch: `strumenti/cattura.sh watch <udid> adesso.png 9`, con Apple Watch da 46 mm. `WatchThemes.json` non ha ancora
   `#6750A4`: per le catture il tema è stato aggiunto a una copia dell'app già compilata. L'ora in alto la scrive watchOS e non si può
   cambiare: la riscrive `strumenti/ora-watch.swift` (`swiftc`, poi `ora-watch <in> <out> 09:41`).

@@ -3,7 +3,7 @@
 // L'elenco (nome, misure, pagina) sta in immagini.json; ogni pagina è `pagine.html#<id>`.
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,6 +12,9 @@ import { deflateSync, inflateSync } from 'node:zlib';
 const root = dirname(fileURLToPath(import.meta.url));
 const [out, filter = ''] = process.argv.slice(2);
 const jobs = JSON.parse(readFileSync(join(root, 'immagini.json'))).filter((j) => j.file.includes(filter) || j.id.includes(filter));
+// Le cornici di Apple non si possono pubblicare nel repository: vanno scaricate a parte (vedi LEGGIMI.md).
+const missing = ['iphone', 'ipad', 'watch'].filter((n) => !existsSync(join(root, 'cornici', `${n}.png`)));
+if (missing.length) { console.error(`Mancano le cornici ${missing.map((n) => `cornici/${n}.png`).join(', ')}: vedi LEGGIMI.md.`); process.exit(1); }
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2' };
 const server = createServer((req, res) => {
   const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname));

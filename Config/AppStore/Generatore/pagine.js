@@ -7,69 +7,86 @@ const INK = 'M-302.01 63.40Q-316.72 63.40 -327.32 52.80Q-337.92 42.20 -337.92 27
 const BAR = 'M162.33 174.08L162.33 174.08C162.33 186.31 152.42 196.22 140.19 196.22L-140.19 196.22C-152.42 196.22 -162.33 186.31 -162.33 174.08L-162.33 174.08C-162.33 161.86 -152.42 151.95 -140.19 151.95L140.19 151.95C152.42 151.95 162.33 161.86 162.33 174.08Z';
 const logo = (w, extra = '') => `<svg class="logo" viewBox="-338 -152 676 349" style="width:${w}px;${extra}"><path fill="#fff" d="${INK}"/><path fill="#d0bcff" d="${BAR}"/></svg>`;
 const shot = (n) => `catture/${n}`;
-const phone = (img, w, extra = '') => `<div class="device phone" style="--w:${w}px;${extra}"><div class="screen"><img src="${shot(img)}"></div></div>`;
-const tablet = (img, w, bar = '#1b181f') => `<div class="device tablet" style="--w:${w}px;--bar:${bar}"><div class="screen"><div class="ipad-bar"><b>09:41</b><span>mer 3 feb</span><svg viewBox="18 0 58 14" fill="#fff">${statusIcons.replace(/^<svg[^>]*>|<\/svg>$/g, '')}</svg></div><img src="${shot(img)}"></div></div>`;
-const watch = (img, w, extra = '') => `<div class="device watch" style="--w:${w}px;${extra}"><div class="screen"><img src="${shot(img)}"></div></div>`;
-const title = (a, b, cls = '') => `<h2 class="center ${cls}">${a}<br>${b}</h2>`;
-const TABS = ['Oggi', 'Voti', 'Orario', 'Bacheca', 'Widget'];
-const tabs = (on) => `<div class="group">${TABS.map((t) => `<span class="${t === on ? 'on' : ''}">${t}</span>`).join('')}</div>`;
+/** La cornice sta sopra la schermata e porta con sé i bordi neri e la Dynamic Island. */
+const device = (kind, bezel, w, content, cls = '') => `<div class="device ${kind}" style="--w:${w}px"><div class="screen ${cls}">${content}</div><img class="bezel" src="cornici/${bezel}.png"></div>`;
+const phoneWith = (w, content) => device('phone', 'iphone', w, content, 'live');
+const phone = (img, w) => phoneWith(w, `<img src="${shot(img)}">`);
+// iPadOS disegna nell'angolo in basso a destra la maniglia della finestra: qui non serve, si copre con il colore che ha attorno.
+const noHandle = '<svg viewBox="0 0 2752 2064" style="position:absolute;inset:0;width:100%"><path d="M2739 2009Q2736 2048 2697 2051" fill="none" stroke="#1b181f" stroke-width="12" stroke-linecap="round"/></svg>';
+const tablet = (img, w) => device('tablet', 'ipad', w, `<div class="ipad-bar"><b>09:41</b><span>mer 3 feb</span><svg viewBox="18 0 58 14" fill="#fff">${statusIcons.replace(/^<svg[^>]*>|<\/svg>$/g, '')}</svg></div><img src="${shot(img)}">${noHandle}`);
+const watch = (img, w) => device('watch', 'watch', w, `<img src="${shot(img)}">`);
+const title = (a, b, between = '<br>') => `<h2 class="center">${a}${between}${b}</h2>`;
 const check = '<svg viewBox="0 0 24 24"><path d="m5.500 12.500 4.500 4.500 9-10" fill="none" stroke="#2b2930" stroke-width="3.200" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const COLORS = ['#cfbdfe', '#a5c8ff', '#80d4da', '#92d5ab', '#e3c36c', '#ffb786', '#ffb4a7', '#ffb1c6'];
-const swatches = (size = 60, on = 0, extra = '') => `<div class="swatches" style="${extra}">${COLORS.map((c, i) => `<span class="swatch${i === on ? ' on' : ''}" style="background:${c};${size !== 60 ? `width:${size}px;height:${size}px;border-radius:${i === on ? size * .3 : size / 2}px` : ''}">${i === on ? check : ''}</span>`).join('')}</div>`;
+const swatches = (size = 60, on = 0, extra = '') => `<div class="swatches" style="${extra}">${COLORS.map((c, i) => `<span class="swatch${i === on ? ' on' : ''}" style="background:${c};${size !== 60 ? `width:${size}px;height:${size}px;border-radius:${i === on ? `calc(${size * .3}px*var(--sq))` : `${size / 2}px`}` : ''}">${i === on ? check : ''}</span>`).join('')}</div>`;
 
-/** Un widget vero (catture a 3 px per punto) in punti dello schermo da 440. */
-const widget = (name, x, y, w, h, r = 26) => `<div class="widget" style="left:calc(var(--pt)*${x});top:calc(var(--pt)*${y});width:calc(var(--pt)*${w});height:calc(var(--pt)*${h});border-radius:calc(var(--pt)*${r});overflow:hidden"><img src="${shot(name)}"></div>`;
-const statusBar = (time) => `<div class="bar"><b>${time}</b>${statusIcons}</div>`;
+/** Un pezzo della Home, in punti dello schermo da 440, con le misure prese da iOS sul simulatore. */
+const place = (x, y, w, h, r) => `left:calc(var(--pt)*${x});top:calc(var(--pt)*${y});width:calc(var(--pt)*${w});height:calc(var(--pt)*${h});border-radius:calc(var(--pt)*${r}*var(--sq));overflow:hidden`;
+const widget = (name, x, y, w, h) => `<div class="widget" style="${place(x, y, w, h, 28.6)}"><img src="${shot(name)}"></div><small class="label" style="left:calc(var(--pt)*${x});top:calc(var(--pt)*${y + h + 4.5});width:calc(var(--pt)*${w})">BCW</small>`;
+const icon = (name, x, y) => `<div class="widget" style="${place(x, y, 68, 68, 18.6)}"><img src="${shot(`icona-${name}.png`)}"></div>`;
+const statusBar = (time) => `<div class="bar">${time ? `<b>${time}</b>` : ''}${statusIcons}</div>`;
 
-const homeScreen = (w) => `<div class="device phone" style="--w:${w}px"><div class="screen live"><canvas class="wall" data-light='{"time":3,"scroll":0.1}'></canvas>${statusBar('09:41')}
-  ${widget('widget-orario-m.png', 26, 74, 388, 181.8, 27)}
-  ${widget('widget-adesso.png', 26, 276, 183.5, 183.5, 27)}${widget('widget-media.png', 230.5, 276, 183.5, 183.5, 27)}
-  ${widget('widget-agenda-l.png', 26, 480, 388, 404.6, 27)}</div></div>`;
-const lockScreen = (w) => `<div class="device phone" style="--w:${w}px"><div class="screen live"><canvas class="wall" data-light='{"time":6,"scroll":0.35}'></canvas>
-  <div class="clock"><small>Mercoledì 3 febbraio</small><b>9:41</b></div></div></div>`;
+const homeScreen = (w) => phoneWith(w, `<canvas class="wall" data-light='{"time":3,"scroll":0.1}'></canvas>${statusBar('09:41')}
+  ${widget('widget-orario-m.png', 31, 94, 378, 176.7)}
+  ${widget('widget-adesso.png', 31, 311, 176.7, 176.7)}${widget('widget-media.png', 232.3, 311, 176.7, 176.7)}
+  ${widget('widget-agenda-m.png', 31, 528, 378, 176.7)}
+  <span class="glass" style="${place(181, 763.5, 78, 30, 15)};border-radius:99px;corner-shape:round"><svg viewBox="0 0 12 12"><circle cx="5" cy="5" r="3.6"/><path d="m7.800 7.800 3 3"/></svg>Cerca</span>
+  <span class="glass" style="${place(17.6, 821.5, 404.8, 116.700, 39.4)}"></span>
+  ${icon('messaggi', 35, 846)}${icon('safari', 135.7, 846)}${icon('foto', 236.3, 846)}${icon('mappe', 337, 846)}`);
+const lockScreen = (w) => phoneWith(w, `<canvas class="wall" data-light='{"time":6,"scroll":0.35}'></canvas>${statusBar('')}
+  <div class="clock"><small>Mercoledì 3 febbraio</small><b>9:41</b></div>`);
+
+/** La Dynamic Island espansa come la disegna iOS sull'iPhone da 6,9 pollici: 412 × 154,3 punti a 14 dal bordo, angoli continui di 47,4.
+    Forma e posti dei pezzi sono misurati sul simulatore; i pezzi vengono dalla cattura alle 9:41 (galleria nell'app, 3 px per punto). */
+const piece = (x, y, w, h, dx, dy) => `<i style="left:${x + dx}px;top:${y + dy}px;width:${w}px;height:${h}px;background-position:${-x}px ${-y}px"></i>`;
+const L = 13 / 3, R = 115 / 3, UP = -22 / 3;
+const island = `<div class="island sq"><svg width="0" height="0"><filter id="nero" color-interpolation-filters="sRGB"><feComponentTransfer><feFuncR type="linear" slope="1.02" intercept="-.02"/><feFuncG type="linear" slope="1.02" intercept="-.02"/><feFuncB type="linear" slope="1.02" intercept="-.02"/></feComponentTransfer></filter></svg>
+  ${piece(20, 16, 62, 16, L, 11 / 3)}${piece(306, 16, 44, 16, R, 11 / 3)}
+  ${piece(19, 48, 172, 45, L, UP)}${piece(284, 51, 67, 38, R, UP)}
+  ${piece(19, 97, 40, 16, L, UP)}<b><u></u></b>${piece(311, 97, 40, 16, R, UP)}
+  ${piece(18, 118, 194, 28, L, UP)}</div>`;
 
 /** La stessa schermata in cinque colori, a fasce oblique. */
 const BANDS = ['verde', 'blu', 'viola', 'rosa', 'arancio'];
 const slices = (kind, w, from, lean = 9) => {
   const cut = (i) => (i <= 0 ? -20 : i >= BANDS.length ? 120 : i * 100 / BANDS.length);
-  return `<div class="device ${kind}" style="--w:${w}px"><div class="screen" data-clock="09:41   Mer 3 feb">${BANDS.map((n, i) => `<img src="${shot(`${from}-orario-${n}.webp`)}" style="${i ? 'position:absolute;inset:0;' : ''}clip-path:polygon(${cut(i) + lean}% 0,${cut(i + 1) + lean}% 0,${cut(i + 1) - lean}% 100%,${cut(i) - lean}% 100%)">`).join('')}</div></div>`;
+  return device(kind, 'iphone', w, BANDS.map((n, i) => `<img src="${shot(`${from}-orario-${n}.webp`)}" style="${i ? 'position:absolute;inset:0;' : ''}clip-path:polygon(${cut(i) + lean}% 0,${cut(i + 1) + lean}% 0,${cut(i + 1) - lean}% 100%,${cut(i) - lean}% 100%)">`).join(''));
 };
 
 const iphone = (html, options = {}) => ({ base: 440, cls: 'iphone', light: options, html });
-const panelSlide = (a, b, tab, img, options) => iphone(`${title(a, b)}${tabs(tab)}<div class="stage panel">${phone(img, 336)}</div>`, options);
+const PHONE = 364;
+/** Titolo e telefono intero, senza altro: lo stile di «Il registro, migliorato.» */
+const phoneSlide = (a, b, content, options) => iphone(`${title(a, b)}<div class="center-x" style="top:192px">${typeof content === 'function' ? content(PHONE) : phone(content, PHONE)}</div>`, options);
 
-const ipad = (head, img, options) => ({ base: 1376, cls: 'ipad', light: options, html: `${head}${tablet(img, 1216)}` });
+const ipad = (head, img, options) => ({ base: 1376, cls: 'ipad', light: options, html: `${head}<div class="center-x" style="top:136px">${tablet(img, 1140)}</div>` });
 
-const awatch = (head, img, options) => ({ base: 208, cls: 'awatch', light: options, html: `<h2 class="center">${head}</h2><div style="left:12px;top:46px">${watch(img, 184)}</div>` });
+const awatch = (head, img, options) => ({ base: 208, cls: 'awatch', light: options, html: `<h2 class="center">${head}</h2><div class="center-x case" style="top:-12px">${watch(img, 196)}</div>` });
 
 export const pages = {
-  'iphone-registro': iphone(`${title('Il registro,', 'migliorato.')}<p class="center sub">Compiti, verifiche ed eventi di domani, appena apri l'app.</p>
-    <div style="left:44px;top:304px">${phone('iphone-dashboard.webp', 352)}</div>`, { time: 0 }),
-  'iphone-voti': panelSlide('Le medie', 'che ti servono.', 'Voti', 'iphone-voti.webp', { time: 4, scroll: .5, power: .8 }),
+  'iphone-registro': phoneSlide('Il registro,', 'migliorato.', 'iphone-dashboard.webp', { time: 0 }),
+  'iphone-voti': phoneSlide('Le medie', 'che ti servono.', 'iphone-voti.webp', { time: 4, scroll: .5, power: .8 }),
   'iphone-prendessi': iphone(`<h2 class="center">E se prendessi<br>un <span class="accent">9</span>?</h2>
     <div class="slider" style="left:28px;right:28px;top:226px"><i class="done"></i><i class="rest"></i><i class="handle"></i></div>
     <p class="big center" style="top:328px;font-size:112px;line-height:1">7,08</p>
     <p class="center sub" style="top:452px">Scopri come cambia la media</p>
-    <div class="shadow" style="left:20px;top:516px;width:400px;border-radius:40px;overflow:hidden"><img src="${shot('scheda-prendessi.png')}" style="width:100%"></div>`, { time: 9, scroll: .15 }),
-  'iphone-orario': panelSlide("L'orario", 'si scrive da sé.', 'Orario', 'iphone-orario.webp', { time: 14, scroll: .6, power: .8 }),
-  'iphone-diretta': iphone(`<div style="left:20px;top:18px;width:400px;border-radius:62px;overflow:hidden"><img src="${shot('isola-estesa.png')}" style="width:100%"></div>
-    <h2 class="center" style="top:226px">La lezione,<br>in diretta.</h2>
-    <div style="left:50px;top:372px">${lockScreen(340)}</div>
-    <div class="shadow" style="left:18px;top:706px;width:404px;border-radius:28px;overflow:hidden"><img src="${shot('diretta-blocco.png')}" style="width:100%"></div>`, { time: 6, scroll: .1 }),
-  'iphone-widget': iphone(`${title('La giornata', 'sulla Home.')}${tabs('Widget')}<div style="left:36px;top:296px">${homeScreen(368)}</div>`, { time: 18, scroll: .4 }),
-  'iphone-studiare': iphone(`${title('Sai già', 'cosa studiare.')}<p class="center sub">Argomenti, compiti e materiale della prossima verifica, tutti insieme.</p>
-    <div style="left:44px;top:304px">${phone('iphone-studiare.webp', 352)}</div>`, { time: 22, scroll: .2 }),
-  'iphone-bacheca': panelSlide('Letto,', 'e firmato.', 'Bacheca', 'iphone-bacheca.webp', { time: 27, scroll: .55, power: .8 }),
-  'iphone-colore': iphone(`${title('Il colore,', 'lo scegli tu.')}${swatches(40, 0, 'left:0;right:0;top:218px;gap:9px')}
-    <div style="left:44px;top:304px">${slices('phone', 352, 'iphone')}</div>`, { time: 31, scroll: .2 }),
+    <div class="shadow sq" style="left:20px;top:516px;width:400px;border-radius:calc(40px*var(--sq));overflow:hidden"><img src="${shot('scheda-prendessi.png')}" style="width:100%"></div>`, { time: 9, scroll: .15 }),
+  'iphone-orario': phoneSlide("L'orario", 'si scrive da sé.', 'iphone-orario.webp', { time: 14, scroll: .6, power: .8 }),
+  'iphone-diretta': iphone(`${island}<h2 class="center" style="top:202px">La lezione,<br>in diretta.</h2>
+    <div class="center-x" style="top:334px">${lockScreen(PHONE)}</div>
+    <div class="shadow sq" style="left:20px;top:720px;width:400px;border-radius:calc(22px*var(--sq));overflow:hidden;background:#1b181f"><img class="sq" src="${shot('diretta-blocco.png')}" style="width:100%;border-radius:calc(28px*var(--sq))"></div>`, { time: 6, scroll: .1 }),
+  'iphone-widget': phoneSlide('La giornata', 'sulla Home.', homeScreen, { time: 18, scroll: .4 }),
+  'iphone-studiare': phoneSlide('Sai già', 'cosa studiare.', 'iphone-studiare.webp', { time: 22, scroll: .2 }),
+  'iphone-bacheca': phoneSlide('Letto,', 'e firmato.', 'iphone-bacheca.webp', { time: 27, scroll: .55, power: .8 }),
+  'iphone-colore': iphone(`${title('Il colore,', 'lo scegli tu.')}${swatches(40, 0, 'left:0;right:0;top:200px;gap:9px')}
+    <div class="center-x" style="top:258px">${slices('phone', 331, 'iphone')}</div>`, { time: 31, scroll: .2 }),
 
   // iPad, in orizzontale
-  'ipad-registro': ipad(title('Il registro,', 'migliorato.'), 'ipad-dashboard.webp', { time: 0 }),
-  'ipad-orario': ipad(title('Tutta la settimana,', 'davanti a te.'), 'ipad-orario.webp', { time: 9, scroll: .1 }),
-  'ipad-voti': ipad(title('Le medie', 'che ti servono.'), 'ipad-voti.webp', { time: 4, scroll: .3 }),
-  'ipad-studiare': ipad(title('Sai già', 'cosa studiare.'), 'ipad-piano.webp', { time: 22, scroll: .15 }),
-  'ipad-bacheca': ipad(title('Letto,', 'e firmato.'), 'ipad-bacheca.webp', { time: 14, scroll: .25 }),
-  'ipad-colore': ipad(title('Il colore,', 'lo scegli tu.'), 'ipad-aspetto.webp', { time: 31, scroll: .2 }),
+  'ipad-registro': ipad(title('Il registro,', 'migliorato.', ' '), 'ipad-dashboard.webp', { time: 0 }),
+  'ipad-orario': ipad(title('Tutta la settimana,', 'davanti a te.', ' '), 'ipad-orario.webp', { time: 9, scroll: .1 }),
+  'ipad-voti': ipad(title('Le medie', 'che ti servono.', ' '), 'ipad-voti.webp', { time: 4, scroll: .3 }),
+  'ipad-studiare': ipad(title('Sai già', 'cosa studiare.', ' '), 'ipad-piano.webp', { time: 22, scroll: .15 }),
+  'ipad-bacheca': ipad(title('Letto,', 'e firmato.', ' '), 'ipad-bacheca.webp', { time: 14, scroll: .25 }),
+  'ipad-colore': ipad(title('Il colore,', 'lo scegli tu.', ' '), 'ipad-aspetto.webp', { time: 31, scroll: .2 }),
 
   // Apple Watch e BCW Companion
   'watch-adesso': awatch('La lezione, ora.', 'watch-adesso.webp', { time: 0 }),
@@ -77,43 +94,41 @@ export const pages = {
   'watch-compiti': awatch('Compiti, fatti.', 'watch-agenda.webp', { time: 18 }),
   'watch-voti': awatch('Le medie, subito.', 'watch-grades.webp', { time: 27 }),
   'watch-anno': awatch("L'anno, a metà.", 'watch-calendario.webp', { time: 36 }),
-  'iphone-polso': iphone(`${title('Anche', 'al polso.')}<p class="center sub">BCW Companion porta orario, compiti e voti su Apple Watch.</p>
-    <div style="left:26px;top:292px">${watch('watch-adesso.webp', 268)}</div>
-    <div style="left:146px;top:622px">${watch('watch-grades.webp', 268)}</div>`, { time: 36, scroll: .2 }),
+  'iphone-polso': iphone(`${title('Anche', 'al polso.')}<div class="center-x" style="top:212px">${watch('watch-adesso.webp', 432)}</div>`, { time: 36, scroll: .2 }),
 
   // Marchio
   'icona': { base: 1024, light: { time: 0 }, html: logo(676, 'left:174px;top:360px') },
   'icona-piatta': { base: 1024, light: { power: 0, time: 0 }, html: logo(676, 'left:174px;top:360px') },
-  'icona-tonda': { base: 1024, html: `<div style="inset:0;border-radius:230px;overflow:hidden"><canvas class="light" data-light='{"time":0}' style="position:absolute;width:100%;height:100%"></canvas>${logo(676, 'position:absolute;left:174px;top:360px')}</div>`, clear: true },
+  'icona-tonda': { base: 1024, html: `<div class="sq" style="inset:0;border-radius:calc(230px*var(--sq));overflow:hidden"><canvas class="light" data-light='{"time":0}' style="position:absolute;width:100%;height:100%"></canvas>${logo(676, 'position:absolute;left:174px;top:360px')}</div>`, clear: true },
   'plus': { base: 1024, light: { time: 5, scroll: .1 }, html: `<p class="brand" style="left:0;right:0;top:386px;text-align:center;font-size:252px;white-space:nowrap">BCW<span class="accent" style="margin-left:.03em">+</span></p>` },
   'header': { base: 1920, light: { time: 0 }, html: logo(600, 'left:660px;top:256px') },
   'ricerca': { base: 1920, light: { time: 0 }, html: `<h2 class="center" style="top:388px;font-size:156px">Il registro,<br>migliorato.</h2>
-    <div style="left:330px;top:850px">${phone('iphone-voti.webp', 400)}</div><div style="left:1190px;top:850px">${phone('iphone-orario.webp', 400)}</div>
-    <div style="left:745px;top:770px"><div class="shadow" style="border-radius:68px">${phone('iphone-dashboard.webp', 430)}</div></div>` },
+    <div style="left:300px;top:850px">${phone('iphone-voti.webp', 440)}</div><div style="left:1180px;top:850px">${phone('iphone-orario.webp', 440)}</div>
+    <div style="left:725px;top:770px">${phone('iphone-dashboard.webp', 470)}</div>` },
   'universale': { base: 2622, light: { time: 0 }, html: `<h2 class="center" style="top:336px;font-size:106px">Il registro,<br>migliorato.</h2>
-    <div style="left:631px;top:640px">${tablet('ipad-dashboard.webp', 1360)}</div>
-    <div class="shadow" style="left:486px;top:800px;border-radius:62px">${phone('iphone-voti.webp', 390)}</div>
-    <div style="left:1790px;top:960px"><div class="shadow" style="border-radius:117px">${watch('watch-adesso.webp', 390)}</div></div>` },
+    <div style="left:601px;top:606px">${tablet('ipad-dashboard.webp', 1420)}</div>
+    <div style="left:470px;top:790px">${phone('iphone-voti.webp', 420)}</div>
+    <div style="left:1690px;top:830px">${watch('watch-adesso.webp', 480)}</div>` },
   'evento-scheda': { base: 1920, light: { time: 0 }, html: `<h2 style="left:150px;top:300px;font-size:132px">Ora,<br>anche<br>al polso.</h2>
-    <div style="left:1060px;top:130px">${watch('watch-adesso.webp', 560)}</div>` },
+    <div style="left:1030px;top:46px">${watch('watch-adesso.webp', 630)}</div>` },
   'evento-dettagli': { base: 1080, light: { time: 0 }, html: `<h2 class="center" style="top:170px;font-size:132px">Ora, anche<br>al polso.</h2>
-    <div style="left:240px;top:560px">${watch('watch-adesso.webp', 600)}</div>` },
+    <div style="left:120px;top:500px">${watch('watch-adesso.webp', 840)}</div>` },
 
   'revisione': { base: 440, html: `<img src="${shot('iphone-paywall.webp')}" style="inset:0;width:100%">` },
 
   // Repository e anteprime
   'banner-ios': { base: 1920, light: { time: 0 }, html: `<h2 style="left:120px;top:104px;font-size:104px">Il registro,<br>migliorato.</h2>
     <p class="sub" style="left:124px;top:346px;font-size:30px;text-wrap:nowrap">Per iPhone, iPad e Apple Watch.</p>
-    <div style="left:1000px;top:70px">${tablet('ipad-dashboard.webp', 760)}</div>
-    <div class="shadow" style="left:900px;top:130px;border-radius:38px">${phone('iphone-voti.webp', 240)}</div>
-    <div style="left:1610px;top:190px">${watch('watch-adesso.webp', 220)}</div>` },
+    <div style="left:990px;top:52px">${tablet('ipad-dashboard.webp', 790)}</div>
+    <div style="left:890px;top:130px">${phone('iphone-voti.webp', 250)}</div>
+    <div style="left:1590px;top:84px">${watch('watch-adesso.webp', 290)}</div>` },
   'banner-web': { base: 1920, light: { time: 0 }, html: `<h2 style="left:120px;top:104px;font-size:104px">Il registro,<br>nel browser.</h2>
     <p class="sub" style="left:124px;top:346px;font-size:30px;text-wrap:nowrap">Nulla da installare.</p>
     <div class="window" style="left:930px;top:70px;width:880px"><img src="${shot('web.webp')}"></div>` },
   'social-ios': { base: 1280, light: { time: 0 }, html: `<h2 class="center" style="top:104px;font-size:104px">Il registro,<br>migliorato.</h2>
-    <div style="left:300px;top:380px">${tablet('ipad-dashboard.webp', 680)}</div>
-    <div class="shadow" style="left:216px;top:420px;border-radius:32px">${phone('iphone-voti.webp', 200)}</div>
-    <div style="left:880px;top:440px">${watch('watch-adesso.webp', 190)}</div>` },
+    <div style="left:290px;top:366px">${tablet('ipad-dashboard.webp', 700)}</div>
+    <div style="left:206px;top:420px">${phone('iphone-voti.webp', 210)}</div>
+    <div style="left:860px;top:372px">${watch('watch-adesso.webp', 250)}</div>` },
   'social-web': { base: 1280, light: { time: 0 }, html: `<h2 class="center" style="top:104px;font-size:104px">Il registro,<br>nel browser.</h2>
     <div class="window" style="left:200px;top:380px;width:880px"><img src="${shot('web.webp')}"></div>` },
 };
@@ -123,7 +138,8 @@ const page = pages[id];
 if (!page) throw new Error('Pagina sconosciuta: ' + id);
 const zoom = innerWidth / page.base;
 const art = document.createElement('div');
-art.className = `art ${page.cls ?? ''}`;
+// I supercerchi sono solo per le immagini di iOS: le pagine del web tengono gli angoli normali.
+art.className = `art ${page.cls ?? ''} ${id.endsWith('-web') ? '' : 'apple'}`;
 art.style.cssText = `width:${page.base}px;height:${innerHeight / zoom}px;zoom:${zoom}`;
 if (page.clear) { art.style.background = 'none'; document.documentElement.style.background = document.body.style.background = 'none'; }
 art.innerHTML = (page.light ? '<canvas class="light"></canvas>' : '') + page.html;

@@ -138,7 +138,7 @@ Note per la revisione dell'acquisto
 ## Immagini
 
 Rifatte per la 4.2 nello stile della landing page (bcw.kubos5.com), con il colore `#6750A4`: catture nuove, niente viene dalle
-immagini della 4.0.
+immagini della 4.0. Solo titolo e immagine, con le cornici ufficiali di Apple e gli angoli di iOS.
 
 - `iPhone 6,9 pollici`: 10 screenshot 1320 × 2868 (il massimo per App Store Connect).
 - `iPhone 6,3 pollici`: gli stessi a 1206 × 2622 (la misura obbligatoria).
