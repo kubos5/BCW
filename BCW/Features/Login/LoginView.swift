@@ -77,7 +77,7 @@ struct LoginView: View {
         if let title = UserDefaults.standard.string(forKey: "BCWLoginTitle") { return title }
         #endif
         if cloudOnly { return registering ? "Crea un account BCW" : "Accedi con un account BCW" }
-        if isAddingAccount { return model.isCloud ? "Abbina un account Classeviva" : "Aggiungi un account" }
+        if isAddingAccount { return model.isCloud ? "Aggiungi un account Classeviva" : "Aggiungi un account" }
         if linkingFirst { return "Ciao, \(model.cloud?.user.username ?? "")" }
         return "Better ClasseViVa"
     }
@@ -176,7 +176,7 @@ struct LoginView: View {
             }
         }
         .m3Dialog("Vuoi uscire dall'account BCW \(model.cloud?.user.username ?? "")?", isPresented: $confirmingCloudSignOut,
-                  message: "Gli account Classeviva abbinati e i loro dati verranno rimossi da questo dispositivo. Restano nel tuo account BCW: li ritroverai accedendo di nuovo.") {
+                  message: model.cloudSignOutMessage) {
             [.cancel(), DialogAction(title: "Esci", style: .destructive) { Task { await model.cloudSignOut() } }]
         }
     }
@@ -376,7 +376,7 @@ struct LoginView: View {
         if mode == .bcw {
             return "Con un account BCW entri in tutti i tuoi account Classeviva abbinati e ritrovi impostazioni e orario su ogni dispositivo. Le credenziali di Classeviva sono salvate cifrate sul server di BCW."
         } else if model.isCloud {
-            return "Usa le credenziali di Classeviva. Il server di BCW le verifica e le salva cifrate nel tuo account BCW. Gli account con SPID o CIE non si possono ancora abbinare."
+            return "Usa le credenziali di Classeviva. Il server di BCW le verifica e le salva cifrate nel tuo account BCW. Gli account con SPID o CIE restano invece solo su questo \(ThisDevice.name)."
         }
         return "Usa le stesse credenziali di Classeviva. Restano solo su questo dispositivo, nel Portachiavi, e vengono inviate esclusivamente ai server di Classeviva."
     }
@@ -419,8 +419,8 @@ struct LoginView: View {
             .buttonStyle(.m3(.filled, size: .m, wide: true))
             .disabled(username.isEmpty || password.isEmpty || isLoading)
 
-            // Con l'account BCW no: senza una password il server non può verificarlo né usarlo altrove.
-            if !model.isCloud && !compact {
+            // Anche con l'account BCW, che però non può abbinarlo: l'account resta su questo dispositivo.
+            if !compact {
                 IdentityLoginButton {
                     focused = nil
                     errorMessage = nil

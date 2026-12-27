@@ -1,33 +1,33 @@
 import Foundation
 
 /// Colori predefiniti di BCW, comuni all'app (`ThemeStore`, `Theme`) e ai widget: i ruoli di
-/// Material 3 dello schema Tonal Spot dal rosso mattone (gli stessi di `css/bcw.css`) e i toni
+/// Material 3 dello schema Tonal Spot dal viola `#6750a4` (calcolati con `bcw-theme.js`) e i toni
 /// fissi degli stati (bene, sufficiente, insufficiente, neutro).
 nonisolated enum ThemeDefaults {
     static let light: [String: String] = [
-        "primary": "#8c4e43", "on-primary": "#fff7f6", "primary-container": "#faaa9d", "on-primary-container": "#602b22",
-        "secondary": "#785751", "on-secondary": "#fff7f6", "secondary-container": "#ffdad4", "on-secondary-container": "#694a45",
-        "tertiary": "#795927", "on-tertiary": "#fff8f2", "tertiary-container": "#f6cb8d", "on-tertiary-container": "#5f4211",
+        "primary": "#655789", "on-primary": "#fdf7ff", "primary-container": "#d4c3fd", "on-primary-container": "#493c6c",
+        "secondary": "#625c71", "on-secondary": "#fdf7ff", "secondary-container": "#e8def8", "on-secondary-container": "#554f63",
+        "tertiary": "#7b5270", "on-tertiary": "#fff7f9", "tertiary-container": "#f4bfe3", "on-tertiary-container": "#5f3956",
         "error": "#a8364b", "on-error": "#fff7f7", "error-container": "#f97386", "on-error-container": "#6e0523",
-        "surface": "#fff8f6", "surface-dim": "#edd5d1", "surface-bright": "#fff8f6",
-        "surface-container-lowest": "#fffcfb", "surface-container-low": "#fff0ee", "surface-container": "#fee9e6",
-        "surface-container-high": "#fae3df", "surface-container-highest": "#f6ddd9",
-        "on-surface": "#3e2f2c", "on-surface-variant": "#6d5b58", "outline": "#8a7673", "outline-variant": "#e3cdc9",
-        "inverse-surface": "#392e2c", "inverse-on-surface": "#ffedea", "inverse-primary": "#faaa9d",
-        "brand": "#a23e2f", "shadow": "#1d110f",
+        "surface": "#fdf7fe", "surface-dim": "#ded8e4", "surface-bright": "#fdf7fe",
+        "surface-container-lowest": "#fefcfe", "surface-container-low": "#f8f1fa", "surface-container": "#f2ecf5",
+        "surface-container-high": "#ece6f0", "surface-container-highest": "#e7e0ec",
+        "on-surface": "#34313a", "on-surface-variant": "#615d68", "outline": "#7d7983", "outline-variant": "#d6cfdb",
+        "inverse-surface": "#322f35", "inverse-on-surface": "#f5eff7", "inverse-primary": "#d4c3fd",
+        "brand": "#6750a4", "shadow": "#141317",
     ]
 
     static let dark: [String: String] = [
-        "primary": "#f9b6ab", "on-primary": "#61342c", "primary-container": "#76453d", "on-primary-container": "#ffdbd5",
-        "secondary": "#e7bdb6", "on-secondary": "#563934", "secondary-container": "#51342f", "on-secondary-container": "#f2cbc4",
-        "tertiary": "#ffdaa8", "on-tertiary": "#694a19", "tertiary-container": "#6b4c1a", "on-tertiary-container": "#ffdeb0",
-        "error": "#f97386", "on-error": "#490013", "error-container": "#871c34", "on-error-container": "#ffb0bb",
-        "surface": "#130d0b", "surface-dim": "#130d0b", "surface-bright": "#372926",
-        "surface-container-lowest": "#0e0908", "surface-container-low": "#1a1110", "surface-container": "#221715",
-        "surface-container-high": "#291d1b", "surface-container-highest": "#302220",
-        "on-surface": "#f9e0dc", "on-surface-variant": "#bca6a2", "outline": "#84716e", "outline-variant": "#4a3a37",
-        "inverse-surface": "#f1dfdb", "inverse-on-surface": "#392e2c", "inverse-primary": "#8c4e43",
-        "brand": "#e3826a", "shadow": "#080403",
+        "primary": "#cdc0ec", "on-primary": "#443a5f", "primary-container": "#574d72", "on-primary-container": "#e9deff",
+        "secondary": "#cbc2db", "on-secondary": "#433d51", "secondary-container": "#3e384c", "on-secondary-container": "#dad0ea",
+        "tertiary": "#ffcfef", "on-tertiary": "#69415f", "tertiary-container": "#6d4563", "on-tertiary-container": "#ffd7f1",
+        "error": "#f97386", "on-error": "#490013", "error-container": "#871c34", "on-error-container": "#ffb2b9",
+        "surface": "#0f0d12", "surface-dim": "#0f0d12", "surface-bright": "#2e2b34",
+        "surface-container-lowest": "#0c0a0f", "surface-container-low": "#141218", "surface-container": "#1b181f",
+        "surface-container-high": "#211e26", "surface-container-highest": "#27242d",
+        "on-surface": "#eae3ef", "on-surface-variant": "#aea9b4", "outline": "#78737e", "outline-variant": "#3f3c46",
+        "inverse-surface": "#e6e0e9", "inverse-on-surface": "#322f35", "inverse-primary": "#655789",
+        "brand": "#a391d4", "shadow": "#08070b",
     ]
 
     /// Colore chiaro e scuro (RGB esadecimale).

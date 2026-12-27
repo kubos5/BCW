@@ -28,6 +28,10 @@ struct CompanionDebugSection: View {
                       subtitle: "Come se l'orologio avesse chiesto gli account") {
                 link.debugShowAccountRequest()
             }
+            // Per vedere la card di Impostazioni › Companion in ogni stato, anche senza un Apple Watch.
+            SelectRow("Stato in Impostazioni › Companion", icon: "tune", selection: Bindable(DebugOverrides.shared).companion,
+                      options: [(value: CompanionStatus?.none, title: "Quello vero", icon: nil)]
+                          + CompanionStatus.allCases.map { (value: Optional($0), title: $0.title, icon: nil) })
         }
         .task(id: link.isReachable) { link.debugRequestStatus() }
 

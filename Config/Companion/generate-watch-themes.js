@@ -14,7 +14,7 @@ const theme = fs.readFileSync(dir + '/bcw-theme.js', 'utf8');
 const vm = require('vm');
 const ctx = {}; vm.createContext(ctx);
 vm.runInContext(lib, ctx); vm.runInContext(theme, ctx);
-const accents = ["#a23e2f","#c0661b","#9a7b12","#2f7d55","#1f7a80","#2f6db5","#5b5bb0","#8a4fb0","#b8456f","#5f6b7a"];
+const accents = ["#a23e2f","#c0661b","#9a7b12","#2f7d55","#1f7a80","#2f6db5","#5b5bb0","#6750a4","#b8456f","#5f6b7a"];
 const styles = ["tonalSpot","vibrant","expressive","fidelity","neutral","rainbow","fruitSalad"];
 const contrasts = ["standard","medium","high"];
 const out = {};

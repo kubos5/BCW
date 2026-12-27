@@ -121,7 +121,7 @@ private struct AccountAvatarImage: View {
 /// L'avatar in alto a destra sull'iPad: lo stesso menu dell'account della versione web
 /// (`accountMenuItems` in `js/app.js`; richiesta dell'utente, 4.1), con e senza Liquid Glass. Gli
 /// account (quello attivo con la spunta; toccandone un altro si passa a quello), la demo se è
-/// aperta, l'aggiunta di un account (con l'account BCW l'abbinamento) e "Prova la demo"; poi
+/// aperta, l'aggiunta di un account e "Prova la demo"; poi
 /// "Gestisci account" (la pagina Account in Tu) e Impostazioni; infine l'uscita, con la conferma.
 struct AccountAvatarMenu: View {
     @Environment(AppModel.self) private var model
@@ -145,7 +145,7 @@ struct AccountAvatarMenu: View {
                     MenuItem("Demo", checked: true) {}
                         .disabled(true)
                 }
-                MenuItem(model.isCloud ? "Abbina un account…" : "Aggiungi account…", icon: "userPlus") {
+                MenuItem("Aggiungi account…", icon: "userPlus") {
                     addingAccount = true
                 }
                 if !model.isDemo {
@@ -189,7 +189,7 @@ struct AccountAvatarMenu: View {
         if model.isDemo { return ("Vuoi uscire dalla demo?", model.demoExitMessage) }
         if let session = model.cloud {
             return ("Vuoi uscire dall'account BCW \(session.user.username)?",
-                    "Gli account Classeviva abbinati e i loro dati verranno rimossi da questo dispositivo. Restano nel tuo account BCW: li ritroverai accedendo di nuovo.")
+                    model.cloudSignOutMessage)
         }
         return ("Vuoi uscire da \(model.displayName)?", "Le credenziali di questo account verranno rimosse da questo dispositivo.")
     }

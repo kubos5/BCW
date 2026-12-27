@@ -1310,7 +1310,7 @@ private struct OnboardingInterfacePage: View {
 }
 
 /// Una scelta tra due, in una card grande con un'anteprima stilizzata.
-private struct PreviewChoice<Preview: View>: View {
+struct PreviewChoice<Preview: View>: View {
     let title: String
     let subtitle: String
     let selected: Bool
@@ -2010,7 +2010,7 @@ private struct OnboardingClassevivaPage: View {
 
     var body: some View {
         OnboardingPage(title: isSignedIn ? "Sei già dentro" : "Accedi a Classeviva",
-                       subtitle: isSignedIn ? (model.isCloud ? "Account Classeviva abbinati all'account BCW" : "Account Classeviva")
+                       subtitle: isSignedIn ? (model.isCloud && !accounts.contains(where: \.usesIdentity) ? "Account Classeviva abbinati all'account BCW" : "Account Classeviva")
                            : "Usa le stesse credenziali del registro: codice utente (o email) e password. Restano solo su questo dispositivo, nel Portachiavi, e vanno soltanto ai server di Classeviva.") {
             if isSignedIn {
                 signedInContent
@@ -2075,7 +2075,7 @@ private struct OnboardingClassevivaPage: View {
         .m3Dialog(exitTitle, isPresented: Binding(get: { pendingExit != nil }, set: { if !$0 { pendingExit = nil } }),
                   message: exitMessage) {
             let request = pendingExit
-            return [.cancel(), DialogAction(title: model.isCloud ? "Scollega" : "Esci", style: .destructive) {
+            return [.cancel(), DialogAction(title: unlinks(request) ? "Scollega" : "Esci", style: .destructive) {
                 if let request { perform(request) }
             }]
         }
@@ -2105,15 +2105,13 @@ private struct OnboardingClassevivaPage: View {
             if let errorMessage {
                 LoginErrorBox(message: errorMessage, help: errorHelp)
             }
-            if !model.isCloud {
-                IdentityLoginButton {
-                    focused = nil
-                    errorMessage = nil
-                    usingIdentity = true
-                }
-                .disabled(isLoading)
-                .padding(.top, 2)
+            IdentityLoginButton {
+                focused = nil
+                errorMessage = nil
+                usingIdentity = true
             }
+            .disabled(isLoading)
+            .padding(.top, 2)
             Text("BCW non è affiliata a Gruppo Spaggiari Parma.")
                 .font(.m3(12))
                 .foregroundStyle(Theme.secondaryInk)
@@ -2128,6 +2126,8 @@ private struct OnboardingClassevivaPage: View {
     private var signedInContent: some View {
         let accounts = self.accounts
         let cloud = model.isCloud
+        // Con un account solo con SPID o CIE, che non è abbinato, si esce e basta.
+        let unlinks = cloud && (accounts.count > 1 || accounts.first.map(model.isLinked) ?? true)
         VStack(spacing: 12) {
             if accounts.count <= 1 {
                 OnboardingAccountHero(initials: model.card?.initials ?? accounts.first?.initials ?? String(model.displayName.prefix(1)),
@@ -2161,7 +2161,7 @@ private struct OnboardingClassevivaPage: View {
                 Button {
                     addingAccount = true
                 } label: {
-                    Label { Text(cloud ? "Abbina un altro account" : "Aggiungi account") } icon: { Icon("plus") }
+                    Label { Text(cloud ? "Aggiungi un altro account" : "Aggiungi account") } icon: { Icon("plus") }
                 }
                 .buttonStyle(.m3(.tonal, size: .s, wide: true))
                 .transition(.opacity)
@@ -2174,10 +2174,10 @@ private struct OnboardingClassevivaPage: View {
                     }
                 } label: {
                     Label {
-                        Text(cloud ? (accounts.count > 1 ? "Scollega da BCW…" : "Scollega da BCW")
+                        Text(unlinks ? (accounts.count > 1 ? "Scollega da BCW…" : "Scollega da BCW")
                              : (accounts.count > 1 ? "Esci da Classeviva…" : "Esci da Classeviva"))
                     } icon: {
-                        Icon(cloud ? "minusCircle" : "logout")
+                        Icon(unlinks ? "minusCircle" : "logout")
                     }
                 }
                 .buttonStyle(.m3(.outlined, size: .s, wide: true))
@@ -2191,14 +2191,15 @@ private struct OnboardingClassevivaPage: View {
     /// sinistra come una voce da eliminare).
     private func accountRow(_ account: SavedAccount, index: Int) -> some View {
         let isActive = account.id == model.activeAccountID
+        let linked = model.isLinked(account)
         return HStack(spacing: 10) {
             // La card esce dal bordo sinistro quanto basta a tagliare a metà l'avatar (come nello schema):
             // il nome resta intero.
             OnboardingAccountCard(account: account, isActive: isActive, index: index)
                 .padding(.leading, exiting ? -Self.slide : 0)
             if exiting {
-                Button(model.isCloud ? "Scollega" : "Esci") {
-                    if model.isCloud {
+                Button(linked ? "Scollega" : "Esci") {
+                    if linked {
                         pendingExit = .account(account)
                     } else {
                         Haptics.success()
@@ -2216,9 +2217,15 @@ private struct OnboardingClassevivaPage: View {
     /// Quanto la card esce a sinistra scegliendo da quale account uscire.
     private static let slide: CGFloat = 46
 
+    /// Uscendo si scollega dall'account BCW (un account con SPID o CIE non è abbinato: si toglie e basta).
+    private func unlinks(_ request: PendingExit?) -> Bool {
+        if case let .account(account) = request { return model.isLinked(account) }
+        return model.isCloud
+    }
+
     private var exitTitle: String {
         switch pendingExit {
-        case let .account(account): model.isCloud ? "Scollegare \(account.name)?" : "Vuoi uscire da \(account.name)?"
+        case let .account(account): model.isLinked(account) ? "Scollegare \(account.name)?" : "Vuoi uscire da \(account.name)?"
         case .all: model.isCloud ? "Scollegare tutti gli account?" : "Vuoi uscire da tutti gli account?"
         case nil: ""
         }
@@ -2228,7 +2235,7 @@ private struct OnboardingClassevivaPage: View {
         let bcw = model.cloud?.user.username ?? ""
         switch pendingExit {
         case let .account(account):
-            return model.isCloud
+            return model.isLinked(account)
                 ? "\(account.name) non sarà più disponibile con l'account BCW \(bcw), su nessun dispositivo, e il suo orario verrà eliminato dal server. Il registro su Classeviva non cambia."
                 : "Le credenziali di questo account verranno rimosse da questo dispositivo."
         case .all:
@@ -2240,7 +2247,7 @@ private struct OnboardingClassevivaPage: View {
         }
     }
 
-    /// Toglie account dal dispositivo (senza account BCW).
+    /// Toglie account dal dispositivo (non quelli abbinati all'account BCW).
     private func remove(_ removed: [SavedAccount]) {
         #if DEBUG
         if previewAccounts != nil {
@@ -2249,7 +2256,7 @@ private struct OnboardingClassevivaPage: View {
             return
         }
         #endif
-        if removed.count == model.accounts.count {
+        if !model.isCloud, removed.count == model.accounts.count {
             model.removeAllAccounts()
         } else {
             for account in removed { model.removeAccount(account.id) }
@@ -2258,7 +2265,7 @@ private struct OnboardingClassevivaPage: View {
 
     private func perform(_ request: PendingExit) {
         errorMessage = nil
-        if !model.isCloud {
+        if !unlinks(request) {
             Haptics.success()
             switch request {
             case let .account(account): withAnimation(Motion.spatial) { remove([account]) }
@@ -2550,7 +2557,7 @@ private struct OnboardingBCWPage: View {
         .sheet(isPresented: $editingServer) { CloudServerSheet() }
         .sheet(isPresented: $reviewingSettings) { CloudReviewSheet() }
         .m3Dialog("Vuoi uscire dall'account BCW \(model.cloud?.user.username ?? "")?", isPresented: $confirmingSignOut,
-                  message: "Gli account Classeviva abbinati e i loro dati verranno rimossi da questo dispositivo. Restano nel tuo account BCW: li ritroverai accedendo di nuovo.") {
+                  message: model.cloudSignOutMessage) {
             [.cancel(), DialogAction(title: "Esci", style: .destructive) { Task { await model.cloudSignOut() } }]
         }
         .onAppear {

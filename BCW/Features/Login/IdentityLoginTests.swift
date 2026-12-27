@@ -2,7 +2,7 @@
 import Foundation
 
 /// Un Classeviva finto con i token di prova: come quello vero, a ogni rinnovo cambia la credenziale e la
-/// vecchia non vale più. Le richieste del registro vanno alla demo.
+/// vecchia non vale più. Con la password entra chiunque. Le richieste del registro vanno alla demo.
 private final class IdentityTestServer: Transport {
     static let pa = "token-pagina+di/prova=="
 
@@ -31,6 +31,10 @@ private final class IdentityTestServer: Transport {
         try? await Task.sleep(for: .milliseconds(20))
         let sent = body.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]
         switch path {
+        case "/auth/login":
+            let ident = sent?["ident"] as? String ?? BCWTestServer.ident
+            valid.insert("token-password")
+            return json(200, #"{"ident":"\#(ident)","firstName":"PROVA","lastName":"PASSWORD","token":"token-password","expire":"2099-01-01T00:00:00+01:00"}"#)
         case "/auth/spidlogin":
             return sent?["pa"] as? String == Self.pa ? accept() : json(422, #"{"error":"InvalidPAToken"}"#)
         case "/auth/spidrf":
@@ -40,6 +44,11 @@ private final class IdentityTestServer: Transport {
         default:
             guard let token, valid.contains(token) else { return json(401, #"{"error":"token scaduto"}"#) }
             if refusedSections.contains(where: path.hasSuffix) { return json(422, #"{"error":"Anno Scolastico non valido: 0"}"#) }
+            // Nella demo tutti hanno lo stesso nome: qui i due account si devono distinguere.
+            if path.hasSuffix("/card") {
+                let linked = path.contains(BCWTestServer.ident.filter(\.isNumber))
+                return json(200, #"{"card":{"firstName":"PROVA","lastName":"\#(linked ? "PASSWORD" : "SPID")","schName":"LICEO DI PROVA"}}"#)
+            }
             return try await register?.send(method, path: path, body: body, token: token) ?? json(200, "{}")
         }
     }
@@ -58,13 +67,61 @@ private final class IdentityTestServer: Transport {
     }
 }
 
+/// Un BCW-api finto: entra chiunque e trova un account abbinato. Dura quanto l'app aperta.
+final class BCWTestServer {
+    static let ident = "S7654321X"
+    private(set) var requests: [String] = []
+    private(set) var links: [[String: Any]] = [link(id: "abbinato-1", username: "prova.password", ident: ident)]
+    private var documents: [String: (data: Any, version: Int)] = [:]
+
+    private static func link(id: String, username: String, ident: String) -> [String: Any] {
+        ["id": id, "ident": ident, "name": "Prova Password", "school": "Liceo di prova",
+         "credentials": ["username": username, "password": "prova", "ident": ident]]
+    }
+
+    /// Come se un altro dispositivo togliesse tutti gli account abbinati.
+    func unlinkEverything() { links = [] }
+
+    func send(_ method: String, _ path: String, token: String?, json: [String: Any]?) async throws -> Data {
+        requests.append("\(method) \(path)")
+        try? await Task.sleep(for: .milliseconds(50))
+        let parts = path.split(separator: "/").map(String.init)
+        var answer: [String: Any] = [:]
+        switch parts.first {
+        case "auth":
+            answer = ["token": "prova", "user": ["id": "prova", "username": json?["username"] as? String ?? "prova"]]
+        case "accounts" where method == "GET":
+            answer = ["accounts": links]
+        case "accounts" where method == "POST":
+            let link = Self.link(id: "abbinato-\(requests.count)", username: json?["username"] as? String ?? "",
+                                 ident: json?["ident"] as? String ?? Self.ident)
+            links.append(link)
+            answer = ["account": link]
+        case "accounts" where method == "DELETE":
+            links.removeAll { $0["id"] as? String == parts.last }
+        case "sync" where method == "PUT":
+            let version = (documents[path]?.version ?? 0) + 1
+            documents[path] = (json?["data"] ?? [:], version)
+            answer = ["version": version]
+        case "sync":
+            answer = ["version": documents[path]?.version ?? 0]
+            if let document = documents[path] { answer["data"] = document.data }
+        case "files": answer = ["files": []]
+        case "classeviva": answer = ["links": []]
+        default: break
+        }
+        return try JSONSerialization.data(withJSONObject: answer)
+    }
+}
+
 /// Prove dell'accesso con SPID o CIE e dell'avviso delle sezioni non aggiornate (solo DEBUG).
 ///
 /// - `-BCWIdentitySelfTest YES`: autotest (scambio e rinnovo, account salvati, navigazione, ritorno da CieID,
-///   testi dell'avviso); scrive `BCW-SELFTEST PASS/FAIL` ed esce.
-/// - `-BCWIdentityFake YES`: un Classeviva finto e, al posto del sito, una pagina di prova che dà il token.
-///   Con `expired` i rinnovi vengono rifiutati (avviso "Accedi di nuovo"), con `sections` due sezioni non si
-///   aggiornano. Da usare con `-BCWKeychainService prova`.
+///   testi dell'avviso); scrive `BCW-SELFTEST PASS/FAIL` ed esce. Con `-BCWIdentityFake YES
+///   -BCWKeychainService autotest` prova anche gli account con SPID o CIE insieme all'account BCW.
+/// - `-BCWIdentityFake YES`: un Classeviva finto, un server BCW finto (entra chiunque) e, al posto del sito, una
+///   pagina di prova che dà il token. Con `expired` i rinnovi vengono rifiutati (avviso "Accedi di nuovo"), con
+///   `sections` due sezioni non si aggiornano. Da usare con `-BCWKeychainService prova`.
 enum IdentityLoginTests {
     private static let fakeMode = UserDefaults.standard.string(forKey: "BCWIdentityFake").flatMap { $0 == "NO" ? nil : $0 }
 
@@ -77,6 +134,9 @@ enum IdentityLoginTests {
         if mode == "sections" { server.refusedSections = ["/absences/details", "/notes/all"] }
         return server
     }
+
+    /// Il server BCW finto, che c'è insieme al Classeviva finto.
+    static let bcwServer: BCWTestServer? = fakeMode.map { _ in BCWTestServer() }
 
     static let pageURL = URL(string: "https://web.spaggiari.eu/home/app/default/mspidauth.php")!
     static let page = """
@@ -93,6 +153,10 @@ enum IdentityLoginTests {
 
     static func runIfRequested() {
         guard UserDefaults.standard.bool(forKey: "BCWIdentitySelfTest") else { return }
+        // Solo con un Portachiavi a parte: la prova toglie gli account salvati.
+        let service = UserDefaults.standard.string(forKey: "BCWKeychainService") ?? ""
+        let server = service.hasPrefix("autotest") ? bcwServer : nil
+        if server != nil { clearAccounts() }
         Task {
             var failures: [String] = []
             func check(_ condition: Bool, _ message: String) { if !condition { failures.append(message) } }
@@ -101,6 +165,12 @@ enum IdentityLoginTests {
             checkNavigation(check)
             checkCieID(check)
             checkNotice(check)
+            if let server {
+                await checkCloud(server, check)
+                clearAccounts()
+            } else {
+                print("BCW-SELFTEST senza l'account BCW (servono -BCWIdentityFake YES e -BCWKeychainService autotest)")
+            }
             print(failures.isEmpty ? "BCW-SELFTEST PASS" : "BCW-SELFTEST FAIL: \(failures.joined(separator: "; "))")
             exit(failures.isEmpty ? 0 : 1)
         }
@@ -200,6 +270,87 @@ enum IdentityLoginTests {
         let old = Data(#"{"username":"prova","password":"segreta","ident":null}"#.utf8)
         let decoded = try? JSONDecoder().decode(Credentials.self, from: old)
         check(decoded?.password == "segreta" && decoded?.identity == nil, "account di prima della 5.0")
+    }
+
+    private static func clearAccounts() {
+        for account in Keychain.loadAccounts() + Keychain.loadCloudAccounts() { TimetableStore.removeData(owner: account.id) }
+        Keychain.saveAccounts([])
+        Keychain.saveCloudAccounts([])
+        Keychain.saveCloudSession(nil)
+    }
+
+    private static func until(_ condition: () -> Bool) async -> Bool {
+        for _ in 0..<200 {
+            if condition() { return true }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return condition()
+    }
+
+    /// Con l'account BCW un account con SPID o CIE sta accanto a quelli abbinati, ma solo su questo dispositivo.
+    private static func checkCloud(_ server: BCWTestServer, _ check: Check) async {
+        // Il modello dell'app si avvia senza account: da qui non legge più il Portachiavi.
+        try? await Task.sleep(for: .seconds(1))
+        let model = AppModel()
+        model.bootstrap()
+        func ids(_ accounts: [SavedAccount]) -> [String] { accounts.map(\.id) }
+        func addIdentity() async -> String? {
+            guard let signIn = try? await model.signInWithIdentity(IdentityTestServer.pa) else { return nil }
+            await model.enter(signIn)
+            _ = await until { model.activeAccountID == signIn.accountID }
+            return signIn.accountID
+        }
+        // L'account BCW arriva dopo quello con SPID.
+        guard let first = await addIdentity() else { return check(false, "accesso con SPID senza account BCW") }
+        try? await model.cloudSignIn(username: "prova", password: "prova", register: false)
+        check(await until { ids(model.accounts) == ["abbinato-1", first] }, "account abbinato e SPID insieme (\(ids(model.accounts)))")
+        check(model.activeAccountID == "abbinato-1" && model.isActiveLinked && model.localAccountsToLink.isEmpty, "si apre l'account abbinato")
+        check(model.accounts.map(model.isLinked) == [true, false], "solo quello con la password è abbinato")
+        check(ids(Keychain.loadCloudAccounts()) == ["abbinato-1"] && ids(Keychain.loadAccounts()) == [first], "due elenchi nel Portachiavi")
+        // Il rinnovo della credenziale si salva anche con l'account BCW.
+        model.switchAccount(to: first)
+        check(await until { model.activeAccountID == first && !model.isRefreshing }, "si passa all'account con SPID")
+        let old = Keychain.loadAccounts().first?.credentials.identity?.refresh
+        (transport as? IdentityTestServer)?.valid = []
+        _ = try? await model.client?.raw(.get, "prova")
+        let renewed = Keychain.loadAccounts().first?.credentials.identity?.refresh
+        check(renewed != nil && renewed != old, "rinnovo salvato con l'account BCW")
+        // Il server non lo conosce: aggiornando, o togliendo gli altri da un altro dispositivo, resta.
+        server.unlinkEverything()
+        await model.refreshCloud(force: true)
+        check(await until { ids(model.accounts) == [first] } && model.activeAccountID == first, "l'elenco del server toglie l'account con SPID")
+        // Un account con la password si abbina, senza toccare quello con SPID.
+        try? await model.signIn(username: "altro", password: "prova")
+        check(await until { model.accounts.count == 2 && model.isActiveLinked }, "nuovo account abbinato")
+        // Togliendolo da qui il server non c'entra.
+        let requests = server.requests.count
+        try? await model.unlinkAccount(first)
+        check(await until { !ids(model.accounts).contains(first) } && Keychain.loadAccounts().isEmpty, "account con SPID tolto")
+        check(!server.requests.dropFirst(requests).contains { $0.hasPrefix("DELETE") }, "togliendolo si scollega dal server")
+        // Aggiunto con l'account BCW già aperto; uscendo da BCW resta, e resta aperto.
+        guard let second = await addIdentity() else { return check(false, "accesso con SPID con l'account BCW") }
+        check(model.accounts.count == 2 && !model.isActiveLinked, "aggiunto accanto a quello abbinato")
+        await model.cloudSignOut()
+        check(await until { !model.isCloud && ids(model.accounts) == [second] }, "uscendo da BCW resta")
+        check(await until { model.activeAccountID == second && model.phase == .signedIn }, "uscendo da BCW resta aperto")
+        check(Keychain.loadCloudAccounts().isEmpty && Keychain.loadCloudSession() == nil, "account abbinati tolti dal dispositivo")
+        check(!server.requests.contains { $0.contains(first) || $0.contains(second) }, "l'account con SPID arriva al server BCW")
+        model.removeAccount(second)
+        // Riaprendo l'app con l'account BCW: gli abbinati e quello con SPID, non quello del dispositivo con la password.
+        // Per ultima: due modelli insieme si riscriverebbero gli account a vicenda.
+        let password = SavedAccount(credentials: Credentials(username: "da parte", password: "prova"), name: "Da parte")
+        var credentials = Credentials(username: "S1234567X", password: "", ident: "S1234567X")
+        credentials.identity = DigitalIdentity(pa: IdentityTestServer.pa)
+        let identity = SavedAccount(credentials: credentials, name: "Prova")
+        let linked = SavedAccount(id: "abbinato-1", credentials: Credentials(username: "abbinato", password: "prova"), name: "Abbinato", school: nil)
+        Keychain.saveAccounts([password, identity])
+        Keychain.saveCloudAccounts([linked])
+        Keychain.saveCloudSession(BCWSession(token: "prova", user: BCWUser(id: "prova", username: "prova")))
+        let reopened = AppModel()
+        reopened.bootstrap()
+        check(ids(reopened.accounts) == [linked.id, identity.id], "account dopo il riavvio")
+        await reopened.cloudSignOut()
+        check(await until { ids(reopened.accounts) == [password.id, identity.id] }, "uscendo da BCW torna quello con la password")
     }
 
     // MARK: Navigazione

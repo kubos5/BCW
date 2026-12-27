@@ -164,7 +164,7 @@ Sull'iPad con la finestra larga l'app prende la struttura della versione web sug
 
 ### Design
 
-L'app segue Material 3 Expressive, con colori, font e pagina Aspetto della [versione web](https://kubos5.github.io/BCW-web): font Google Sans Flex, icone Material Symbols e colori generati dal colore d'accento scelto in Impostazioni › Aspetto (con stile dei colori, contrasto, angoli e animazioni).
+L'app segue Material 3 Expressive, con colori, font e pagina Aspetto della [versione web](https://kubos5.github.io/BCW-web): font Google Sans Flex, icone Material Symbols e colori generati dal colore d'accento scelto in Impostazioni › Aspetto (di serie il viola `#6750A4`, con stile dei colori, contrasto, angoli e animazioni).
 Anche l'esperienza d'uso è quella di un'app Material 3 Expressive: barra di navigazione flottante, barra di ricerca in alto, liste segmentate, chip di stato, gruppi di pulsanti collegati, schede, menu del pulsante d'azione flottante e barra degli strumenti flottante, con le animazioni a molla e le transizioni di Material 3.
 Le forme usano angoli continui e su iPhone l'interfaccia ha il feedback aptico.
 In Impostazioni › Aspetto si può attivare Liquid Glass: barra di navigazione, barra delle schede e menu diventano quelli di sistema, in vetro.
@@ -197,6 +197,7 @@ Nella schermata di accesso un gruppo di pulsanti sceglie tra Classeviva e Accoun
 - in Impostazioni › Account › Da sincronizzare si sceglie, per ogni dispositivo, cosa sincronizzare: impostazioni, aspetto, icona dell'app, compiti fatti e orario
 - da Impostazioni › Account si accede o si crea un account BCW anche con un account Classeviva già aperto, e gli account del dispositivo si possono abbinare subito
 - chi entra con un account Classeviva vede in Impostazioni › Account a quali account BCW è abbinato e può scollegarsi da ognuno: il server verifica l'accesso con il token della sessione di Classeviva, senza la password
+- un account Classeviva aggiunto con SPID o CIE (in beta) sta accanto a quelli abbinati, ma resta solo su quel dispositivo: senza una password il server non può verificarlo
 - uscendo dall'account BCW gli account abbinati e i loro dati spariscono dal dispositivo e tornano quelli salvati sul dispositivo
 
 L'indirizzo predefinito del server è in `BCWServer.defaultURL` (`BCW/Networking/BCWClient.swift`) e si cambia da Impostazioni › Account › Server BCW.

@@ -34,7 +34,7 @@ struct CloudAccountSection: View {
         .sheet(isPresented: $changingPassword) { CloudPasswordSheet() }
         .sheet(isPresented: $deleting) { CloudDeleteSheet() }
         .m3Dialog("Vuoi uscire dall'account BCW \(model.cloud?.user.username ?? "")?", isPresented: $confirmingSignOut,
-                  message: "Gli account Classeviva abbinati e i loro dati verranno rimossi da questo dispositivo. Restano nel tuo account BCW: li ritroverai accedendo di nuovo.") {
+                  message: model.cloudSignOutMessage) {
             [.cancel(), DialogAction(title: "Esci", style: .destructive) { Task { await model.cloudSignOut() } }]
         }
     }
@@ -320,8 +320,9 @@ private struct SecureFieldRow: View {
 
 /// Account BCW a cui è abbinato il profilo Classeviva attivo, con lo scollegamento. Funziona
 /// anche entrando con l'account Classeviva: basta l'accesso a Classeviva, non la password di
-/// quegli account BCW. Senza account BCW l'elenco si carica solo a richiesta, perché il server
-/// BCW riceve il token della sessione di Classeviva per verificare l'accesso.
+/// quegli account BCW. Se il profilo non è abbinato all'account BCW in uso (o non ce n'è uno) l'elenco si
+/// carica solo a richiesta, perché il server BCW riceve il token della sessione di Classeviva per verificare
+/// l'accesso.
 struct ClassevivaLinksSection: View {
     @Environment(AppModel.self) private var model
     @State private var requested = false
@@ -332,7 +333,7 @@ struct ClassevivaLinksSection: View {
     @State private var removingAll = false
     @State private var actionError: String?
 
-    private var shouldLoad: Bool { model.isCloud || requested }
+    private var shouldLoad: Bool { model.isActiveLinked || requested }
 
     var body: some View {
         if !model.isDemo, let account = model.activeAccount {

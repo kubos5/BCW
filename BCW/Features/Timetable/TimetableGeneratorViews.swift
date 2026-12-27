@@ -202,7 +202,7 @@ struct TimetableSettingsSection: View {
 
         LiveActivitySettingsGroup()
 
-        ListGroup("Backup dell'orario", footer: "\(model.isCloud && model.preferences.syncs(.timetable) ? "L'orario si sincronizza con il tuo account BCW." : "L'orario è salvato solo su questo dispositivo.") Il backup contiene eventi, colori, note e file; importarlo sostituisce l'orario attuale.") {
+        ListGroup("Backup dell'orario", footer: "\(model.isActiveLinked && model.preferences.syncs(.timetable) ? "L'orario si sincronizza con il tuo account BCW." : "L'orario è salvato solo su questo dispositivo.") Il backup contiene eventi, colori, note e file; importarlo sostituisce l'orario attuale.") {
             ButtonRow("Esporta un backup dell'orario", icon: "upload") { export() }
                 .disabled(store.owner == nil)
             ButtonRow("Importa un backup…", icon: "download") { importing = true }
@@ -268,7 +268,16 @@ struct TimetableSettingsSection: View {
         }
         .classTimetableImporter(isPresented: $importingClassTimetable)
 
-        if model.isCloud {
+        if model.isCloud, !model.isDemo, !model.isActiveLinked {
+            ListGroup("Sincronizzazione") {
+                ListRow("Solo su questo \(ThisDevice.name)",
+                        subtitle: "Un account con SPID o CIE non è abbinato all'account BCW, quindi il suo orario non si sincronizza.") {
+                    FormIcon("cloud")
+                } trailing: {
+                    EmptyView()
+                }
+            }
+        } else if model.isCloud {
             ListGroup("Sincronizzazione", footer: model.isDemo
                       ? "L'orario della demo non si sincronizza."
                       : "L'orario di questo account, con i file allegati, si sincronizza con l'account BCW \(model.cloud?.user.username ?? "").") {

@@ -9,7 +9,8 @@ import UIKit
 /// `sidebar=open|close` (barra laterale di sistema), `action=<nome>` (azioni delle pagine:
 /// `settings`, `rail`, `search`; Dashboard e Orario: `next`, `prev`; Dashboard: `scroll`, `top`;
 /// Orario: `nextweek`, `editing`, `mode`), `accent=#rrggbb` (come dalla pagina Aspetto),
-/// `syncaccent=#rrggbb` (come dall'account BCW), `iconcolor=<colore>` (come dalla pagina dell'icona).
+/// `companion=request|offer|send|close` (il dialogo degli account di BCW Companion; con `-BCWCompanionState`
+/// non parte niente) o `companion=<stato>`, `syncaccent=#rrggbb` (come dall'account BCW), `iconcolor=<colore>` (come dalla pagina dell'icona).
 @Observable
 final class DebugScript {
     static let shared = DebugScript()
@@ -49,6 +50,16 @@ final class DebugScript {
         switch key {
         case "glass": ThemeStore.shared.liquidGlass = value == "YES"
         case "tab": tab = value
+        #if !APPSTORE
+        case "companion":
+            switch value {
+            case "request": CompanionLink.shared.debugShowAccountRequest()
+            case "offer": CompanionLink.shared.offerAccounts()
+            case "send": CompanionLink.shared.sendAccounts()
+            case "close": CompanionLink.shared.dismissAccountPrompt()
+            default: DebugOverrides.shared.companion = CompanionStatus(rawValue: value)
+            }
+        #endif
         case "class": windowClass = value == "compact" ? .compact : (value == "regular" ? .regular : nil)
         case "orientation": DebugOrientation.apply(value)
         case "sidebar": TabSidebar.setHidden(value != "open")

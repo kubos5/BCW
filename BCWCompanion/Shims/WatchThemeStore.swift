@@ -11,19 +11,19 @@ import SwiftUI
 
 /// Colori d'accento proposti (il primo è quello di BCW), come nell'app per iPhone.
 let accentPresets: [(hex: String, name: String)] = [
-    ("#a23e2f", "Mattone (BCW)"),
+    ("#a23e2f", "Mattone"),
     ("#c0661b", "Arancio"),
     ("#9a7b12", "Oro"),
     ("#2f7d55", "Verde"),
     ("#1f7a80", "Petrolio"),
     ("#2f6db5", "Blu"),
     ("#5b5bb0", "Indaco"),
-    ("#8a4fb0", "Viola"),
+    ("#6750a4", "Viola (BCW)"),
     ("#b8456f", "Rosa"),
     ("#5f6b7a", "Ardesia"),
 ]
 
-let defaultAccent = "#a23e2f"
+let defaultAccent = "#6750a4"
 
 enum ColorStyle: String, CaseIterable, Identifiable {
     case tonalSpot, vibrant, expressive, fidelity, neutral, rainbow, fruitSalad

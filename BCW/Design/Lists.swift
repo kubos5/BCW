@@ -58,6 +58,17 @@ struct ListCellCorners: Equatable {
     }
 }
 
+extension UnevenRoundedRectangle {
+    /// Un riquadro di un gruppo di riquadri attaccati (2 punti tra uno e l'altro): gli angoli ampi stanno solo ai
+    /// quattro capi del gruppo.
+    static func connectedTile(row: Int, column: Int, rows: Int, columns: Int) -> UnevenRoundedRectangle {
+        func corner(_ isEnd: Bool) -> CGFloat { isEnd ? Theme.radii.xl : Theme.radii.xs }
+        let top = row == 0, bottom = row == rows - 1, leading = column == 0, trailing = column == columns - 1
+        return UnevenRoundedRectangle(topLeadingRadius: corner(top && leading), bottomLeadingRadius: corner(bottom && leading),
+                                      bottomTrailingRadius: corner(bottom && trailing), topTrailingRadius: corner(top && trailing), style: .continuous)
+    }
+}
+
 extension EnvironmentValues {
     @Entry var listCellCorners = ListCellCorners(top: 20, bottom: 20)
     /// Colore dello sfondo della voce (per le anteprime dei menu contestuali, `cellContextMenu`).

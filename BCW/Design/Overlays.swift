@@ -518,6 +518,18 @@ private struct MenuPanel: View {
 
 // MARK: - Dialoghi
 
+/// La superficie di un dialogo: l'ombra solo sulla forma, non sotto i testi (segnalato dall'utente, 4.1).
+private struct DialogSurface: ViewModifier {
+    func body(content: Content) -> some View {
+        content.background {
+            RoundedRectangle(cornerRadius: Theme.radii.xl, style: .continuous)
+                .fill(Theme.surfaceContainerHigh)
+                .shadow(color: Theme.shadow.opacity(0.22), radius: 3, y: 1)
+                .shadow(color: Theme.shadow.opacity(0.1), radius: 10, y: 4)
+        }
+    }
+}
+
 private struct DialogPanel: View {
     let dialog: OverlayHost.DialogPresentation
     let close: () -> Void
@@ -542,13 +554,7 @@ private struct DialogPanel: View {
         }
         .padding(24)
         .frame(maxWidth: 400, alignment: .leading)
-        // L'ombra solo sulla forma del dialogo, non sotto i testi (segnalato dall'utente, 4.1).
-        .background {
-            RoundedRectangle(cornerRadius: Theme.radii.xl, style: .continuous)
-                .fill(Theme.surfaceContainerHigh)
-                .shadow(color: Theme.shadow.opacity(0.22), radius: 3, y: 1)
-                .shadow(color: Theme.shadow.opacity(0.1), radius: 10, y: 4)
-        }
+        .modifier(DialogSurface())
     }
 
     @ViewBuilder private var actions: some View {
@@ -595,6 +601,37 @@ extension View {
     func m3Dialog(_ title: String, isPresented: Binding<Bool>, message: String? = nil, stacked: Bool = false,
                   actions: @escaping () -> [DialogAction]) -> some View {
         modifier(DialogModifier(title: title, isPresented: isPresented, message: message, stacked: stacked, actions: actions))
+    }
+}
+
+extension View {
+    /// Dialogo di Material 3 con un contenuto suo (disegni, più passaggi) al posto di titolo, testo e pulsanti:
+    /// resta aperto finché `isPresented` non torna falso, anche dopo aver toccato un pulsante. Alla radice della
+    /// finestra, dove `m3Dialog` non basta (`CompanionAccountsPopup`). `step`: il passaggio in vista, quando
+    /// cambia pannello e contenuto si ridimensionano insieme.
+    func m3Popup(isPresented: Bool, step: some Equatable, maxWidth: CGFloat = 400, @ViewBuilder content: @escaping () -> some View) -> some View {
+        overlay {
+            ZStack {
+                if isPresented {
+                    Theme.scrim
+                        .ignoresSafeArea()
+                        .onTapGesture { }
+                        .transition(.opacity.animation(Motion.effects))
+                    content()
+                        .padding(24)
+                        .frame(maxWidth: maxWidth)
+                        // Accorciandosi il pannello copre i pulsanti che stanno sparendo.
+                        .clipShape(.rect(cornerRadius: Theme.radii.xl, style: .continuous))
+                        .modifier(DialogSurface())
+                        .padding(24)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .accessibilityAddTraits(.isModal)
+                        .transition(.scale(scale: 0.92).combined(with: .opacity))
+                }
+            }
+            .animation(Motion.spatial, value: isPresented)
+            .animation(Motion.spatial, value: step)
+        }
     }
 }
 

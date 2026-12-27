@@ -4,7 +4,7 @@ import Foundation
 
 /// Generatore delle icone (solo DEBUG). Con `-BCWGenerateAppIcons /percorso/assoluto/BCW/Resources`
 /// scrive le icone di Icon Composer di Impostazioni › Aspetto › Icona dell'app, poi esce: la
-/// principale `AppIcon.icon` (Mattone) e le altre nove in `AppIcons/<nome>.icon`. iOS non
+/// principale `AppIcon.icon` (Viola) e le altre nove in `AppIcons/<nome>.icon`. iOS non
 /// sa disegnare le icone mentre l'app gira: vanno tutte nel pacchetto.
 ///
 /// Ogni icona ha lo sfondo e il logo dell'introduzione: la scritta "BCW" e la barra, in due gruppi

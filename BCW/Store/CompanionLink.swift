@@ -26,6 +26,8 @@ import UIKit
 /// - Dall'iPhone anche i colori del tema (per un colore d'accento scelto a mano, che l'orologio non sa
 ///   calcolare), BCW+ e quando ha controllato le novità; su richiesta dell'orologio, dopo una conferma
 ///   sull'iPhone, gli account ("Accedi con l'iPhone").
+/// - Dall'orologio come sta BCW Companion (`CompanionWatchInfo`: account in uso, versione, ultimo
+///   aggiornamento) per la card in cima a Impostazioni › Companion.
 @Observable
 final class CompanionLink {
     static let shared = CompanionLink()
@@ -52,8 +54,39 @@ final class CompanionLink {
     }
     /// Apple Watch: richiesta degli account all'iPhone.
     private(set) var accountRequest: AccountRequest = .idle
-    /// iPhone: l'orologio ha chiesto gli account (dialogo in `RootView`).
-    var pendingAccountRequest = false
+    #if os(iOS)
+    /// Perché è aperto il dialogo degli account (`CompanionAccountsPopup`, in `RootView`).
+    enum AccountPrompt: Equatable {
+        /// L'orologio li ha chiesti con "Accedi con l'iPhone".
+        case requested
+        /// "Invia account" in Impostazioni › Companion.
+        case offered
+    }
+
+    /// A che punto è l'invio degli account.
+    enum AccountTransfer: Equatable {
+        case idle, sending
+        /// L'orologio li ha ricevuti e ci è entrato.
+        case delivered
+        /// Non risponde: arriveranno all'apertura di BCW Companion.
+        case queued
+    }
+
+    private(set) var accountPrompt: AccountPrompt?
+    private(set) var accountTransfer = AccountTransfer.idle
+    /// L'attivazione di WatchConnectivity è fallita.
+    private(set) var activationFailed = false
+    /// "Sincronizza" aspetta la risposta dell'orologio.
+    private(set) var isSyncing = false
+    /// Come sta BCW Companion, detto dall'orologio l'ultima volta (`nil`: mai sentita).
+    private(set) var watchInfo: CompanionWatchInfo? {
+        didSet {
+            if let watchInfo { Self.save(watchInfo, Keys.watchInfo) } else { UserDefaults.standard.removeObject(forKey: Keys.watchInfo) }
+        }
+    }
+    @ObservationIgnored private var transferTimeout: Task<Void, Never>?
+    @ObservationIgnored private var syncTimeout: Task<Void, Never>?
+    #endif
     /// iPhone: impostazioni di BCW Companion (copia di quelle dell'orologio, cambiabile da qui).
     private(set) var watchSettings: [String: JSONValue] = [:]
     /// Apple Watch: BCW+ è sbloccata sull'iPhone (build dell'App Store).
@@ -95,6 +128,7 @@ final class CompanionLink {
         static let phonePlus = "companion.phonePlusUnlocked"
         static let phoneNews = "companion.phoneNews"
         static let lastReceived = "companion.lastReceived"
+        static let watchInfo = "companion.watchInfo"
     }
 
     /// Impostazioni solo dell'orologio, oltre a quelle sincronizzate.
@@ -113,6 +147,7 @@ final class CompanionLink {
         if let news: StoredNews = Self.load(Keys.phoneNews) { phoneNews = (news.date, Set(news.kinds)) }
         #if os(iOS)
         watchSettings = watchLedger.values
+        watchInfo = Self.load(Keys.watchInfo)
         #endif
     }
 
@@ -141,11 +176,12 @@ final class CompanionLink {
     }
 
     /// Lo stato della sessione è cambiato (attivazione, orologio abbinato, app installata, raggiungibile).
-    fileprivate func sessionChanged() {
+    fileprivate func sessionChanged(failed: Bool = false) {
         let session = WCSession.default
         isActivated = session.activationState == .activated
         isReachable = isActivated && session.isReachable
         #if os(iOS)
+        activationFailed = failed && !isActivated
         isPaired = isActivated && session.isPaired
         isWatchAppInstalled = isPaired && session.isWatchAppInstalled
         #else
@@ -167,6 +203,9 @@ final class CompanionLink {
             _ = model?.preferences.newsNotifications
             _ = PlusStore.shared.isUnlocked
             _ = ThemeStore.shared.values.dark
+            #if os(watchOS)
+            _ = currentWatchInfo
+            #endif
         } onChange: {
             Task { @MainActor in
                 self.schedulePublish()
@@ -218,6 +257,7 @@ final class CompanionLink {
         #else
         refreshWatchLedger()
         payload.watch = watchLedger
+        payload.watchInfo = currentWatchInfo
         #endif
         send(payload, context: true)
     }
@@ -262,6 +302,11 @@ final class CompanionLink {
         if let shared = payload.shared { mergeShared(shared) }
         if let timetables = payload.timetables { receiveTimetables(timetables) }
         if let request = payload.request { handleRequest(request) }
+        #if os(iOS)
+        if let info = payload.watchInfo, info != watchInfo { watchInfo = info }
+        if payload.adopted == true { accountsAdopted() }
+        finishSync()
+        #endif
         #if !APPSTORE
         if let debug = payload.debug { handleDebug(debug) }
         #endif
@@ -475,8 +520,16 @@ final class CompanionLink {
     private func handleRequest(_ request: String) {
         #if os(iOS)
         guard request == "accounts" else { return }
-        pendingAccountRequest = true
+        transferTimeout?.cancel()
+        accountTransfer = .idle
+        accountPrompt = .requested
         Task { await notifyAccountRequest() }
+        #else
+        // "Sincronizza" sull'iPhone: si risponde subito con lo stato (il contesto uguale a prima non partirebbe).
+        guard request == "status" else { return }
+        var payload = CompanionPayload()
+        payload.watchInfo = currentWatchInfo
+        send(payload, message: true)
         #endif
     }
 
@@ -491,25 +544,85 @@ final class CompanionLink {
         try? await UNUserNotificationCenter.current().add(request)
     }
 
-    /// Invia all'orologio gli account di questo iPhone (dopo la conferma, o da Impostazioni › Companion).
+    /// Apre il dialogo degli account da Impostazioni › Companion.
+    func offerAccounts() {
+        transferTimeout?.cancel()
+        accountTransfer = .idle
+        accountPrompt = .offered
+    }
+
+    /// Chiude il dialogo degli account. Se l'orologio li aveva chiesti e non sono partiti, sa che non arrivano.
+    func dismissAccountPrompt() {
+        if accountPrompt == .requested, accountTransfer == .idle {
+            var payload = CompanionPayload()
+            payload.declined = true
+            send(payload, message: true)
+        }
+        accountPrompt = nil
+    }
+
+    /// Invia all'orologio gli account di questo iPhone (dopo la conferma nel dialogo, che resta aperto finché
+    /// l'orologio non risponde).
     func sendAccounts() {
-        pendingAccountRequest = false
+        #if !APPSTORE
+        if let simulated = DebugOverrides.shared.companion { return simulateTransfer(simulated) }
+        #endif
         guard let model else { return }
         var payload = CompanionPayload()
         let active = model.isDemo ? nil : model.activeAccount
         payload.accounts = CompanionAccounts(local: Self.sendableAccounts, cloud: model.cloud,
-                                             cloudAccounts: model.isCloud ? model.accounts : [],
+                                             cloudAccounts: model.accounts.filter(model.isLinked),
                                              active: active?.usesIdentity == true ? nil : active?.credentials)
         send(payload, message: true)
         // Con gli account anche gli orari salvati sul dispositivo.
         sendAllTimetables()
+        guard hasAccountsToSend else {
+            // Niente da inviare: l'orologio lo dice da sé.
+            accountPrompt = nil
+            return
+        }
+        accountTransfer = isReachable ? .sending : .queued
+        transferTimeout?.cancel()
+        transferTimeout = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(10))
+            guard !Task.isCancelled, let self, self.accountTransfer == .sending else { return }
+            self.accountTransfer = .queued
+        }
     }
 
-    func declineAccounts() {
-        pendingAccountRequest = false
+    private func accountsAdopted() {
+        guard accountTransfer != .idle else { return }
+        transferTimeout?.cancel()
+        accountTransfer = .delivered
+    }
+
+    /// Invia impostazioni, tema e orari senza aspettare una modifica e chiede all'orologio come sta.
+    func syncNow() {
+        publishNow()
+        sendAllTimetables()
+        guard canSend, isReachable else { return }
         var payload = CompanionPayload()
-        payload.declined = true
+        payload.request = "status"
         send(payload, message: true)
+        isSyncing = true
+        syncTimeout?.cancel()
+        syncTimeout = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(8))
+            guard !Task.isCancelled else { return }
+            self?.isSyncing = false
+        }
+    }
+
+    private func finishSync() {
+        guard isSyncing else { return }
+        syncTimeout?.cancel()
+        isSyncing = false
+    }
+
+    /// L'iPhone è passato a un altro Apple Watch: ciò che si sapeva era di quello di prima.
+    fileprivate func watchReplaced() {
+        watchInfo = nil
+        lastReceived = nil
     }
 
     /// Account che si possono inviare all'orologio.
@@ -520,7 +633,7 @@ final class CompanionLink {
 
     /// Gli account del dispositivo, senza quelli in cui si entra con SPID o CIE: la loro credenziale cambia a
     /// ogni rinnovo e vale per un dispositivo solo, quindi iPhone e orologio se la toglierebbero a vicenda.
-    private static var sendableAccounts: [SavedAccount] {
+    static var sendableAccounts: [SavedAccount] {
         Keychain.loadAccounts().filter { !$0.usesIdentity }
     }
     #endif
@@ -563,7 +676,28 @@ final class CompanionLink {
         }
         model.adoptCompanionAccounts(local: accounts.local, cloud: accounts.cloud, cloudAccounts: accounts.cloudAccounts,
                                      activeProfile: accounts.active)
+        // L'iPhone può dire che sono arrivati.
+        var payload = CompanionPayload()
+        payload.adopted = true
+        send(payload, message: true)
         Haptics.success()
+    }
+
+    /// Come sta BCW Companion, per la card in cima a Impostazioni › Companion sull'iPhone.
+    private var currentWatchInfo: CompanionWatchInfo {
+        let info = Bundle.main.infoDictionary ?? [:]
+        var result = CompanionWatchInfo(version: info["CFBundleShortVersionString"] as? String ?? "?",
+                                        build: info["CFBundleVersion"] as? String ?? "?")
+        guard let model else { return result }
+        result.cloudUser = model.cloud?.user.username
+        result.accountCount = model.accounts.count
+        result.refreshedAt = model.lastUpdated
+        if model.phase == .signedIn, model.isDemo || model.activeAccount != nil {
+            result.isDemo = model.isDemo
+            result.accountName = model.isDemo ? "Demo" : model.activeAccount?.name
+            result.accountInitials = model.isDemo ? "D" : model.activeAccount?.initials
+        }
+        return result
     }
 
     /// Le notifiche delle novità di un tipo partono dall'orologio solo se l'iPhone non le ha controllate da
@@ -661,7 +795,20 @@ extension CompanionLink {
 
     /// Mostra il dialogo "Accedere su Apple Watch?" come se l'orologio avesse chiesto gli account.
     func debugShowAccountRequest() {
-        pendingAccountRequest = true
+        transferTimeout?.cancel()
+        accountTransfer = .idle
+        accountPrompt = .requested
+    }
+
+    /// Con uno stato di BCW Companion simulato gli account non partono: si vede solo l'animazione.
+    private func simulateTransfer(_ status: CompanionStatus) {
+        accountTransfer = .sending
+        transferTimeout?.cancel()
+        transferTimeout = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled else { return }
+            self?.accountTransfer = status == .connected || status == .needsAccount ? .delivered : .queued
+        }
     }
 
     private func handleDebugCommand(_ message: CompanionDebugMessage) {
@@ -752,6 +899,22 @@ struct CompanionAccounts: Codable {
     var active: Credentials?
 }
 
+/// Come sta BCW Companion (dall'orologio all'iPhone): quale account usa, che versione è, quando ha aggiornato i
+/// dati. Niente credenziali.
+struct CompanionWatchInfo: Codable, Equatable {
+    var version: String
+    var build: String
+    /// Account Classeviva in uso (`nil`: manca l'accesso).
+    var accountName: String?
+    var accountInitials: String?
+    /// Account Classeviva sull'orologio.
+    var accountCount = 0
+    /// Nome utente dell'account BCW.
+    var cloudUser: String?
+    var isDemo = false
+    var refreshedAt: Date?
+}
+
 /// Un messaggio tra iPhone e orologio (JSON nel campo `p`).
 struct CompanionPayload: Codable {
     var shared: SettingsLedger?
@@ -763,8 +926,12 @@ struct CompanionPayload: Codable {
     var newsKinds: [String]?
     var timetables: [CompanionTimetable]?
     var accounts: CompanionAccounts?
+    /// "accounts" (dall'orologio) o "status" (dall'iPhone).
     var request: String?
     var declined: Bool?
+    /// L'orologio è entrato con gli account inviati dall'iPhone.
+    var adopted: Bool?
+    var watchInfo: CompanionWatchInfo?
     #if !APPSTORE
     /// Menu di debug (build GitHub).
     var debug: CompanionDebugMessage?
@@ -777,7 +944,8 @@ struct CompanionPayload: Codable {
 final class CompanionSessionDelegate: NSObject, WCSessionDelegate {
     nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState,
                              error: Error?) {
-        Task { @MainActor in CompanionLink.shared.sessionChanged() }
+        let failed = error != nil
+        Task { @MainActor in CompanionLink.shared.sessionChanged(failed: failed) }
     }
 
     nonisolated func sessionReachabilityDidChange(_ session: WCSession) {
@@ -811,6 +979,7 @@ final class CompanionSessionDelegate: NSObject, WCSessionDelegate {
 
     nonisolated func sessionDidDeactivate(_ session: WCSession) {
         // Orologio cambiato: si riattiva per quello nuovo.
+        Task { @MainActor in CompanionLink.shared.watchReplaced() }
         session.activate()
     }
 

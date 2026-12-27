@@ -322,7 +322,7 @@ struct StoreCallout {
     var radius: CGFloat
 }
 
-/// Colori di una schermata, dai ruoli del tema (Mattone chiaro).
+/// Colori di una schermata, dai ruoli del tema (Viola chiaro).
 enum StoreTone {
     case primary, secondary, tertiary, surface, vivid, deep
 

@@ -3,21 +3,23 @@ import JavaScriptCore
 
 // MARK: - Opzioni dell'aspetto (Impostazioni › Aspetto, come nella versione web)
 
-/// Colori d'accento proposti (il primo è quello di BCW).
+/// Colori d'accento proposti, nell'ordine della versione web. Quello di serie è il viola, che ha preso il
+/// posto di quello di prima (`#8a4fb0`) e resta al suo posto nell'elenco (richiesta dell'utente, 5.0).
 let accentPresets: [(hex: String, name: String)] = [
-    ("#a23e2f", "Mattone (BCW)"),
+    ("#a23e2f", "Mattone"),
     ("#c0661b", "Arancio"),
     ("#9a7b12", "Oro"),
     ("#2f7d55", "Verde"),
     ("#1f7a80", "Petrolio"),
     ("#2f6db5", "Blu"),
     ("#5b5bb0", "Indaco"),
-    ("#8a4fb0", "Viola"),
+    ("#6750a4", "Viola (BCW)"),
     ("#b8456f", "Rosa"),
     ("#5f6b7a", "Ardesia"),
 ]
 
-let defaultAccent = "#a23e2f"
+/// Il colore di serie dalla 5.0, quello degli screenshot della pagina di BCW (richiesta dell'utente).
+let defaultAccent = "#6750a4"
 
 /// Stili degli schemi dinamici di Material 3.
 enum ColorStyle: String, CaseIterable, Identifiable {
@@ -235,8 +237,8 @@ struct SchemeColors {
     }
 }
 
-/// Colori predefiniti di BCW (gli stessi di `css/bcw.css`): schema Tonal Spot dal rosso mattone,
-/// in `ThemeDefaults` (cartella `Shared`, usata anche dai widget).
+/// Colori predefiniti di BCW: schema Tonal Spot dal viola di serie, in `ThemeDefaults` (cartella
+/// `Shared`, usata anche dai widget).
 private enum DefaultScheme {
     static let light = SchemeValues(roles: ThemeDefaults.light)
     static let dark = SchemeValues(roles: ThemeDefaults.dark)
@@ -345,6 +347,7 @@ final class ThemeStore {
 
     private init() {
         let defaults = UserDefaults.standard
+        Self.adoptNewDefaultAccent(in: defaults)
         let corners = CornerStyle(rawValue: defaults.string(forKey: "corners") ?? "") ?? .standard
         colors = SchemeColors(light: DefaultScheme.light, dark: DefaultScheme.dark)
         radii = .of(corners)
@@ -377,6 +380,19 @@ final class ThemeStore {
         // Le barre di sistema si configurano dopo (`BCWApp.init`): qui leggerebbero `shared`,
         // che non esiste ancora.
         regenerate(configuringBars: false)
+    }
+
+    /// Dalla 5.0 il colore di serie è il viola: chi ha ancora Mattone, quello di prima, ci passa una volta sola
+    /// (`accentColorDefaults42`, come `averageModeDefaults412`), anche se l'aveva scelto, come su Android; gli
+    /// altri colori restano. Su un'installazione nuova il passaggio è già fatto, quindi Mattone scelto
+    /// nell'introduzione resta. Con l'account BCW la sincronizzazione lo vede come una modifica fatta qui. Prima
+    /// del primo sblocco le preferenze sembrano vuote: il passaggio aspetta l'avvio successivo.
+    static func adoptNewDefaultAccent(in defaults: UserDefaults) {
+        guard ProtectedData.isAvailableAtLaunch, !defaults.bool(forKey: "accentColorDefaults42") else { return }
+        defaults.set(true, forKey: "accentColorDefaults42")
+        if let stored = defaults.string(forKey: "accentColor"), normalize(stored) == "#a23e2f" {
+            defaults.set(defaultAccent, forKey: "accentColor")
+        }
     }
 
     private func syncedChanged() {

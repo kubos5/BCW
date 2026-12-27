@@ -115,15 +115,10 @@ struct RootView: View {
                 Task { await model.linkLocalAccounts(accounts) }
             }]
         }
-        // BCW Companion chiede gli account di questo iPhone ("Accedi con l'iPhone"). Non sopra l'avvio,
-        // l'introduzione e il blocco con Face ID: gli account partono solo con l'app sbloccata.
-        .m3Dialog("Accedere su Apple Watch?",
-                  isPresented: Binding(get: { CompanionLink.shared.pendingAccountRequest && canAnswerCompanion },
-                                       set: { if !$0 { CompanionLink.shared.pendingAccountRequest = false } }),
-                  message: companionRequestMessage) {
-            [DialogAction.cancel("Non inviare") { CompanionLink.shared.declineAccounts() },
-             DialogAction(title: "Invia", style: .strong) { CompanionLink.shared.sendAccounts() }]
-        }
+        // BCW Companion chiede gli account di questo iPhone ("Accedi con l'iPhone"), o si mandano da Impostazioni ›
+        // Companion. Non sopra l'avvio, l'introduzione e il blocco con Face ID: gli account partono solo con
+        // l'app sbloccata.
+        .modifier(CompanionAccountsPresenter(canPresent: canAnswerCompanion))
         .m3Dialog("Alcuni account non sono stati abbinati",
                   isPresented: Binding(get: { model.linkFailureMessage != nil },
                                        set: { if !$0 { model.linkFailureMessage = nil } }),
@@ -278,11 +273,6 @@ extension RootView {
     /// La richiesta degli account di BCW Companion si mostra solo con l'app pronta e sbloccata.
     private var canAnswerCompanion: Bool {
         model.phase != .launching && !Onboarding.shared.isPresented && !(lock.isLocked && model.phase == .signedIn)
-    }
-
-    private var companionRequestMessage: String {
-        let what = model.isCloud ? "il tuo account BCW e gli account Classeviva" : "gli account Classeviva"
-        return "BCW Companion chiede di accedere con \(what) di questo iPhone. Invia solo se l'Apple Watch è tuo."
     }
 
     /// Note di rilascio o versione nuova, con l'app in primo piano e pronta: non sopra l'introduzione, il

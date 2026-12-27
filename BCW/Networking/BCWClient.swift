@@ -152,6 +152,9 @@ enum BCWAPI {
     static func send(_ method: String, _ path: String, token: String? = nil, json: [String: Any]? = nil,
                      body: Data? = nil, contentType: String? = nil, headers: [String: String] = [:],
                      timeout: TimeInterval = 25) async throws -> Data {
+        #if DEBUG && os(iOS)
+        if let server = IdentityLoginTests.bcwServer { return try await server.send(method, path, token: token, json: json) }
+        #endif
         guard let url = URL(string: BCWServer.baseURL.absoluteString + path) else {
             throw BCWError(code: "invalid_request", message: "Indirizzo del server BCW non valido.")
         }
