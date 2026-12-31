@@ -169,7 +169,8 @@ struct WavyProgress: View {
                         Group {
                             if isStill { Capsule().fill(Theme.primary).frame(height: 4) } else { MovingWave(color: Theme.primary, paused: calm) }
                         }
-                        .frame(width: max(0, active - 3), height: 12)
+                        // Appena cominciata è almeno un punto: più corta non si vedrebbe.
+                        .frame(width: max(5, active - 3), height: 12)
                     }
                     if p < 1 {
                         Capsule()

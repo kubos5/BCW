@@ -1818,7 +1818,9 @@ lavorare su iOS.
   Sospendi e Ferma (`LiveActivityIntent`, eseguiti nel processo di BCW). Riprendi e Riprova aprono BCW
   (`bcw://modello?azione=riprendi`): un download chiesto in secondo piano iOS lo rimanda a quando gli conviene. iOS scarica con
   BCW sospesa e non la risveglia a ogni passo: gli aggiornamenti veri arrivano finché BCW gira, poi la barra va avanti con
-  l'ultima velocità misurata (fino al 97%) finché iOS non riapre BCW a download finito. Tolta dall'utente non torna; senza
+  l'ultima velocità misurata (fino al 97%) finché iOS non riapre BCW a download finito. Uscendo, BCW resta sveglia ancora 20
+  secondi per misurarla (`keepMeasuring`): alla partenza è molto più bassa. I byte arrivati con BCW sospesa si sanno solo
+  fermando il download (`countOfBytesReceived` dopo `cancelByProducingResumeData`). Tolta dall'utente non torna; senza
   l'attività la fine arriva con una notifica, se il permesso c'è già. Con BCW aperta si chiude da sé.
 - LiteRT-LM (il motore di Gemma) è un pacchetto locale, `Packages/LiteRTLM`: i 17 file Swift della 0.21.0 non modificati e il
   framework già compilato (100 MB). Il pacchetto originale faceva scaricare a Xcode 2,7 GB e voleva Git LFS; come aggiornarlo

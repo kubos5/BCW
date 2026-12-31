@@ -196,6 +196,8 @@ struct ModelActivityIsland {
     var expandedBottom: some View {
         ModelActivityCard(state: state, isStale: isStale, palette: palette, isIsland: true)
             .padding(.horizontal, 6)
+            // Senza pulsanti la barra sta in fondo, dove gli angoli della regione ne tagliavano le estremità.
+            .padding(.bottom, state.phase == .checking ? 8 : 0)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

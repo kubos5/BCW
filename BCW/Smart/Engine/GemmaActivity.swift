@@ -20,11 +20,16 @@ final class GemmaActivity {
     /// L'utente ha avviato il download da BCW e l'attività non c'è ancora. Tolta dalla schermata di blocco non torna.
     private var isRequested = false
     private var last: Task<Void, Never>?
+    /// Tiene sveglia BCW appena uscita (`keepMeasuring`).
+    private var measuring: Task<Void, Never>?
+    #if DEBUG
+    /// Lo stato è finto (`startSample`): anche finito resta, mentre all'avvio BCW diventa attiva.
+    private var isSample = false
+    #endif
 
     init() {
         NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
-            // L'ultima stima buona, prima che iOS sospenda BCW.
-            MainActor.assumeIsolated { self?.refresh() }
+            MainActor.assumeIsolated { self?.keepMeasuring() }
         }
         NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.becameActive() }
@@ -46,7 +51,7 @@ final class GemmaActivity {
         measure()
         switch state {
         case .missing: close()
-        case .paused: if outside || running?.content.state.phase == .paused { show() } else { close() }
+        case .paused: if outside || shown?.state.phase == .paused || running?.content.state.phase == .paused { show() } else { close() }
         case .downloading, .waiting, .checking: show()
         case .ready, .failed: finish()
         }
@@ -69,7 +74,30 @@ final class GemmaActivity {
         }
     }
 
+    /// Uscendo da BCW nei primi secondi la velocità misurata è ancora quella della partenza, molto più bassa, e da sospesa non
+    /// si corregge più ("ancora circa 30 minuti" per un download di pochi): BCW misura ancora un po', poi dà l'ultima stima.
+    private func keepMeasuring() {
+        refresh()
+        guard case .downloading = state else { return }
+        let background = BackgroundActivity(name: "Velocità del download di Gemma")
+        measuring?.cancel()
+        measuring = Task {
+            defer { background.end() }
+            for _ in 0..<4 {
+                do { try await Task.sleep(for: .seconds(5)) } catch { return }
+                guard case .downloading = state else { return }
+                refresh()
+            }
+            await settle()
+        }
+    }
+
     private func becameActive() {
+        measuring?.cancel()
+        if isRequested { return show(force: true) }
+        #if DEBUG
+        if isSample { return }
+        #endif
         guard shown?.state.phase == .ready || shown?.state.phase == .failed else { return }
         close()
     }
@@ -100,14 +128,20 @@ final class GemmaActivity {
             isRequested = false
             if let running { return await running.update(content) }
             guard requested else { return }
-            do { _ = try ModelActivity.request(attributes: ModelActivityAttributes(), content: content, pushType: nil) } catch { log("non richiesta: \(error)") }
+            do {
+                _ = try ModelActivity.request(attributes: ModelActivityAttributes(), content: content, pushType: nil)
+            } catch {
+                // BCW si sta ancora aprendo ("Riprendi" dall'attività, con BCW chiusa): si riprova appena è attiva.
+                if case ActivityAuthorizationError.visibility = error { isRequested = true }
+                log("non richiesta: \(error)")
+            }
         }
         log("\(content.state.phase.rawValue) \(Int(content.state.progress * 100))%\(content.state.estimate.map { ", fine \($0.end)" } ?? "")")
     }
 
     /// La fase è cambiata, o la stima si è spostata abbastanza da vedersi.
     private var isWorthShowing: Bool {
-        guard let last = shown, last.state.phase == phase else { return true }
+        guard let last = shown, last.state.phase == phase, phase == .downloading else { return true }
         guard -last.date.timeIntervalSinceNow >= Self.interval else { return false }
         guard let estimate, let before = last.state.estimate else {
             return (estimate == nil) != (last.state.estimate == nil) || abs(progress - last.state.progress) > 0.02
@@ -243,6 +277,7 @@ extension GemmaActivity {
     /// Avvia l'attività vera con lo stato finto di `-BCWGemma`: i pulsanti agiscono sul download vero, che non c'è.
     func startSample(_ state: GemmaModel.State) {
         pretend(state)
+        isSample = true
         isRequested = true
         show(force: true)
     }

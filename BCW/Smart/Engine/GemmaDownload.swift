@@ -120,8 +120,10 @@ final class GemmaDownload: NSObject {
             pausing = nil
             guard !isDiscarded else { return }
             files.setResumeData(data)
-            // Non era arrivato niente, o iOS non sa riprenderlo.
-            if !isActive, bytes == 0 { onEvent(.paused(nil)) }
+            // Con BCW sospesa da iOS i progressi non arrivavano: quanto è arrivato davvero si sa solo adesso.
+            if let stopped { received = max(received, stopped.countOfBytesReceived) }
+            // `nil`: non era arrivato niente, o iOS non sa riprenderlo.
+            if !isActive { onEvent(.paused(bytes > 0 ? Self.fraction(bytes) : nil)) }
         }
     }
 
