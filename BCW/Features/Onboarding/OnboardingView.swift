@@ -332,6 +332,7 @@ private struct OnboardingScreen: View {
             }
         }
         .frame(height: 64)
+        .avoidsWindowControls()
     }
 
     @ViewBuilder
@@ -346,6 +347,8 @@ private struct OnboardingScreen: View {
             }
             .padding(.horizontal, 12)
             .frame(height: 52)
+            // In una finestra piccola dell'iPad la freccia finiva sotto i controlli della finestra.
+            .avoidsWindowControls()
             .transition(.opacity.combined(with: .move(edge: .top)))
         } else {
             Color.clear.frame(height: 8)

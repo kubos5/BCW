@@ -91,6 +91,16 @@ final class ThemeReveal {
     func recolor(from point: CGPoint?, step: OnboardingStep, colorScheme: ColorScheme, changes: @escaping () -> Void) {
         guard !Self.isReduced, let window = Self.keyWindow else { return fade(changes) }
         Haptics.soft()
+        // Il cerchio di prima non è ancora partito (tocchi ravvicinati): ne parte uno solo, da qui, con tutti e due i cambi.
+        // Una copia nuova prenderebbe i colori di prima di quel cambio.
+        if let index = copies.indices.last, let pending = self.changes[copies[index].id] {
+            copies[index].circle = self.circle(from: point, in: window, id: copies[index].id)
+            self.changes[copies[index].id] = {
+                pending()
+                changes()
+            }
+            return
+        }
         let circle = circle(from: point, in: window)
         ThemeLayers.hold(circle.id, ThemeStore.shared.shownScheme)
         self.changes[circle.id] = changes
@@ -100,9 +110,11 @@ final class ThemeReveal {
 
     /// La copia c'è: si cambia il tema sotto e il cerchio parte.
     func copyAppeared(_ id: Int) {
-        guard let change = changes.removeValue(forKey: id) else { return }
+        guard changes[id] != nil else { return }
         Task {
             await Self.nextFrame()
+            // Preso adesso: fino a qui un altro tocco può aggiungere il suo cambio (`recolor`).
+            guard let change = changes.removeValue(forKey: id) else { return }
             if let index = copies.firstIndex(where: { $0.id == id }) { copies[index].isShown = true }
             change()
             let ring = ThemeStore.shared.colors.primary
@@ -181,13 +193,13 @@ final class ThemeReveal {
         try? await Task.sleep(for: .seconds(Self.duration))
     }
 
-    private func circle(from point: CGPoint?, in window: UIWindow) -> Circle {
+    private func circle(from point: CGPoint?, in window: UIWindow, id: Int? = nil) -> Circle {
         let bounds = window.bounds
         let center = point ?? CGPoint(x: bounds.midX, y: bounds.midY)
         let width = max(center.x - bounds.minX, bounds.maxX - center.x)
         let height = max(center.y - bounds.minY, bounds.maxY - center.y)
-        lastID += 1
-        return Circle(id: lastID, center: center, radius: hypot(width, height) + 8)
+        if id == nil { lastID += 1 }
+        return Circle(id: id ?? lastID, center: center, radius: hypot(width, height) + 8)
     }
 
     private static var keyWindow: UIWindow? {
@@ -230,10 +242,15 @@ private nonisolated struct RevealShape: Shape {
 
     func path(in rect: CGRect) -> Path {
         // Senza cerchi la finestra intera: un ritaglio più grande nasconderebbe a UIKit l'angolo dei controlli della
-        // finestra di iPadOS (vedi `PanelShape`).
-        var path = inside.map { Path(ellipseIn: window.local($0)) } ?? Path(window.local(window.bounds))
-        for hole in holes { path = path.subtracting(Path(ellipseIn: window.local(hole))) }
-        return path
+        // finestra di iPadOS (vedi `PanelShape`). Al primo fotogramma non è ancora misurata: niente ritaglio, o si vedrebbe
+        // ciò che c'è sotto.
+        let whole = window.bounds.isEmpty ? rect.insetBy(dx: -200, dy: -200) : window.local(window.bounds)
+        let path = inside.map { Path(ellipseIn: window.local($0)) } ?? Path(whole)
+        // Prima i fori insieme, poi una sottrazione sola: togliendo un cerchio da un tracciato già vuoto resta il cerchio, e
+        // dentro il più nuovo ricompariva la copia più vecchia.
+        guard let first = holes.first else { return path }
+        let hole = holes.dropFirst().reduce(Path(ellipseIn: window.local(first))) { $0.union(Path(ellipseIn: window.local($1))) }
+        return path.subtracting(hole)
     }
 }
 
@@ -261,7 +278,11 @@ private struct RevealClip: ViewModifier {
 
     func body(content: Content) -> some View {
         TimelineView(.animation(paused: inside == nil && holes.isEmpty)) { context in
-            content.clipShape(RevealShape(inside: inside?.frame(at: context.date), holes: holes.map { $0.frame(at: context.date) }, window: window))
+            content
+                // Con un ritaglio dentro l'altro (la chiusura mentre un cerchio si allarga) SwiftUI ritagliava lo sfondo più in
+                // basso del resto, di quanto è alta la zona sicura.
+                .compositingGroup()
+                .clipShape(RevealShape(inside: inside?.frame(at: context.date), holes: holes.map { $0.frame(at: context.date) }, window: window))
         }
         .onGeometryChange(for: RevealWindow.self) { RevealWindow($0) } action: { window = $0 }
     }

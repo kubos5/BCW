@@ -1009,7 +1009,15 @@ Nome: **BCW** = Better ClasseViVa (W al posto di VV). Ispirata a https://github.
   - Apertura e chiusura (`open`, `close`): nessuna copia. L'introduzione si vede solo dentro al cerchio, o solo fuori mentre
     si chiude; sotto c'è l'app vera, che risponde subito ai tocchi. L'app tiene i suoi colori finché l'introduzione è aperta.
   - Ciò che gira senza fine usa `EndlessSpin` (la fase dipende dall'ora, come l'onda di `MovingWave`): le copie combaciano.
-  - Il ritaglio c'è sempre: senza cerchi è la finestra intera, non di più (vedi `PanelShape`).
+  - Il ritaglio c'è sempre: senza cerchi è la finestra intera, non di più (vedi `PanelShape`). I fori si uniscono e si
+    sottraggono una volta sola: togliendo un cerchio da un tracciato già vuoto restava il cerchio. Con un ritaglio dentro
+    l'altro serve `compositingGroup()` prima di `clipShape`, altrimenti lo sfondo finiva più in basso del resto.
+  - Due tocchi prima che il cerchio parta: ne parte uno solo, dal secondo punto, con tutti e due i cambi.
+  - Provati sul simulatore (iPhone 17 e iPad Pro 13", iOS 27.2): fino a tre cerchi insieme, "Continua" e "Salta" a metà
+    cerchio, introduzione rivista in chiaro e scuro, movimento ridotto, sull'iPad largo e in una finestra piccola. Il cerchio
+    di chiusura si ferma circa 1 s se intanto si apre Voti per la prima volta (la pagina occupa il thread principale 0,8 s
+    anche senza cerchi, in Debug). La barra di stato cambia colore subito. Non provati su dispositivi veri né sull'iPad con
+    Liquid Glass. In `-BCWScript` `slow=YES|NO` (animazioni lente) e `onboarding=replay`.
 - Forme: `Design/MorphShape.swift`: ogni `MaterialShapeName` campionata in 180 punti, stesso verso e stesso punto di
   partenza; `MorphPoints` è un `VectorArithmetic`, quindi `withAnimation` le trasforma l'una nell'altra.
 - Icona dell'app: durante l'introduzione `AppIconController.apply` aspetta (l'avviso di iOS coprirebbe il cerchio);
@@ -1488,7 +1496,7 @@ portate su richiesta dell'utente con le stesse chiavi. Solo scritto: non compila
   documenti del server che non ce l'hanno (versioni precedenti), così BCW-api non cambia. Menu "Vista e filtri" e
   introduzione cambiano la vista del layout in uso; Impostazioni › Dashboard le mostra tutte e due con "In uso ora".
 - Non portato: anteprima dei documenti di Office, RTF, CSV e iWork: su iOS c'è già Quick Look (OpenDocument e "Avanzamento"
-  dell'attività in diretta sono arrivati con la 5.0, vedi "Altre novità di Android (5.0)"). Freccia di "Obiettivo" a destra: iOS l'aveva già. Foto per il cerchio del tema: `ThemeReveal` cambia già subito se la foto manca.
+  dell'attività in diretta sono arrivati con la 5.0, vedi "Altre novità di Android (5.0)"). Freccia di "Obiettivo" a destra: iOS l'aveva già.
   Build del Play Store e widget (4.1.1): solo Android.
 
 ## Accesso con SPID e CIE e avviso delle sezioni (5.0)
@@ -1822,6 +1830,9 @@ lavorare su iOS.
   secondi per misurarla (`keepMeasuring`): alla partenza è molto più bassa. I byte arrivati con BCW sospesa si sanno solo
   fermando il download (`countOfBytesReceived` dopo `cancelByProducingResumeData`). Tolta dall'utente non torna; senza
   l'attività la fine arriva con una notifica, se il permesso c'è già. Con BCW aperta si chiude da sé.
+  Provato sul simulatore (iPhone 17, iOS 27.2) con il download vero: sospeso e ripreso da BCW e dall'attività, anche con BCW
+  chiusa e passando dal solo Wi-Fi a qualsiasi rete (riparte da dov'era), fermato, finito in secondo piano. Non provati su un
+  iPhone vero né con i dati cellulari.
 - LiteRT-LM (il motore di Gemma) è un pacchetto locale, `Packages/LiteRTLM`: i 17 file Swift della 0.21.0 non modificati e il
   framework già compilato (100 MB). Il pacchetto originale faceva scaricare a Xcode 2,7 GB e voleva Git LFS; come aggiornarlo
   è scritto nel suo `Package.swift`. Usa il processore e non la GPU (meno della metà della memoria). Il file del modello lo
@@ -1861,6 +1872,9 @@ mancavano. Ora in `v5.0`. Le funzioni intelligenti stanno nella sezione qui sopr
   elenchi, tabelle, immagini, fogli, diapositive) diventa una pagina HTML senza JavaScript né rete, nei colori del tema, con
   "Apri con…" per l'originale. Per aprire un file scaricato si usa `filePreview(_:)` (`Components/FilePreview.swift`), non
   `quickLookPreview`. Prova: `-BCWOpenFile <percorso>` (solo DEBUG).
+- Arrivate con le modifiche di Android del 28–30 dicembre 2026 (richiesta dell'utente): il download di Gemma fuori da BCW con
+  Sospendi, Riprendi e Ferma ("Funzioni intelligenti"), più cerchi dei colori insieme ("Introduzione") e, nella card "Adesso",
+  l'ora della lezione dopo sempre intera (si accorcia la materia).
 - Token di Classeviva scaduto con più richieste in corso (`ClassevivaClient.raw`): si rientra una volta sola, le altre usano il
   token nuovo.
 - Non portato perché riguarda solo Android: Gemini Nano e AICore, build e acquisti del Play Store, firma, aggiornamenti

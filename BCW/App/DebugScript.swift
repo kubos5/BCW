@@ -9,6 +9,7 @@ import UIKit
 /// `sidebar=open|close` (barra laterale di sistema), `action=<nome>` (azioni delle pagine:
 /// `settings`, `rail`, `search`; Dashboard e Orario: `next`, `prev`; Dashboard: `scroll`, `top`;
 /// Orario: `nextweek`, `editing`, `mode`), `accent=#rrggbb` (come dalla pagina Aspetto),
+/// `slow=YES|NO` (animazioni lente, come dal menu di debug), `onboarding=replay` (rivedere l'introduzione),
 /// `companion=request|offer|send|close` (il dialogo degli account di BCW Companion; con `-BCWCompanionState`
 /// non parte niente) o `companion=<stato>`, `syncaccent=#rrggbb` (come dall'account BCW), `iconcolor=<colore>` (come dalla pagina dell'icona).
 @Observable
@@ -59,6 +60,10 @@ final class DebugScript {
             case "close": CompanionLink.shared.dismissAccountPrompt()
             default: DebugOverrides.shared.companion = CompanionStatus(rawValue: value)
             }
+        #endif
+        #if !APPSTORE
+        case "slow": DebugOverrides.shared.slowAnimations = value == "YES"
+        case "onboarding": Onboarding.shared.present()
         #endif
         case "class": windowClass = value == "compact" ? .compact : (value == "regular" ? .regular : nil)
         case "orientation": DebugOrientation.apply(value)
