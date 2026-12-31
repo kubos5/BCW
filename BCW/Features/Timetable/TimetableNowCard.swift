@@ -62,9 +62,13 @@ struct TimetableNowCard: View {
                 if let next {
                     HStack(spacing: 8) {
                         Icon("chevronRight", size: 18)
-                        Text("Poi \(next.entries[0].displayTitle) alle \(TimeOfDay.string(next.start))")
-                            .font(.m3(14, weight: 600))
-                            .lineLimit(1)
+                        // Con una materia lunga si accorcia il nome: l'ora resta intera.
+                        HStack(spacing: 0) {
+                            Text("Poi \(next.entries[0].displayTitle)")
+                            Text(" alle \(TimeOfDay.string(next.start))").fixedSize()
+                        }
+                        .font(.m3(14, weight: 600))
+                        .lineLimit(1)
                     }
                     .padding(.horizontal, 12)
                     .frame(height: 36)
