@@ -153,6 +153,8 @@ struct WavyProgress: View {
     let total: Double
     /// La parte ancora vuota.
     var track: Color = Theme.secondaryContainer
+    /// Dritta e ferma: ciò che misura è sospeso, e l'onda che scorre direbbe che va avanti.
+    var isStill = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -164,8 +166,10 @@ struct WavyProgress: View {
                 let active = proxy.size.width * p
                 HStack(spacing: 6) {
                     if p > 0 {
-                        MovingWave(color: Theme.primary, paused: calm)
-                            .frame(width: max(0, active - 3), height: 12)
+                        Group {
+                            if isStill { Capsule().fill(Theme.primary).frame(height: 4) } else { MovingWave(color: Theme.primary, paused: calm) }
+                        }
+                        .frame(width: max(0, active - 3), height: 12)
                     }
                     if p < 1 {
                         Capsule()

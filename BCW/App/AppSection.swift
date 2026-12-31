@@ -196,6 +196,8 @@ final class AppNavigation {
     /// Aprire la pagina Account nella pila di Tu ("Gestisci account" del menu dell'avatar sull'iPad;
     /// `YouView` la consuma).
     var openAccount = false
+    /// Aprire la pagina Modello nella pila di Tu (attività in diretta e notifiche del download di Gemma; `YouView` la consuma).
+    var openModel = false
     /// Pannello da mostrare aprendo le Impostazioni affiancate (`SettingsView` lo consuma).
     var settingsPane: SettingsPane?
     /// Sezione da aprire nella pila di Tu (finestra tornata stretta con la sezione aperta).

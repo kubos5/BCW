@@ -128,6 +128,9 @@ enum WidgetSelfTest {
         check(eventLink.url.absoluteString == "bcw://orario?giorno=2026-10-21&evento=ABC"
               && DeepLink(url: eventLink.url) == eventLink, "collegamento a un evento")
         check(DeepLink(url: URL(string: "bcw://orario?evento=ABC")!) == .timetable(nil), "evento senza giorno: solo l'orario")
+        for link in [DeepLink.model(resumes: false), .model(resumes: true)] {
+            check(DeepLink(url: link.url) == link, "collegamento a \(link.url)")
+        }
 
         // Istantanea: codifica e decodifica, e i giorni oltre quelli risolti dall'orario settimanale.
         if let data = try? JSONEncoder().encode(snapshot), let decoded = try? JSONDecoder().decode(WidgetSnapshot.self, from: data) {

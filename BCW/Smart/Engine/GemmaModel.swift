@@ -14,6 +14,8 @@ final class GemmaModel: TextGenerator {
         /// Il download aspetta la rete, o il Wi-Fi se deve usare solo quello.
         case waiting(Double, needsWifi: Bool)
         case downloading(Double)
+        /// L'utente l'ha sospeso: ciò che è arrivato resta, e si riprende da lì.
+        case paused(Double)
         /// Scaricato tutto, si controlla che sia intero.
         case checking
         case ready
@@ -26,9 +28,14 @@ final class GemmaModel: TextGenerator {
     @ObservationIgnored private let files = GemmaFiles()
     @ObservationIgnored private let onReady: () -> Void
     @ObservationIgnored private lazy var download = GemmaDownload(files: files) { [weak self] in self?.follow($0) }
+    @ObservationIgnored private let activity = GemmaActivity()
     @ObservationIgnored private var checking: Task<Void, Never>?
+    /// La sospensione arriva dall'attività in diretta.
+    @ObservationIgnored private var pausesOutside = false
 
-    private var current: State
+    private var current: State {
+        didSet { if current != oldValue { activity.follow(current, outside: pausesOutside) } }
+    }
     var state: State {
         #if DEBUG
         if let forced = Self.forcedState { return forced }
@@ -40,9 +47,20 @@ final class GemmaModel: TextGenerator {
         self.onReady = onReady
         current = files.isReady ? .ready : .missing
         // Un download può essere andato avanti, o finito, con BCW chiusa.
-        if current != .ready {
-            if files.isDownloaded { check() } else { download.follow() }
+        if files.isReady {
+            activity.tidy(.ready)
+        } else if files.isDownloaded {
+            check()
+        } else if download.isActive {
+            download.follow()
+        } else {
+            if download.bytes > 0 { current = .paused(Double(download.bytes) / Double(GemmaFiles.bytes)) }
+            activity.tidy(current)
         }
+        #if DEBUG
+        // `-BCWGemmaActivity YES`: lo stato finto di `-BCWGemma` anche nell'attività in diretta.
+        if let forced = Self.forcedState, UserDefaults.standard.bool(forKey: "BCWGemmaActivity") { activity.startSample(forced) }
+        #endif
         let files = files
         Task.detached(priority: .background) { files.deleteOthers() }
         NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { [weak self] _ in
@@ -61,11 +79,12 @@ final class GemmaModel: TextGenerator {
     let isSupported = ProcessInfo.processInfo.physicalMemory >= 3_500_000_000
 
     #if DEBUG
-    /// Per le prove: `-BCWGemma missing|waiting|downloading|checking|ready|failed`.
+    /// Per le prove: `-BCWGemma missing|waiting|downloading|paused|checking|ready|failed`.
     private static let forcedState: State? = switch UserDefaults.standard.string(forKey: "BCWGemma") {
     case "missing": .missing
     case "waiting": .waiting(0.31, needsWifi: true)
     case "downloading": .downloading(0.42)
+    case "paused": .paused(0.42)
     case "checking": .checking
     case "ready": .ready
     case "failed": .failed("Il modello non si scarica. Riprova.")
@@ -75,23 +94,57 @@ final class GemmaModel: TextGenerator {
 
     // MARK: Scaricare
 
-    /// Quanto è già scaricato di un download fermato (da 0 a 1).
-    var partial: Double { download.partial }
+    /// Quanto è già scaricato di un download in corso, sospeso o non riuscito.
+    var partialBytes: Int64 {
+        switch state {
+        case .downloading(let done), .waiting(let done, _), .paused(let done): Int64(done * Double(GemmaFiles.bytes))
+        case .failed: download.bytes
+        case .missing, .checking, .ready: 0
+        }
+    }
 
-    func startDownload(wifiOnly: Bool) {
+    /// Scarica, o riprende da dove era arrivato, anche con BCW chiusa. Se deve aspettare il Wi-Fi non passa mai ai dati
+    /// cellulare; senza `wifiOnly` vale la scelta dell'ultima volta.
+    func startDownload(wifiOnly: Bool? = nil) {
         files.clearStarts()
+        activity.start()
         if files.isDownloaded { check() } else { download.start(wifiOnly: wifiOnly) }
     }
 
-    /// Si ferma, ma ciò che è già scaricato resta per la prossima volta.
-    func cancelDownload() {
+    /// "Riprendi" e "Riprova" fuori da BCW (`DeepLink.model`).
+    func resumeDownload() {
+        switch current {
+        case .paused, .failed: startDownload()
+        default: break
+        }
+    }
+
+    /// Si ferma, ma ciò che è già scaricato resta.
+    func pauseDownload() { download.pause() }
+
+    /// Annulla il download: si cancella anche ciò che è già scaricato.
+    func stopDownload() {
         checking?.cancel()
-        download.cancel()
+        download.stop()
         current = files.isReady ? .ready : .missing
+    }
+
+    /// I pulsanti dell'attività in diretta: iOS può sospendere BCW appena finisce, quindi si aspetta che sia tutto salvato.
+    func perform(_ action: ModelDownloadActions.Action) async {
+        switch action {
+        case .pause:
+            pausesOutside = true
+            pauseDownload()
+            await download.settle()
+            pausesOutside = false
+        case .stop: stopDownload()
+        }
+        await activity.settle()
     }
 
     private func follow(_ event: GemmaDownload.Event) {
         switch event {
+        case .paused(let done): current = done.map(State.paused) ?? .missing
         case .progress(let done, let isMoving, let wifiOnly): current = isMoving ? .downloading(done) : .waiting(done, needsWifi: wifiOnly)
         case .finished: check()
         case .failed(let message): current = .failed(message)
@@ -115,12 +168,13 @@ final class GemmaModel: TextGenerator {
     func finishBackgroundDownload() async {
         await download.finishBackgroundEvents()
         await checking?.value
+        await activity.settle()
     }
 
     /// Il modello sparisce subito, così lo si può riscaricare mentre l'ultima domanda si ferma; ciò che la libreria ne ha
     /// preparato va via quando non serve più.
     func delete() {
-        cancelDownload()
+        stopDownload()
         files.deleteModel()
         current = .missing
         stop()

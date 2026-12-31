@@ -669,6 +669,8 @@ final class AppModel {
             PlusStore.shared.presentPaywall()
             return
         }
+        // "Riprendi" e "Riprova" dell'attività in diretta di Gemma, che si può scaricare già dall'introduzione.
+        if link == .model(resumes: true) { smart.gemma.resumeDownload() }
         guard phase != .signedOut else { return }
         openedLink = link
     }

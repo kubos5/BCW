@@ -188,6 +188,12 @@ struct MainTabView: View {
             case .plus:
                 model.openedLink = nil
                 PlusStore.shared.presentPaywall()
+            // La pagina Modello, nella pila di Tu.
+            case .model:
+                model.openedLink = nil
+                navigation.openModel = true
+                if railOverlayOpen { setRailOverlay(false) }
+                selection = .you
             case nil: break
             }
         }

@@ -128,6 +128,7 @@ struct DebugModelView: View {
         case .missing: gemma.isSupported ? "Da scaricare" : "Non supportato"
         case .waiting: "In attesa"
         case .downloading: "In arrivo"
+        case .paused: "Sospeso"
         case .checking: "Controllo…"
         case .ready: gemma.isLoaded ? "In memoria" : "Pronto"
         case .failed: "Errore"

@@ -15,6 +15,7 @@ struct BCWWidgetsBundle: WidgetBundle {
         NextTestWidget()
         AverageWidget()
         TimetableLiveActivity()
+        ModelLiveActivity()
     }
 }
 

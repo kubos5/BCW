@@ -250,7 +250,53 @@ private struct LiveActivityGallery: View {
                     }
                 }
             }
+            // Il download di Gemma 4 (`GemmaActivity`).
+            ForEach(Self.modelCases.indices, id: \.self) { index in
+                let state = GemmaActivity.sample(Self.modelCases[index])
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(state.title)
+                        .font(.m3(13, weight: 600))
+                        .foregroundStyle(colorScheme == .light ? Color(rgb: 0x1C2430) : Color(rgb: 0xE8EEF6))
+                    ModelActivityLockView(state: state, isStale: false)
+                        .background(ActivityPalette(theme: theme, dark: colorScheme == .dark).background)
+                        .clipShape(.rect(cornerRadius: 24, style: .continuous))
+                        .frame(width: 362)
+                    modelIsland(ModelActivityIsland(state: state, isStale: false))
+                }
+            }
         }
+    }
+
+    private static let modelCases: [GemmaModel.State] = [
+        .downloading(0.42), .waiting(0.42, needsWifi: true), .checking, .paused(0.42), .ready, .failed("Il modello non si scarica. Riprova."),
+    ]
+
+    private func modelIsland(_ island: ModelActivityIsland) -> some View {
+        let black = Color(rgb: 0x050505)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                HStack(spacing: 0) {
+                    island.compactLeading
+                    Color.clear.frame(width: 126)
+                    island.compactTrailing
+                }
+                .padding(.horizontal, TimetableActivityIsland.compactMargin)
+                .frame(height: TimetableActivityIsland.compactHeight)
+                .background(black, in: .capsule)
+                island.minimal
+                    .frame(width: 37, height: 37)
+                    .background(black, in: .circle)
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                island.expandedLeading
+                    .frame(height: 30, alignment: .top)
+                island.expandedBottom
+            }
+            .padding(14)
+            .frame(width: 370, alignment: .leading)
+            .background(black, in: .rect(cornerRadius: 44, style: .continuous))
+        }
+        .environment(\.colorScheme, .dark)
     }
 
     private func plan(start: Date) -> TimetableActivityPlan? {

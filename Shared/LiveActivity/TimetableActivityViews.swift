@@ -216,16 +216,16 @@ struct ActivityPhaseShape: View {
 /// Il carattere è quello di sistema arrotondato (`ActivityPalette.timer`): con Google Sans Flex
 /// l'estensione andava in crash su iOS 27.0.1.
 struct ActivityTimer: View {
-    let phase: TimetableActivityPhase
+    let start: Date
+    let end: Date
     let font: Font
     let color: Color
     var alignment: Alignment = .trailing
 
     var body: some View {
         let now = FrozenClock.now
-        let end = phase.countdownEnd
         // Prima dell'inizio della fase (avvio a mano molto presto) conta comunque fino alla fine.
-        let interval = min(now, phase.start)...max(now, end)
+        let interval = min(now, start)...max(now, end)
         let remaining = end.timeIntervalSince(now)
         Text(remaining >= 3600 ? "0:00:00" : remaining >= 600 ? "00:00" : "0:00")
             .font(font)
@@ -306,7 +306,7 @@ struct ActivityIslandTimer: View {
         // scaduta un'attività prima di 120 s dall'ultimo aggiornamento): i testi compatti dopo lo zero
         // ripartirebbero a contare ("8s" tagliato, visto sul simulatore), quindi il formato che si ferma.
         if frozen || isStale || remaining < TimetableActivityPlan.staleFloor || !compact {
-            ActivityTimer(phase: phase, font: font, color: color, alignment: .leading)
+            ActivityTimer(start: phase.start, end: phase.countdownEnd, font: font, color: color, alignment: .leading)
         } else {
             compactTime(remaining)
         }
@@ -452,7 +452,7 @@ struct ActivityTimerColumn: View {
                         .font(palette.numeral(size, weight: 650))
                         .foregroundStyle(color)
                 } else {
-                    ActivityTimer(phase: text.phase, font: palette.timer(size), color: color)
+                    ActivityTimer(start: text.phase.start, end: text.phase.countdownEnd, font: palette.timer(size), color: color)
                 }
             }
         }

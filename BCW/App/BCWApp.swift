@@ -37,7 +37,7 @@ struct BCWApp: App {
             await BackgroundRefresh.run(model: model)
         }
         // Il download di Gemma 4 (`GemmaDownload`) finito o fermato con l'app chiusa.
-        .backgroundTask(.urlSession(GemmaDownload.sessionID)) {
+        .backgroundTask(.urlSession(matching: { GemmaDownload.sessionIDs.contains($0) })) { _ in
             await model.smart.gemma.finishBackgroundDownload()
         }
     }
