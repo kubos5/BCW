@@ -212,7 +212,7 @@ struct SchemeColors {
     let scrim: Color
 
     init(light: SchemeValues, dark: SchemeValues) {
-        func c(_ role: String) -> Color { Theme.dynamic(light: light.color(role), dark: dark.color(role)) }
+        func c(_ role: String) -> Color { Theme.role(role, light: light.color(role), dark: dark.color(role)) }
         primary = c("primary"); onPrimary = c("on-primary")
         primaryContainer = c("primary-container"); onPrimaryContainer = c("on-primary-container")
         secondary = c("secondary"); onSecondary = c("on-secondary")
@@ -233,7 +233,7 @@ struct SchemeColors {
         inversePrimary = c("inverse-primary")
         brand = c("brand")
         shadow = c("shadow")
-        scrim = Theme.dynamic(light: light.color("shadow"), dark: dark.color("shadow"), lightAlpha: 0.38, darkAlpha: 0.55)
+        scrim = Theme.role("shadow", light: light.color("shadow"), dark: dark.color("shadow"), lightAlpha: 0.38, darkAlpha: 0.55)
     }
 }
 
@@ -479,6 +479,16 @@ final class ThemeStore {
             : SchemeColors(light: light, dark: dark)
         values = (light, dark)
     }
+
+    /// I colori che si vedono adesso (anche in bianco e nero), per fermare un livello del tema (`ThemeLayers`).
+    var shownScheme: ThemeLayers.Scheme {
+        func roles(_ values: SchemeValues) -> [String: Int] { values.roles.keys.reduce(into: [:]) { $0[$1] = values.color($1) } }
+        return isMonochrome ? .init(light: roles(.monochrome(dark: false)), dark: roles(.monochrome(dark: true)))
+            : .init(light: roles(values.light), dark: roles(values.dark))
+    }
+
+    /// Gli stessi colori, da risolvere di nuovo: un livello del tema non è più fermo.
+    func refreshColors() { setScheme(light: values.light, dark: values.dark) }
 
     /// Calcola in anticipo i colori di alcuni accenti: la scelta nell'introduzione parte senza attese.
     func prepareScheme(accents: [String]) {

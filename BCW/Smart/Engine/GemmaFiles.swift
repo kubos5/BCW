@@ -38,6 +38,7 @@ nonisolated struct GemmaFiles: Sendable {
     func addStart() { try? Data(count: starts + 1).write(to: attempts) }
     func clearStarts() { remove(attempts) }
 
+    var hasResumeData: Bool { Self.size(resume) > 0 }
     var resumeData: Data? { try? Data(contentsOf: resume) }
     func setResumeData(_ data: Data?) {
         if let data { try? data.write(to: resume, options: .atomic) } else { remove(resume) }

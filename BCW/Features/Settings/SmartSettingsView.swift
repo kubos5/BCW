@@ -78,6 +78,10 @@ private struct ReaderCard: View {
             CardNote("\(isApple ? "iOS la sta preparando" : "Si sta scaricando"): \(smart.meanwhile)", icon: isApple ? "hourglass" : "download")
             WavyProgress(value: progress, total: 1, track: Theme.onPrimaryContainer.opacity(0.2))
                 .padding(.top, 10)
+        } else if case let .paused(progress, _) = install {
+            CardNote("Download sospeso: \(smart.meanwhile)", icon: "pauseFill")
+            WavyProgress(value: progress, total: 1, track: Theme.onPrimaryContainer.opacity(0.2), isStill: true)
+                .padding(.top, 10)
         } else if case .off = install {
             CardNote("È spenta nelle Impostazioni di iOS: \(smart.meanwhile)", icon: "info")
         } else if smart.isPaused {

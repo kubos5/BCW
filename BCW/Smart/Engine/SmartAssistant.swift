@@ -45,6 +45,7 @@ final class SmartAssistant {
         NotificationCenter.default.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.powerChanged() }
         }
+        ModelDownloadActions.handler = { [weak self] action in await self?.gemma.perform(action) }
     }
 
     func start(model: AppModel) {

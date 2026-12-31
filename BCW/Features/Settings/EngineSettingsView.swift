@@ -198,6 +198,8 @@ enum ModelInstall: Equatable {
     case missing(action: String, detail: String, failed: Bool)
     /// `progress` è `nil` quando non si sa a che punto è.
     case arriving(title: String, progress: Double?, detail: String)
+    /// Sospeso dall'utente: riprende da dove era arrivato.
+    case paused(progress: Double, detail: String)
     /// Da accendere nelle Impostazioni di iOS.
     case off(title: String, detail: String)
     case ready(title: String, detail: String?)
@@ -222,11 +224,9 @@ enum ModelInstall: Equatable {
         let total = GemmaFiles.bytes
         func amount(_ progress: Double) -> String { "\(ModelSize.text(Int64(progress * Double(total)))) di \(ModelSize.text(total))" }
         func missing(_ failure: String?) -> ModelInstall {
-            let partial = gemma.partial
-            let rest = ModelSize.text(total - Int64(partial * Double(total)))
-            return .missing(action: failure != nil ? "Riprova" : partial > 0 ? "Riprendi il download" : "Scarica Gemma 4",
-                            detail: failure ?? "\(rest) con il Wi-Fi, poi ne occupa \(ModelSize.text(total + GemmaFiles.cacheBytes))",
-                            failed: failure != nil)
+            .missing(action: failure != nil ? "Riprova" : "Scarica Gemma 4",
+                     detail: failure ?? "\(ModelSize.text(total)) con il Wi-Fi, poi ne occupa \(ModelSize.text(total + GemmaFiles.cacheBytes))",
+                     failed: failure != nil)
         }
         switch gemma.state {
         case .missing: return missing(nil)
@@ -238,19 +238,31 @@ enum ModelInstall: Equatable {
         case let .waiting(progress, needsWifi):
             if needsWifi, isMetered { return .arriving(title: "In attesa del Wi-Fi…", progress: progress, detail: amount(progress)) }
             return progress > 0 ? .arriving(title: "Riparte appena può…", progress: progress, detail: amount(progress))
-                : .arriving(title: "Parte appena può…", progress: nil, detail: amount(0))
+                : .arriving(title: "Sta per partire…", progress: nil, detail: amount(0))
+        case .paused(let progress):
+            return .paused(progress: progress, detail: "Hai già \(amount(progress)): restano sull'\(ThisDevice.name) e il download riprende da lì.")
         case .checking: return .arriving(title: "Controllo il file…", progress: nil, detail: "Ci vuole meno di un minuto.")
         case .ready: return .ready(title: "Gemma 4 è pronto", detail: "\(ModelSize.text(total + GemmaFiles.cacheBytes)) sull'\(ThisDevice.name)")
         }
     }
 
-    /// Quale dei quattro casi è: cambia quando la pagina deve mostrare altro, non a ogni passo del download.
+    /// Ciò che fa partire il download, nell'introduzione; `nil` se non c'è niente da scaricare.
+    var downloadAction: String? {
+        switch self {
+        case .missing(let action, _, _): action
+        case .paused: "Riprendi il download"
+        case .arriving, .off, .ready: nil
+        }
+    }
+
+    /// Quale dei cinque casi è: cambia quando la pagina deve mostrare altro, non a ogni passo del download.
     fileprivate var kind: Int {
         switch self {
         case .missing: 0
         case .arriving: 1
         case .off: 2
         case .ready: 3
+        case .paused: 4
         }
     }
 }
@@ -274,7 +286,7 @@ struct ModelInstallReader<Content: View>: View {
             for await path in NWPathMonitor() { isMetered = NetworkCost.isMetered(path) }
         }
         .m3Dialog("Scaricare con i dati cellulare?", isPresented: $asksMetered,
-                  message: "Gemma 4 pesa \(ModelSize.text(GemmaFiles.bytes)) e questa connessione può avere un limite di dati. Se aspetti, il download parte da solo con il Wi-Fi.") {
+                  message: "\(gemma.partialBytes > 0 ? "Mancano" : "Gemma 4 pesa") \(ModelSize.text(GemmaFiles.bytes - gemma.partialBytes)) e questa connessione può avere un limite di dati. Se aspetti, il download parte da solo con il Wi-Fi.") {
             [DialogAction(title: "Scarica ora") { gemma.startDownload(wifiOnly: false) },
              DialogAction(title: "Aspetta il Wi-Fi", style: .strong) { gemma.startDownload(wifiOnly: true) }]
         }
@@ -289,6 +301,7 @@ struct DeviceModelStatus: View {
     let install: ModelInstall
     /// Senza, niente comandi.
     var download: (() -> Void)?
+    @State private var asksStop = false
 
     private struct Key: Hashable {
         let model: DeviceModel
@@ -303,6 +316,26 @@ struct DeviceModelStatus: View {
                 .transition(.fadeThrough)
         }
         .animation(Motion.spatial, value: key)
+        .m3Dialog("Fermare il download?", isPresented: $asksStop,
+                  message: "I \(ModelSize.text(app.smart.gemma.partialBytes)) già scaricati si cancellano, e la prossima volta si riparte da capo."
+                      + (isGoingOn ? " Per continuare più tardi basta sospenderlo." : "")) {
+            [.cancel("Indietro")]
+                + (isGoingOn ? [DialogAction(title: "Sospendi") { app.smart.gemma.pauseDownload() }] : [])
+                + [DialogAction(title: "Ferma", style: .destructive, action: stop)]
+        }
+    }
+
+    private var isGoingOn: Bool { if case .arriving = install { true } else { false } }
+
+    private func stop() {
+        app.smart.gemma.stopDownload()
+        host?.showToast("Download fermato.")
+    }
+
+    /// Annulla il download; se si perde qualcosa lo dice prima.
+    private var stopButton: some View {
+        Button("Ferma") { if app.smart.gemma.partialBytes < 1_000_000 { stop() } else { asksStop = true } }
+            .buttonStyle(.m3(.dangerText))
     }
 
     @ViewBuilder
@@ -312,12 +345,23 @@ struct DeviceModelStatus: View {
         switch install {
         case let .missing(action, detail, failed):
             StatusCell(icon: failed ? "alertCircle" : "download", title: failed ? "Non si è scaricato" : "Da scaricare", detail: detail, isProblem: failed) {
-                if let download { Button(action, action: download).buttonStyle(.m3(.filled)) }
+                if let download {
+                    Button(action, action: download).buttonStyle(.m3(.filled))
+                    if failed, model == .gemma, gemma.partialBytes > 0 { stopButton }
+                }
             }
         case let .arriving(title, progress, detail):
             StatusCell(icon: model == .gemma ? "download" : "hourglass", title: title, detail: detail, isArriving: true, progress: progress) {
                 if hasActions, model == .gemma, gemma.state != .checking {
-                    Button("Ferma") { gemma.cancelDownload() }.buttonStyle(.m3(.tonal))
+                    Button("Sospendi") { gemma.pauseDownload() }.buttonStyle(.m3(.tonal))
+                    stopButton
+                }
+            }
+        case let .paused(progress, detail):
+            StatusCell(icon: "pauseFill", title: "Download sospeso", detail: detail, isArriving: true, progress: progress, isStill: true) {
+                if let download {
+                    Button("Riprendi", action: download).buttonStyle(.m3(.filled))
+                    stopButton
                 }
             }
         case let .off(title, detail):
@@ -357,6 +401,7 @@ private struct StatusCell<Buttons: View>: View {
     /// Con la barra di avanzamento; `progress` è `nil` quando non si sa a che punto è.
     var isArriving = false
     var progress: Double?
+    var isStill = false
     @ViewBuilder let buttons: () -> Buttons
 
     var body: some View {
@@ -377,7 +422,7 @@ private struct StatusCell<Buttons: View>: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             if isArriving {
-                WavyProgress(value: progress, total: 1, track: Theme.primary.opacity(0.24))
+                WavyProgress(value: progress, total: 1, track: Theme.primary.opacity(0.24), isStill: isStill)
                     .padding(.top, 12)
             }
             Group(subviews: buttons()) { buttons in

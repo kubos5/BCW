@@ -106,6 +106,9 @@ nonisolated enum DeepLink: Equatable, Sendable {
     case grades
     /// BCW+ (dai widget bloccati della build per l'App Store): apre la schermata dell'acquisto.
     case plus
+    /// `bcw://modello`: Impostazioni › Funzioni intelligenti › Modello, dall'attività in diretta e dalle notifiche del
+    /// download di Gemma; con `?azione=riprendi` riprende anche il download sospeso o non riuscito.
+    case model(resumes: Bool)
 
     var url: URL {
         var components = URLComponents()
@@ -127,6 +130,9 @@ nonisolated enum DeepLink: Equatable, Sendable {
             components.host = "voti"
         case .plus:
             components.host = "plus"
+        case let .model(resumes):
+            components.host = "modello"
+            if resumes { components.queryItems = [URLQueryItem(name: "azione", value: "riprendi")] }
         }
         return components.url ?? URL(string: "\(BCWShared.urlScheme)://dashboard")!
     }
@@ -143,6 +149,7 @@ nonisolated enum DeepLink: Equatable, Sendable {
             if let day, let event { self = .timetableEvent(day, event: event) } else { self = .timetable(day) }
         case "voti": self = .grades
         case "plus": self = .plus
+        case "modello": self = .model(resumes: components.queryItems?.contains { $0.name == "azione" && $0.value == "riprendi" } ?? false)
         default: return nil
         }
     }

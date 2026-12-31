@@ -168,6 +168,14 @@ enum Theme {
         })
     }
 
+    /// Un ruolo del tema: in un livello fermo (`ThemeLayers`) resta il colore di prima.
+    static func role(_ role: String, light: Int, dark: Int, lightAlpha: CGFloat = 1, darkAlpha: CGFloat = 1) -> Color {
+        Color(uiColor: UIColor { traits in
+            let isDark = traits.userInterfaceStyle == .dark
+            return UIColor(hex: ThemeLayers.color(role, in: traits) ?? (isDark ? dark : light)).withAlphaComponent(isDark ? darkAlpha : lightAlpha)
+        })
+    }
+
     /// Font e colori delle barre native di UIKit (usate con Liquid Glass).
     static func configureAppearance() {
         let nav = UINavigationBar.appearance()
@@ -184,6 +192,8 @@ enum Theme {
     /// avvisi): non vedono il `.tint` di SwiftUI e userebbero il colore d'accento del catalogo.
     /// Si aggiorna a ogni cambio del colore d'accento, anche nelle finestre già aperte.
     static func applyTint() {
+        // L'app sotto l'introduzione che si apre tiene i suoi colori: si aggiorna a cerchio finito.
+        guard ThemeReveal.shared.opening == nil else { return }
         let tint = UIColor(primary)
         UIWindow.appearance().tintColor = tint
         for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {

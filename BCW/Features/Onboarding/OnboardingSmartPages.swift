@@ -73,7 +73,7 @@ struct OnboardingModelPage: View {
                 ModelGains(withModel: choice != .rules)
                     .staggered(2)
             } actions: {
-                if case let .missing(action, _, _) = install {
+                if let action = install?.downloadAction {
                     Button(action: download) {
                         Label { Text(action) } icon: { Icon("download") }
                     }

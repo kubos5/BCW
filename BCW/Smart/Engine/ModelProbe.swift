@@ -48,7 +48,10 @@ enum ModelProbe {
     }
 
     private static func prepare(_ gemma: GemmaModel) async throws {
-        if gemma.state == .missing { gemma.startDownload(wifiOnly: true) }
+        switch gemma.state {
+        case .missing, .paused: gemma.startDownload(wifiOnly: true)
+        default: break
+        }
         while gemma.state != .ready {
             if case .failed(let message) = gemma.state { throw EngineError(message) }
             log("\(gemma.state)")

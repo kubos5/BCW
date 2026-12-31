@@ -138,6 +138,8 @@
 		BC0000000000000000000061 /* Exceptions for "Shared" folder in "BCWCompanion" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
+				LiveActivity/ModelActivity.swift,
+				LiveActivity/ModelActivityViews.swift,
 				LiveActivity/TimetableActivityViews.swift,
 				Widgets/AgendaWidgets.swift,
 				Widgets/AverageWidgets.swift,
@@ -153,6 +155,8 @@
 		BC0000000000000000000062 /* Exceptions for "Shared" folder in "BCWCompanionWidgets" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
+				LiveActivity/ModelActivity.swift,
+				LiveActivity/ModelActivityViews.swift,
 				LiveActivity/TimetableActivityViews.swift,
 				Widgets/AgendaWidgets.swift,
 				Widgets/AverageWidgets.swift,

@@ -42,27 +42,27 @@ final class Onboarding {
 
     /// La riapre dalle Impostazioni: un cerchio svuota l'app dei colori e sotto c'è l'introduzione.
     func present() {
-        guard !isPresented else { return }
+        guard !isPresented, ThemeReveal.shared.closing == nil else { return }
         isReplay = true
         previousAccent = ThemeStore.normalize(ThemeStore.shared.accentColor) ?? defaultAccent
-        ThemeReveal.perform {
+        ThemeReveal.shared.open {
             ThemeStore.shared.isMonochrome = true
             isPresented = true
         }
     }
 
     #if !APPSTORE
-    /// Passaggio da cui parte l'introduzione aperta dal menu di debug (`OnboardingView.init`).
+    /// Passaggio da cui parte l'introduzione aperta dal menu di debug (`OnboardingState.init`).
     private(set) var debugStartStep: Int?
 
     /// Menu di debug: la riapre da un passaggio (numero di `OnboardingStep`). Dopo la scelta dei colori l'app
     /// non è più in bianco e nero, come se fossero già stati scelti.
     func present(fromStep step: Int) {
-        guard !isPresented else { return }
+        guard !isPresented, ThemeReveal.shared.closing == nil else { return }
         debugStartStep = step
         isReplay = true
         previousAccent = ThemeStore.normalize(ThemeStore.shared.accentColor) ?? defaultAccent
-        ThemeReveal.perform {
+        ThemeReveal.shared.open {
             ThemeStore.shared.isMonochrome = step <= 1
             isPresented = true
         }
@@ -77,7 +77,7 @@ final class Onboarding {
         debugStartStep = nil
         #endif
         UserDefaults.standard.set(true, forKey: Self.completedKey)
-        ThemeReveal.perform(from: point) {
+        ThemeReveal.shared.close(from: point) {
             ThemeStore.shared.isMonochrome = false
             isPresented = false
         }

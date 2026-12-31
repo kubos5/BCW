@@ -2,6 +2,7 @@ import Foundation
 import UserNotifications
 #if os(iOS)
 import BackgroundTasks
+import UIKit
 #endif
 
 /// Tipi di novità per cui si può ricevere una notifica (Impostazioni › Notifiche).
@@ -349,9 +350,18 @@ enum NewsNotifications {
 /// compaiono né come banner né nel Centro notifiche).
 final class NotificationPresenter: NSObject, UNUserNotificationCenterDelegate {
     static let shared = NotificationPresenter()
+    /// Il collegamento (`DeepLink`) che apre una notifica, tra le sue informazioni.
+    nonisolated static let linkKey = "link"
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification)
         async -> UNNotificationPresentationOptions {
         [.banner, .list, .sound]
     }
+
+    #if os(iOS)
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        guard let link = response.notification.request.content.userInfo[Self.linkKey] as? String, let url = URL(string: link) else { return }
+        await UIApplication.shared.open(url)
+    }
+    #endif
 }

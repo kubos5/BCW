@@ -8,6 +8,7 @@ struct YouView: View {
     @State private var switchingAccount = false
     @State private var showingSettings = false
     @State private var showingAccount = false
+    @State private var showingModel = false
     /// Sezione aperta nella pila (finestra dell'iPad tornata stretta con la sezione aperta).
     @State private var openedSection: AppSection?
     /// iPad largo con la pagina larga almeno 792 punti: profilo accanto alle statistiche.
@@ -47,6 +48,7 @@ struct YouView: View {
             }
             .navigationDestination(isPresented: $showingSettings) { SettingsView() }
             .navigationDestination(isPresented: $showingAccount) { AccountView() }
+            .navigationDestination(isPresented: $showingModel) { SmartModelView() }
             .navigationDestination(item: $openedSection) { section in section.destination }
             // Impostazioni dalla barra superiore o dalla barra laterale dell'iPad.
             .onChange(of: navigation?.openSettings ?? false, initial: true) { _, open in
@@ -61,8 +63,18 @@ struct YouView: View {
                 navigation?.openAccount = false
                 guard !showingAccount else { return }
                 showingSettings = false
+                showingModel = false
                 openedSection = nil
                 showingAccount = true
+            }
+            .onChange(of: navigation?.openModel ?? false, initial: true) { _, open in
+                guard open else { return }
+                navigation?.openModel = false
+                guard !showingModel else { return }
+                showingSettings = false
+                showingAccount = false
+                openedSection = nil
+                showingModel = true
             }
             .onChange(of: navigation?.pendingSection, initial: true) { _, section in
                 guard let section else { return }
