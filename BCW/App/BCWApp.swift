@@ -62,13 +62,15 @@ struct RootView: View {
 
     var body: some View {
         ZStack {
-            switch model.phase {
+            Group { switch model.phase {
             case .launching:
                 Theme.background.ignoresSafeArea()
             case .signedOut:
                 // Sotto l'introduzione niente accesso, che ha forme animate: la fine lo mostra.
-                if !Onboarding.shared.isPresented {
+                if !Onboarding.shared.isPresented || ThemeReveal.shared.opening != nil {
                     LoginView()
+                        .allowsHitTesting(!Onboarding.shared.isPresented)
+                        .accessibilityHidden(Onboarding.shared.isPresented)
                         .transition(.opacity)
                 }
             case .signedIn:
@@ -82,8 +84,10 @@ struct RootView: View {
                 .opacity(model.isChangingSession ? 0 : 1)
                 .background(Theme.background.ignoresSafeArea())
                 .transition(.opacity)
+                .allowsHitTesting(!Onboarding.shared.isPresented)
                 .accessibilityHidden(Onboarding.shared.isPresented)
-            }
+            } }
+            .environment(\.themeLayer, ThemeLayers.app)
 
             if lock.isLocked && model.phase == .signedIn {
                 LockView(lock: lock)
@@ -91,11 +95,12 @@ struct RootView: View {
                     .zIndex(1)
             }
 
-            if Onboarding.shared.isPresented {
+            // Chiusa, resta finché il cerchio dei colori non la copre (`ThemeReveal`).
+            if Onboarding.shared.isPresented || ThemeReveal.shared.closing != nil {
                 OnboardingView()
+                    .environment(\.themeLayer, ThemeLayers.onboarding)
                     .zIndex(2)
-                    // Compare e sparisce con il cerchio dei colori (`ThemeReveal`).
-                    .transition(.identity)
+                    .transition(ThemeReveal.isReduced ? .opacity : .identity)
             }
         }
         .animation(Motion.effects, value: model.phase)

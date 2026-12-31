@@ -99,7 +99,7 @@ struct WatchRootView: View {
             case .timetable, .timetableEvent: show(.now)
             case .grades: show(.grades)
             case .dashboard: show(.agenda)
-            case .app, .plus: break
+            case .app, .plus, .model: break
             }
         }
         .onChange(of: model.phase) { _, phase in

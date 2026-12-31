@@ -51,60 +51,134 @@ enum OnboardingStep: Int, CaseIterable {
     }
 }
 
-/// L'introduzione a tutta pagina: una forma che si trasforma da un passaggio all'altro e, sotto, il
-/// contenuto che scorre di lato (asse condiviso di Material 3).
-struct OnboardingView: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.phoneLandscape) private var phoneLandscape
-    @State private var step: OnboardingStep
+/// Lo stato dell'introduzione: lo leggono la schermata e le sue copie con i colori di prima (`ThemeReveal`), che così
+/// cambiano insieme.
+@Observable
+final class OnboardingState {
+    var step = OnboardingStep.welcome
     /// Verso del passaggio, fissato un giro prima del cambio (vedi `DaySwipe.go`).
-    @State private var forward = true
+    var forward = true
     /// Di quanto si accorcia la parte ferma in alto andando al passaggio aperto: la pagina che entra parte
     /// più in basso di tanto e sale insieme alla parte ferma (vedi `advance`).
-    @State private var entryLift: CGFloat = 0
-    @State private var keyboardVisible = false
+    var entryLift: CGFloat = 0
+    var keyboardVisible = false
     /// C'è già un orario (sul dispositivo o nell'account BCW appena aperto): il passaggio dell'orario non
     /// serve. Si decide andando avanti dall'account BCW, così applicando la bozza il passaggio non sparisce.
-    @State private var hasTimetable = false
+    var hasTimetable = false
     /// Controllo dell'orario in corso (andando avanti dall'account BCW).
-    @State private var checkingTimetable = false
+    var checkingTimetable = false
     /// Conferma di "Salta" (richiesta dell'utente, 4.1).
-    @State private var confirmingSkip = false
+    var confirmingSkip = false
+    /// Un colore è scelto (rivedendo l'introduzione, finché non se ne sceglie uno, "Continua" tiene quello di prima).
+    var hasChosenColor: Bool
     /// Scorrimento del passaggio aperto, per lo sfondo della parte ferma in alto senza Liquid Glass.
-    @State private var pageScroll = PageScrollState()
+    let pageScroll = PageScrollState()
+    /// Quanto è scorso, in punti: lo seguono solo le copie.
+    var scrollOffset: CGFloat = 0
     /// Le funzioni dell'account BCW attorno alla nuvola (forma in cima e spiegazione nel passaggio).
-    @State private var orbit = BCWOrbitModel()
+    let orbit = BCWOrbitModel()
     /// Titolo e spiegazione del passaggio aperto, mandati da `OnboardingPage`: sull'iPad largo stanno nella
     /// colonna a sinistra, sopra la forma.
-    @State private var heading: OnboardingHeading?
+    var heading: OnboardingHeading?
     /// Misura dell'introduzione, per la forma e l'orbita.
-    @State private var viewport = CGSize.zero
+    var viewport = CGSize.zero
     /// Altezza di cui ha bisogno il passaggio dell'account BCW sotto l'orbita (titolo, spiegazione, card e
     /// azioni), misurata da `OnboardingPage`: l'orbita prende solo lo spazio che resta.
-    @State private var bcwPageHeight: CGFloat = 0
+    var bcwPageHeight: CGFloat = 0
     /// Abbastanza larga per le due colonne (da 840 punti come la versione web, con isteresi).
-    @State private var wideWidth = false
-    @Environment(\.windowClass) private var windowClass
-
-    /// iPad largo: barra in alto sullo sfondo e un pannello in due colonne, come la versione web da 840 px
-    /// (richiesta dell'utente, 4.1). Altrove il layout del telefono.
-    private var wide: Bool { WindowClass.isPad && windowClass == .regular && wideWidth }
+    var wideWidth = false
 
     init() {
-        var initial = OnboardingStep.welcome
         #if DEBUG
         // Per le prove: `-BCWOnboardingStep N` parte da quel passaggio.
         if let start = OnboardingStep(rawValue: UserDefaults.standard.integer(forKey: "BCWOnboardingStep")) {
-            initial = start
+            step = start
             if start.rawValue > OnboardingStep.colors.rawValue { ThemeStore.shared.isMonochrome = false }
         }
         #endif
         #if !APPSTORE
         // Menu di debug: riaperta da un passaggio.
-        if let raw = Onboarding.shared.debugStartStep, let start = OnboardingStep(rawValue: raw) { initial = start }
+        if let raw = Onboarding.shared.debugStartStep, let start = OnboardingStep(rawValue: raw) { step = start }
         #endif
-        _step = State(initialValue: initial)
+        hasChosenColor = !ThemeStore.shared.isMonochrome
     }
+}
+
+/// L'introduzione. Mentre i cerchi dei colori si allargano ci sono più copie della stessa schermata, una sopra l'altra: sotto
+/// quella vera, sopra quelle con i colori di prima (`ThemeReveal`).
+struct OnboardingView: View {
+    @Environment(AppModel.self) private var model
+    @State private var state = OnboardingState()
+    private var reveal: ThemeReveal { .shared }
+
+    var body: some View {
+        @Bindable var state = state
+        ZStack {
+            OnboardingScreen(state: state)
+            // La più vecchia sopra tutte.
+            ForEach(reveal.copies.reversed()) { copy in
+                OnboardingScreen(state: state, copiedStep: copy.step)
+                    .environment(\.colorScheme, copy.colorScheme)
+                    .environment(\.themeLayer, copy.id)
+                    .revealed(outside: reveal.copies.filter { $0.id >= copy.id }.map(\.circle))
+                    .opacity(copy.isShown ? 1 : 0)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                    .onAppear { reveal.copyAppeared(copy.id) }
+                    .transition(.identity)
+            }
+        }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { state.viewport = $0 }
+        .onGeometryChange(for: Bool.self) { [wide = state.wideWidth] proxy in
+            proxy.size.width >= (wide ? 816 : 840)
+        } action: { value in
+            // Senza animazione: la disposizione cambia di colpo, come ruotando lo schermo.
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) { state.wideWidth = value }
+        }
+        // Copre tutto: sotto può esserci già l'app.
+        .contentShape(.rect)
+        .revealed(inside: reveal.opening, outside: reveal.closing.map { [$0] } ?? [])
+        .revealRings(reveal.copies.map(\.circle) + [reveal.opening, reveal.closing].compactMap(\.self))
+        .allowsHitTesting(Onboarding.shared.isPresented)
+        .accessibilityHidden(!Onboarding.shared.isPresented)
+        // Il passaggio nuovo parte in cima (accoglienza e fine non scorrono e non lo direbbero).
+        .onChange(of: state.step) { state.pageScroll.reset() }
+        // Riaprendo l'introduzione con un orario già fatto il passaggio non conta fin dall'inizio
+        // (la barra di avanzamento non si accorcia a metà).
+        .onAppear { state.hasTimetable = !model.timetable.timetable.isEmpty }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            withAnimation(Motion.spatial) { state.keyboardVisible = true }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            withAnimation(Motion.spatial) { state.keyboardVisible = false }
+        }
+        .m3Dialog("Saltare l'introduzione?", isPresented: $state.confirmingSkip,
+                  message: Onboarding.shared.isReplay
+                  ? "Le scelte fatte finora restano."
+                  : "Le scelte fatte finora restano. Potrai rivederla quando vuoi da Impostazioni › Generale.") {
+            // Il cerchio dei colori parte dal pulsante "Salta" del dialogo (richiesta dell'utente).
+            [.cancel(), DialogAction(title: "Salta", style: .strong, locatedAction: { Onboarding.shared.finish(from: $0) })]
+        }
+    }
+}
+
+/// La schermata dell'introduzione: una forma che si trasforma da un passaggio all'altro e, sotto, il
+/// contenuto che scorre di lato (asse condiviso di Material 3).
+private struct OnboardingScreen: View {
+    let state: OnboardingState
+    /// In una copia (`ThemeReveal`) il passaggio che copia: quella pagina è già tutta comparsa.
+    var copiedStep: OnboardingStep?
+    @Environment(AppModel.self) private var model
+    @Environment(\.phoneLandscape) private var phoneLandscape
+    @Environment(\.windowClass) private var windowClass
+
+    private var step: OnboardingStep { state.step }
+
+    /// iPad largo: barra in alto sullo sfondo e un pannello in due colonne, come la versione web da 840 px
+    /// (richiesta dell'utente, 4.1). Altrove il layout del telefono.
+    private var wide: Bool { WindowClass.isPad && windowClass == .regular && state.wideWidth }
 
     var body: some View {
         // Sull'iPhone in orizzontale la forma sta in una colonna a sinistra e il passaggio a destra: in
@@ -119,10 +193,11 @@ struct OnboardingView: View {
                 ZStack { aside }
                 VStack(spacing: 0) {
                     page
+                        .environment(\.onboardingIsSettled, copiedStep == step)
                         .id(step)
-                        .transition(.sharedAxisX(forward: forward, distance: 64)
+                        .transition(.sharedAxisX(forward: state.forward, distance: 64)
                             .combined(with: .onboardingPageLeaving)
-                            .combined(with: .onboardingEntryLift(entryLift)))
+                            .combined(with: .onboardingEntryLift(state.entryLift)))
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 .frame(maxWidth: wide ? .infinity : 560)
@@ -147,43 +222,16 @@ struct OnboardingView: View {
         // sull'iPhone in orizzontale, dove si fermava di netto a metà), il contenuto al massimo 560 punti.
         // Sull'iPad largo la parte ferma è vuota: la barra sta sopra il pannello.
         .pinnedHeader { header }
-        .environment(\.pageScroll, pageScroll)
+        .environment(\.pageScroll, state.pageScroll)
         .environment(\.onboardingWide, wide)
+        .environment(\.onboardingIsCopy, copiedStep != nil)
         .environment(\.onboardingHeadingSink, OnboardingHeadingSink { new in
-            guard new != heading else { return }
-            withAnimation(Motion.spatialSlow) { heading = new }
+            guard new != state.heading else { return }
+            withAnimation(Motion.spatialSlow) { state.heading = new }
         })
-        .environment(orbit)
-        // Il passaggio nuovo parte in cima (accoglienza e fine non scorrono e non lo direbbero).
-        .onChange(of: step) { pageScroll.reset() }
-        .onGeometryChange(for: CGSize.self) { $0.size } action: { viewport = $0 }
-        .onGeometryChange(for: Bool.self) { proxy in
-            proxy.size.width >= (wideWidth ? 816 : 840)
-        } action: { value in
-            // Senza animazione: la disposizione cambia di colpo, come ruotando lo schermo.
-            var transaction = Transaction()
-            transaction.disablesAnimations = true
-            withTransaction(transaction) { wideWidth = value }
-        }
+        .environment(state.orbit)
+        .environment(state)
         .background((wide ? Theme.surfaceContainer : Theme.background).ignoresSafeArea())
-        // Copre tutto: sotto può esserci già l'app.
-        .contentShape(.rect)
-        // Riaprendo l'introduzione con un orario già fatto il passaggio non conta fin dall'inizio
-        // (la barra di avanzamento non si accorcia a metà).
-        .onAppear { hasTimetable = !model.timetable.timetable.isEmpty }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
-            withAnimation(Motion.spatial) { keyboardVisible = true }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-            withAnimation(Motion.spatial) { keyboardVisible = false }
-        }
-        .m3Dialog("Saltare l'introduzione?", isPresented: $confirmingSkip,
-                  message: Onboarding.shared.isReplay
-                  ? "Le scelte fatte finora restano."
-                  : "Le scelte fatte finora restano. Potrai rivederla quando vuoi da Impostazioni › Generale.") {
-            // Il cerchio dei colori parte dal pulsante "Salta" del dialogo (richiesta dell'utente).
-            [.cancel(), DialogAction(title: "Salta", style: .strong, locatedAction: { Onboarding.shared.finish(from: $0) })]
-        }
     }
 
     // MARK: Barra in alto
@@ -195,7 +243,7 @@ struct OnboardingView: View {
         if !wide {
             VStack(spacing: 0) {
                 topBar
-                if !keyboardVisible && !phoneLandscape {
+                if !state.keyboardVisible && !phoneLandscape {
                     OnboardingHero(step: step, orbitDiameter: orbitDiameter(in: nil))
                         .padding(.top, step == .welcome ? 24 : 8)
                         .transition(.opacity.combined(with: .scale(scale: 0.7)))
@@ -214,12 +262,12 @@ struct OnboardingView: View {
     private var aside: some View {
         if wide {
             VStack(alignment: .leading, spacing: 0) {
-                if !isCenterStep, let heading {
+                if !isCenterStep, let heading = state.heading {
                     // Uno sopra l'altro durante il cambio: la forma sotto non salta.
                     ZStack(alignment: .topLeading) {
                         OnboardingAsideHeading(heading: heading)
                             .id(heading)
-                            .transition(.sharedAxisX(forward: forward, distance: 64))
+                            .transition(.sharedAxisX(forward: state.forward, distance: 64))
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -248,23 +296,23 @@ struct OnboardingView: View {
     /// massimo il 21% della larghezza e il 33% dell'altezza.
     private var wideHeroSize: CGFloat {
         let base = step.heroSize
-        return max(base, min(base * (base >= 190 ? 1.35 : 1.95), viewport.width * 0.21, viewport.height * 0.33)).rounded()
+        return max(base, min(base * (base >= 190 ? 1.35 : 1.95), state.viewport.width * 0.21, state.viewport.height * 0.33)).rounded()
     }
 
     /// Diametro dell'orbita dell'account BCW, se si vede: nel passaggio dell'account BCW, senza account
     /// e senza il modulo aperto. `area` è lo spazio della forma nella colonna a sinistra (iPad largo).
     private func orbitDiameter(in area: CGSize?) -> CGFloat? {
         // Solo con la misura vera: un diametro provvisorio al primo giro farebbe cambiare tutto subito dopo.
-        guard step == .bcw, model.cloud == nil, !orbit.hidden, viewport != .zero else { return nil }
+        guard step == .bcw, model.cloud == nil, !state.orbit.hidden, state.viewport != .zero else { return nil }
         if let area { return max(180, min(area.width, area.height - 8, 460)).rounded() }
-        if phoneLandscape { return max(180, min(264, viewport.height - 40)).rounded() }
+        if phoneLandscape { return max(180, min(264, state.viewport.height - 40)).rounded() }
         // La pagina sotto non deve scorrere (segnalato dall'utente: scorrendo un poco il contenuto passava
         // sotto l'orbita e compariva lo sfondo della barra): l'orbita prende lo spazio lasciato da barra
         // (52), margini della forma (8 + 8) e pagina, con un punto di scarto per gli arrotondamenti. Sotto
         // i 180 punti (schermi piccoli) la pagina scorre.
-        guard bcwPageHeight > 0 else { return nil }
-        let fit = viewport.height - 68 - bcwPageHeight - 1
-        return max(180, min(viewport.width - 40, viewport.height * 0.38, 330, fit)).rounded(.down)
+        guard state.bcwPageHeight > 0 else { return nil }
+        let fit = state.viewport.height - 68 - state.bcwPageHeight - 1
+        return max(180, min(state.viewport.width - 40, state.viewport.height * 0.38, 330, fit)).rounded(.down)
     }
 
     /// La barra sull'iPad largo, sopra il pannello: indietro, avanzamento e "Salta" (vuota, ma alta
@@ -322,8 +370,8 @@ struct OnboardingView: View {
             OnboardingBCWPage(next: { go(by: 1) })
                 .environment(\.onboardingPageHeightSink, OnboardingPageHeightSink { height in
                     // Solo con l'orbita: con il modulo aperto la pagina è più alta, ma l'orbita non c'è.
-                    guard !orbit.hidden, abs(height - bcwPageHeight) > 0.5 else { return }
-                    withAnimation(bcwPageHeight == 0 ? Motion.spatialSlow : Motion.spatial) { bcwPageHeight = height }
+                    guard !state.orbit.hidden, abs(height - state.bcwPageHeight) > 0.5 else { return }
+                    withAnimation(state.bcwPageHeight == 0 ? Motion.spatialSlow : Motion.spatial) { state.bcwPageHeight = height }
                 })
         case .timetable: OnboardingTimetablePage(next: { go(by: 1) })
         case .done: OnboardingDonePage { Onboarding.shared.finish(from: $0) }
@@ -337,7 +385,7 @@ struct OnboardingView: View {
         OnboardingStep.allCases.filter { candidate in
             switch candidate {
             case .model: PlusStore.shared.isUnlocked
-            case .timetable: timetableAllowed && !hasTimetable
+            case .timetable: timetableAllowed && !state.hasTimetable
             default: true
             }
         }
@@ -351,11 +399,11 @@ struct OnboardingView: View {
         // Prima del passaggio dell'orario si guarda se l'orario c'è già: con l'account BCW appena aperto
         // può essere sul server e non ancora su questo dispositivo.
         if delta > 0, step == .bcw, timetableAllowed {
-            guard !checkingTimetable else { return }
-            checkingTimetable = true
+            guard !state.checkingTimetable else { return }
+            state.checkingTimetable = true
             Task {
-                hasTimetable = await model.hasTimetableData()
-                checkingTimetable = false
+                state.hasTimetable = await model.hasTimetableData()
+                state.checkingTimetable = false
                 advance(by: delta)
             }
             return
@@ -367,7 +415,7 @@ struct OnboardingView: View {
         let target = delta > 0 ? steps.first { $0.rawValue > step.rawValue } : steps.last { $0.rawValue < step.rawValue }
         guard let target else { return }
         Haptics.selection()
-        forward = delta > 0
+        state.forward = delta > 0
         Platform.dismissKeyboard()
         DispatchQueue.main.async {
             // La pagina che entra ha subito il margine della parte ferma nuova, che però si accorcia con la
@@ -376,8 +424,8 @@ struct OnboardingView: View {
             // dall'utente). Il suo contenuto parte più in basso di quanto si accorcia la parte ferma e sale con
             // la stessa molla, quindi resta attaccato al suo bordo (`onboardingEntryLift`; le azioni in fondo
             // restano ferme). Se la parte ferma cresce non serve: entra già sotto.
-            entryLift = max(0, headerHeight(step, orbitDiameter: orbitDiameter(in: nil)) - headerHeight(target, orbitDiameter: nil))
-            withAnimation(Motion.spatialSlow) { step = target }
+            state.entryLift = max(0, headerHeight(step, orbitDiameter: orbitDiameter(in: nil)) - headerHeight(target, orbitDiameter: nil))
+            withAnimation(Motion.spatialSlow) { state.step = target }
         }
     }
 
@@ -387,7 +435,7 @@ struct OnboardingView: View {
     private func headerHeight(_ step: OnboardingStep, orbitDiameter: CGFloat?) -> CGFloat {
         guard !wide else { return 0 }
         let bar: CGFloat = step == .welcome || step == .done ? 8 : 52
-        guard !keyboardVisible && !phoneLandscape else { return bar }
+        guard !state.keyboardVisible && !phoneLandscape else { return bar }
         return bar + (step == .welcome ? 24 : 8) + (orbitDiameter ?? step.heroSize) + 8
     }
 
@@ -399,7 +447,7 @@ struct OnboardingView: View {
         if skipsWithoutConfirmation {
             Onboarding.shared.finish(from: point)
         } else {
-            confirmingSkip = true
+            state.confirmingSkip = true
         }
     }
 
@@ -421,7 +469,6 @@ private struct OnboardingHero: View {
     /// Con l'orbita dell'account BCW (`BCWOrbit`) il suo diametro: la forma al centro ne è il 30% e le due
     /// forme piccole lasciano il posto alle orbite.
     var orbitDiameter: CGFloat?
-    @State private var turning = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Le due forme piccole: forma e posizione (in frazioni della misura) per ogni passaggio.
@@ -444,6 +491,7 @@ private struct OnboardingHero: View {
 
     var body: some View {
         let size = orbitDiameter.map { ($0 * 0.3).rounded() } ?? heroSize
+        let turns = !reduceMotion && ThemeStore.shared.motion != .reduced
         ZStack {
             if let orbitDiameter {
                 BCWOrbit(diameter: orbitDiameter)
@@ -453,11 +501,7 @@ private struct OnboardingHero: View {
                     MorphShape(item.shape)
                         .fill(item.fill)
                         .frame(width: size * item.size, height: size * item.size)
-                        // L'animazione senza fine vale solo per la rotazione: le misure, che cambiano con
-                        // l'orbita e sull'iPad largo, seguono le molle del passaggio.
-                        .animation(.linear(duration: 26).repeatForever(autoreverses: false)) {
-                            $0.rotationEffect(.degrees(turning ? -360 : 0))
-                        }
+                        .modifier(EndlessSpin(period: -26, isOn: turns))
                         .offset(x: size * item.x, y: size * item.y)
                         .transition(.scale(scale: 0.3).combined(with: .opacity))
                 }
@@ -467,9 +511,7 @@ private struct OnboardingHero: View {
                 MorphShape(step.shape)
                     .fill(Theme.primaryContainer)
                     .frame(width: size, height: size)
-                    .animation(.linear(duration: 40).repeatForever(autoreverses: false)) {
-                        $0.rotationEffect(.degrees(turning ? 360 : 0))
-                    }
+                    .modifier(EndlessSpin(period: 40, isOn: turns))
                 if let icon = step.icon {
                     Icon(icon, size: size * 0.4)
                         .foregroundStyle(Theme.onPrimaryContainer)
@@ -489,10 +531,6 @@ private struct OnboardingHero: View {
         .frame(maxWidth: .infinity)
         // Solo l'orbita si legge con VoiceOver (le sue funzioni sono pulsanti).
         .accessibilityHidden(orbitDiameter == nil)
-        .onAppear {
-            guard !reduceMotion, ThemeStore.shared.motion != .reduced else { return }
-            turning = true
-        }
     }
 }
 
@@ -545,15 +583,18 @@ private extension AnyTransition {
 /// Gli elementi di una pagina salgono e compaiono uno dopo l'altro.
 private struct Staggered: ViewModifier {
     let index: Int
-    @State private var shown = false
+    @State private var appeared = false
+    /// Una copia (`ThemeReveal`) comincia da dov'è la schermata: è già comparso tutto.
+    @Environment(\.onboardingIsSettled) private var settled
 
     func body(content: Content) -> some View {
+        let shown = appeared || settled
         content
             .opacity(shown ? 1 : 0)
             .offset(y: shown ? 0 : 22)
             .scaleEffect(shown ? 1 : 0.97)
             .onAppear {
-                withAnimation(Motion.spatialSlow.delay(0.05 + Double(index) * 0.055)) { shown = true }
+                withAnimation(Motion.spatialSlow.delay(0.05 + Double(index) * 0.055)) { appeared = true }
             }
     }
 }
@@ -637,6 +678,7 @@ struct OnboardingPage<Content: View, Actions: View>: View {
                 scrolled = value
             }
             .tracksPageScroll(!fits)
+            .modifier(CopiedScroll())
             // Qui e non solo in `pinnedHeader`: vale l'impostazione più vicina allo scorrimento. Solo a pagina
             // scorsa: ferma in cima sotto la barra non c'è nulla da sfocare, mentre durante il cambio di passaggio
             // la parte ferma può essere ancora più alta del margine della pagina e l'effetto sfocava la pagina
@@ -710,7 +752,29 @@ struct OnboardingPageHeightSink {
     let set: (CGFloat) -> Void
 }
 
+/// Le copie della schermata (`ThemeReveal`) scorrono insieme a quella vera.
+private struct CopiedScroll: ViewModifier {
+    @Environment(OnboardingState.self) private var state
+    @Environment(\.onboardingIsCopy) private var isCopy
+    @State private var position = ScrollPosition()
+
+    func body(content: Content) -> some View {
+        if isCopy {
+            content
+                .scrollPosition($position)
+                .onChange(of: state.scrollOffset, initial: true) { position.scrollTo(y: $1) }
+        } else {
+            content
+                .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { state.scrollOffset = $1 }
+        }
+    }
+}
+
 extension EnvironmentValues {
+    /// Una copia dell'introduzione con i colori di prima (`ThemeReveal`).
+    @Entry var onboardingIsCopy = false
+    /// La pagina è già tutta comparsa: niente `staggered`.
+    @Entry var onboardingIsSettled = false
     /// Introduzione sull'iPad largo: pannello in due colonne, come la versione web da 840 px.
     @Entry var onboardingWide = false
     /// Di quanto è ancora più in basso il contenuto della pagina che entra (`OnboardingEntryLift`).
@@ -994,7 +1058,7 @@ private struct OnboardingColorsPage: View {
     /// Le forme dei campioni: ogni colore la sua.
     private static let shapes: [MaterialShapeName] = [.cookie9Sided, .sunny, .clover4Leaf, .cookie6Sided, .gem,
                                                       .softBurst, .flower, .puffy, .cookie12Sided, .pentagon]
-    @State private var chosen = !ThemeStore.shared.isMonochrome
+    @Environment(OnboardingState.self) private var state
     @State private var pickingColor = false
     @State private var customColor: Color = .blue
     @State private var customFrame = CGRect.zero
@@ -1011,6 +1075,7 @@ private struct OnboardingColorsPage: View {
 
     var body: some View {
         let theme = ThemeStore.shared
+        let chosen = state.hasChosenColor
         let accent = ThemeStore.normalize(theme.accentColor) ?? defaultAccent
         let isCustom = !accentPresets.contains { $0.hex == accent }
         // Rivedendo l'introduzione: il colore di prima ha un bordo attorno alla sua forma.
@@ -1055,26 +1120,23 @@ private struct OnboardingColorsPage: View {
         }
     }
 
-    private func choose(_ hex: String, from frame: CGRect) {
-        ThemeReveal.perform(from: CGPoint(x: frame.midX, y: frame.midY)) {
+    private func choose(_ hex: String, from frame: CGRect, then next: (() -> Void)? = nil) {
+        ThemeReveal.shared.recolor(from: frame == .zero ? nil : CGPoint(x: frame.midX, y: frame.midY), step: .colors, colorScheme: colorScheme) {
             ThemeStore.shared.isMonochrome = false
             ThemeStore.shared.accentColor = hex
-            chosen = true
+            state.hasChosenColor = true
+            next?()
         }
     }
 
     /// "Continua": rivedendo l'introduzione senza scegliere un colore si tiene quello di prima, che
     /// torna con il cerchio dal pulsante.
     private func proceed() {
-        if !chosen, let previous = Onboarding.shared.previousAccent {
-            let frame = nextFrame.value
-            ThemeReveal.perform(from: frame == .zero ? nil : CGPoint(x: frame.midX, y: frame.midY)) {
-                ThemeStore.shared.isMonochrome = false
-                ThemeStore.shared.accentColor = previous
-                chosen = true
-            }
+        if !state.hasChosenColor, let previous = Onboarding.shared.previousAccent {
+            choose(previous, from: nextFrame.value, then: next)
+        } else {
+            next()
         }
-        next()
     }
 
     private func chooseCustom() {
@@ -1211,6 +1273,7 @@ private struct ThemeSwatchButton: View {
 private struct OnboardingInterfacePage: View {
     @Environment(AppModel.self) private var model
     @Environment(\.onboardingWide) private var wide
+    @Environment(\.colorScheme) private var colorScheme
     let next: () -> Void
     @State private var modeFrame = CGRect.zero
 
@@ -1296,8 +1359,9 @@ private struct OnboardingInterfacePage: View {
         Binding { model.preferences.appearance } set: { mode in
             let index = AppearanceMode.allCases.firstIndex(of: mode) ?? 0
             let width = modeFrame.width / CGFloat(AppearanceMode.allCases.count)
-            ThemeReveal.perform(from: CGPoint(x: modeFrame.minX + width * (CGFloat(index) + 0.5), y: modeFrame.midY)) {
-                model.preferences.appearance = mode
+            ThemeReveal.shared.recolor(from: CGPoint(x: modeFrame.minX + width * (CGFloat(index) + 0.5), y: modeFrame.midY),
+                                       step: .interface, colorScheme: colorScheme) {
+                withAnimation(Motion.spatial) { model.preferences.appearance = mode }
             }
         }
     }
