@@ -96,9 +96,10 @@ final class GemmaActivity {
         let content = content()
         shown = (content.state, .now)
         enqueue { [self] in
-            if let running { return await running.update(content) }
-            guard isRequested else { return }
+            let requested = isRequested
             isRequested = false
+            if let running { return await running.update(content) }
+            guard requested else { return }
             do { _ = try ModelActivity.request(attributes: ModelActivityAttributes(), content: content, pushType: nil) } catch { log("non richiesta: \(error)") }
         }
         log("\(content.state.phase.rawValue) \(Int(content.state.progress * 100))%\(content.state.estimate.map { ", fine \($0.end)" } ?? "")")

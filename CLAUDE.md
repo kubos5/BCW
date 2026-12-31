@@ -417,7 +417,7 @@ Nome: **BCW** = Better ClasseViVa (W al posto di VV). Ispirata a https://github.
   sulla schermata di blocco del simulatore.
 - Font: `WidgetFonts` registra Google Sans Flex dal bundle dell'app che contiene l'estensione (niente copia del file);
   verificato sui widget veri.
-- Collegamenti: `bcw://orario?giorno=AAAA-MM-GG`, `bcw://dashboard?giorno=…`, `bcw://voti` (`CFBundleURLTypes` in
+- Collegamenti: `bcw://orario?giorno=AAAA-MM-GG`, `bcw://dashboard?giorno=…`, `bcw://voti`, `bcw://modello` (`CFBundleURLTypes` in
   `Config/Info-iOS.plist`). `RootView.onOpenURL` → `AppModel.open` (accettato anche durante l'avvio) → `openedLink`:
   `MainTabView` sceglie la scheda, `TimetableView`/`DashboardView` il giorno. Verificati a freddo e a caldo, con e senza
   Liquid Glass.
@@ -576,7 +576,7 @@ Nome: **BCW** = Better ClasseViVa (W al posto di VV). Ispirata a https://github.
   su questo sfondo), anche in tema chiaro: la scheda chiara si vede solo nella galleria. `simctl io screenshot` non disegna la Dynamic Island: usare lo screenshot dello strumento del
   simulatore. Dopo due LOCK il simulatore può restare nello schermo sempre acceso (cifre "1:--", i tocchi non lo
   svegliano): un terzo LOCK lo sveglia.
-- Altre attività: nessuna. Le verifiche del giorno sono già nella stessa attività; un conto alla rovescia verso una
+- Altre attività: solo il download di Gemma 4 (5.0, vedi "Funzioni intelligenti"). Le verifiche del giorno sono già nella stessa attività; un conto alla rovescia verso una
   verifica di un altro giorno non sta nelle 8 ore di un'attività (c'è il widget "Prossima verifica").
 - Prove (solo DEBUG): `-BCWWidgetGallery YES` apre nell'app la galleria dei widget (stesse viste, dimensioni reali) con
   `-BCWWidgetGalleryScheme light|dark`, `-BCWWidgetGalleryLook fullColor|accented|vibrant`,
@@ -993,10 +993,23 @@ Nome: **BCW** = Better ClasseViVa (W al posto di VV). Ispirata a https://github.
 - Bianco e nero: `ThemeStore.isMonochrome` (non salvato, deciso in `init` da `Onboarding.isFirstRun`: già al primo
   fotogramma). Cambia solo `colors`; `values` resta il tema vero, quindi i widget non diventano grigi. I campioni dei colori
   sono l'unica cosa colorata.
-- Cerchio dei colori: `Design/ThemeReveal.swift`. Una fotografia della finestra (`snapshotView`) resta sopra con un foro
-  circolare che cresce (`CAShapeLayer` con `fillRule` even-odd), sotto c'è già l'app coi colori nuovi; un anello del nuovo
-  primario fa da fronte. Si usa anche per chiaro/scuro nell'introduzione, per riaprirla e per chiuderla (così "Salta" porta
-  all'accesso o all'app con i colori veri). Con le animazioni ridotte è una dissolvenza.
+- Cerchi dei colori (`Design/ThemeReveal.swift`; 5.0, come in BCW per Android): niente fotografie. Dentro e fuori dal
+  cerchio c'è la stessa schermata, dal vivo, e un cerchio nuovo parte anche se altri si stanno allargando (il più nuovo sta
+  sopra). Si usano per i colori, per chiaro e scuro, per riaprire l'introduzione e per chiuderla ("Salta" porta all'accesso o
+  all'app con i colori veri). Con le animazioni ridotte è una dissolvenza.
+  - Livelli del tema (`Design/ThemeLayers.swift`): `\.themeLayer` nell'ambiente, anche tratto di UIKit
+    (`UITraitBridgedEnvironmentKey`), arriva ai colori dinamici di `Theme` (`Theme.role`). Un livello fermo
+    (`ThemeLayers.hold`) tiene lo schema che aveva. L'app è un livello, l'introduzione un altro, ogni copia il suo; dialoghi,
+    fogli e UIKit stanno in quello di base. Il livello di una vista non cambia mai: liberandolo i colori già risolti restano,
+    quindi serve `ThemeStore.refreshColors()`.
+  - Colori e chiaro o scuro (`recolor`): sotto la schermata vera, già con i colori nuovi, sopra una copia per cerchio con
+    quelli di prima e i fori dei cerchi da lì in poi (al massimo 4 copie). Le copie leggono lo stesso `OnboardingState`: ciò
+    che cambia aspetto nei passaggi dei colori e dell'interfaccia va lì e non in uno `@State` della pagina, altrimenti la
+    copia resta indietro. La copia compare nascosta, poi si cambia il tema (`copyAppeared`), poi parte il cerchio.
+  - Apertura e chiusura (`open`, `close`): nessuna copia. L'introduzione si vede solo dentro al cerchio, o solo fuori mentre
+    si chiude; sotto c'è l'app vera, che risponde subito ai tocchi. L'app tiene i suoi colori finché l'introduzione è aperta.
+  - Ciò che gira senza fine usa `EndlessSpin` (la fase dipende dall'ora, come l'onda di `MovingWave`): le copie combaciano.
+  - Il ritaglio c'è sempre: senza cerchi è la finestra intera, non di più (vedi `PanelShape`).
 - Forme: `Design/MorphShape.swift`: ogni `MaterialShapeName` campionata in 180 punti, stesso verso e stesso punto di
   partenza; `MorphPoints` è un `VectorArithmetic`, quindi `withAnimation` le trasforma l'una nell'altra.
 - Icona dell'app: durante l'introduzione `AppIconController.apply` aspetta (l'avviso di iOS coprirebbe il cerchio);
@@ -1798,6 +1811,15 @@ lavorare su iOS.
 - Download di Gemma (`DeviceModelStatus`): con la dimensione sconosciuta, in attesa del Wi-Fi o durante il controllo la barra è
   un'onda che scorre (`WavyProgress(value: nil)`, Core Animation). Eliminandolo il file sparisce subito e la cache quando il
   motore si è fermato (`GemmaModel.delete`).
+- Sospendi, Riprendi e Ferma (come su Android): sospeso, ciò che è arrivato resta (`GemmaFiles` tiene i dati per riprendere, la
+  barra è dritta e ferma); "Ferma" lo cancella, chiedendo conferma se c'è più di 1 MB. Il limite "solo Wi-Fi" sta nella
+  sessione e non nella richiesta, che resta scritta nei dati per riprendere: per questo le sessioni in background sono due.
+- Il download fuori da BCW (`GemmaActivity`, viste in `Shared/LiveActivity/ModelActivity*.swift`): un'attività in diretta con
+  Sospendi e Ferma (`LiveActivityIntent`, eseguiti nel processo di BCW). Riprendi e Riprova aprono BCW
+  (`bcw://modello?azione=riprendi`): un download chiesto in secondo piano iOS lo rimanda a quando gli conviene. iOS scarica con
+  BCW sospesa e non la risveglia a ogni passo: gli aggiornamenti veri arrivano finché BCW gira, poi la barra va avanti con
+  l'ultima velocità misurata (fino al 97%) finché iOS non riapre BCW a download finito. Tolta dall'utente non torna; senza
+  l'attività la fine arriva con una notifica, se il permesso c'è già. Con BCW aperta si chiude da sé.
 - LiteRT-LM (il motore di Gemma) è un pacchetto locale, `Packages/LiteRTLM`: i 17 file Swift della 0.21.0 non modificati e il
   framework già compilato (100 MB). Il pacchetto originale faceva scaricare a Xcode 2,7 GB e voleva Git LFS; come aggiornarlo
   è scritto nel suo `Package.swift`. Usa il processore e non la GPU (meno della metà della memoria). Il file del modello lo
@@ -1821,7 +1843,8 @@ lavorare su iOS.
 - In `AppModel.loadGrades`/`loadGradeList` si assegnano `registerSubjects` e `registerGrades` (`subjects` e `grades` sono
   ricavati), con `section:` e `failures` dell'avviso delle sezioni.
 - Prove delle schermate (solo DEBUG): `-BCWAppleModel unsupported|turnedOff|preparing|ready` e `-BCWGemma
-  missing|waiting|downloading|checking|ready|failed` fingono lo stato dei modelli.
+  missing|waiting|downloading|paused|checking|ready|failed` fingono lo stato dei modelli; con `-BCWGemmaActivity YES` lo stato
+  finto di Gemma va anche nell'attività in diretta.
 
 ## Altre novità di Android (5.0)
 Richiesta dell'utente (26 dicembre 2026): portare su iOS tutte le novità di BCW per Android (4.1.1, 4.1.2, 5.0) che
